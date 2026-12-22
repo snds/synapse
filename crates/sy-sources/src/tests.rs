@@ -64,7 +64,7 @@ impl Ws {
             .as_str()
             .expect("a proposal")
             .to_owned();
-        self.call("proposal_apply", json!({ "id": id }))
+        self.call("apply", json!({ "id": id }))
     }
 
     fn connected(&self) -> String {
@@ -86,11 +86,11 @@ impl Ws {
 fn connect_adopt_park_and_undo_are_each_a_proposal_until_applied() {
     let w = ws();
     let source = w.connected();
-    let list = w.call("sources_list", json!({}));
+    let list = w.call("sources_lock", json!({}));
     assert_eq!(list["sources"][0]["id"], source.as_str());
     assert_eq!(list["sources"][0]["muted"], true);
 
-    let items = w.call("sources_items", json!({"source": source}));
+    let items = w.call("sources_offered", json!({"source": source}));
     assert!(
         items["items"]
             .as_array()
@@ -120,11 +120,11 @@ fn connect_adopt_park_and_undo_are_each_a_proposal_until_applied() {
     );
     let id = parked["proposal"]["id"].as_str().unwrap().to_owned();
     w.apply(&parked);
-    let list = w.call("sources_list", json!({}));
+    let list = w.call("sources_lock", json!({}));
     assert_eq!(list["entries"][0]["state"], "parked");
 
-    w.call("proposal_undo", json!({ "id": id }));
-    let list = w.call("sources_list", json!({}));
+    w.call("undo", json!({ "id": id }));
+    let list = w.call("sources_lock", json!({}));
     assert!(list["entries"][0].get("state").is_none());
 
     let all = w.call("proposals", json!({}));
@@ -148,11 +148,7 @@ fn a_method_that_changes_nothing_saves_nothing_and_bad_input_is_refused() {
             .is_err()
     );
     assert!(w.engine.call("no_such", &json!({})).is_err());
-    assert!(
-        w.engine
-            .call("proposal_apply", &json!({"id": "missing"}))
-            .is_err()
-    );
+    assert!(w.engine.call("apply", &json!({"id": "missing"})).is_err());
 }
 
 #[test]
@@ -162,11 +158,7 @@ fn every_method_is_a_tool_and_only_apply_and_undo_are_destructive() {
     for t in &tools {
         let name = t["name"].as_str().unwrap();
         let destructive = t["annotations"]["destructiveHint"].as_bool().unwrap();
-        assert_eq!(
-            destructive,
-            matches!(name, "proposal_apply" | "proposal_undo"),
-            "{name}"
-        );
+        assert_eq!(destructive, matches!(name, "apply" | "undo"), "{name}");
         assert_eq!(t["inputSchema"]["type"], "object");
     }
     let park = tools.iter().find(|t| t["name"] == "sources_park").unwrap();
@@ -182,7 +174,7 @@ fn an_agent_lists_and_calls_tools_over_mcp() {
         json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}}),
         json!({"jsonrpc": "2.0", "method": "notifications/initialized"}),
         json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}),
-        json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "sources_list", "arguments": {}}}),
+        json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "sources_lock", "arguments": {}}}),
         json!({"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "nope"}}),
     ]
     .iter()

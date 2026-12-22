@@ -13,6 +13,8 @@
 //!
 //! Usage: age-sealed [out-dir]
 
+#![allow(deprecated)] // X25519 is what the spike measured (D73); age 0.13 deprecates it for post-quantum keys.
+
 use age::secrecy::ExposeSecret;
 use bech32::{Bech32, Hrp};
 use hkdf::Hkdf;
