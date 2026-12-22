@@ -253,12 +253,13 @@ async function main() {
   const axe = fs.readFileSync(path.join(APP, "node_modules", "axe-core", "axe.min.js"), "utf8");
   const apca = await apcaBundle();
   /**
-   * One walk: every screen at one size in one theme, in a browser of its own. The walks run side
-   * by side (A11Y_JOBS at a time, 4 by default: one per size and theme), since a walk spends most
-   * of its time waiting on the page. Each browser has one page, so none is a background tab that
+   * One walk: half the screens at one size in one theme, in a browser of its own. The walks run
+   * side by side (A11Y_JOBS at a time, 4 by default), since a walk spends most of its time waiting
+   * on the page. Halves, because a desktop screen takes nearly twice as long as a phone's: whole
+   * walks left the phone's two jobs idle while the desktop's ran past the cap. Each browser has one page, so none is a background tab that
    * the browser slows down.
    */
-  const walkOne = async (viewport, theme) => {
+  const walkOne = async (viewport, theme, half) => {
     const browser = await launch(chromePath, { width: viewport.width, height: viewport.height, profile: "sy-a11y-" });
     try {
       const { page, evaluate } = browser;
@@ -269,7 +270,10 @@ async function main() {
       // A state that exists only in a wider window (the open sidebar's menu) or a narrower one
       // (the phone's chrome) is left out of the other walk, as the screenshots leave it out.
       const widthOf = (sc) => sc.viewport?.width ?? viewport.width;
-      const list = SCREENS.filter((sc) => !only || sc.name.toLowerCase().includes(only)).filter((sc) => (!sc.minWidth || widthOf(sc) >= sc.minWidth) && (!sc.maxWidth || widthOf(sc) <= sc.maxWidth));
+      const all = SCREENS.filter((sc) => !only || sc.name.toLowerCase().includes(only)).filter((sc) => (!sc.minWidth || widthOf(sc) >= sc.minWidth) && (!sc.maxWidth || widthOf(sc) <= sc.maxWidth));
+      const middle = Math.ceil(all.length / 2);
+      const list = half === 1 ? all.slice(0, middle) : all.slice(middle);
+      if (list.length === 0) return;
       walked.add(viewport.name);
       for (const sc of list) states.add(`${sc.name}@${viewport.name}`);
       /** A screen built to the design at this size: its entry has `sean`, not `pending`, and isn't for another size only. */
@@ -343,14 +347,14 @@ async function main() {
         },
         failed: (screen, e) => unreached.push({ screen: phone ? `${screen.name} @ phone` : screen.name, theme, why: e.message }),
         missing: (name) => missing.add(`"${name}" (${viewport.name}, ${theme})`),
-      }, { label: `${viewport.name} ${theme}`, deadline });
+      }, { label: `${viewport.name} ${theme} ${half}/2`, deadline });
     } finally {
       await browser.close();
     }
   };
   try {
-    const walks = VIEWPORTS.flatMap((viewport) => THEMES.map((theme) => [viewport, theme]));
-    const jobs = Math.max(1, Number(process.env.A11Y_JOBS) || walks.length);
+    const walks = VIEWPORTS.flatMap((viewport) => THEMES.flatMap((theme) => [1, 2].map((half) => [viewport, theme, half])));
+    const jobs = Math.max(1, Number(process.env.A11Y_JOBS) || VIEWPORTS.length * THEMES.length);
     const runners = Array.from({ length: Math.min(jobs, walks.length) }, async () => {
       for (let w = walks.shift(); w; w = walks.shift()) await walkOne(...w);
     });
