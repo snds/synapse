@@ -13,6 +13,8 @@ import { DetailActions, DetailColumn, useCopyItemLink, type DetailAction } from 
 import { Peek, useOpenPeek } from "@/shared/peek";
 import { SEVERITY_MARK } from "@/shared/severity-marks";
 import { hrefTo } from "@/shell/nav";
+import { EDITORS, useEditors } from "@/lib/editors";
+import { EditorBlock, EditorFiles, useEditorActions } from "./EditorChanges";
 import { PROMPT_CAPTION, useCopyPrompt, useCostCheck, useDraftFixes } from "./actions";
 import { filesOf, fixKind, isFile, phoneWord, shared, count3, type Row } from "./model";
 
@@ -94,7 +96,47 @@ function IssueRow({ row, issue, onPrompt }: { row: Row<HealthIssue>; issue: Heal
   );
 }
 
-export function CheckDetail({ row, issue, as }: {
+/** What editors changed on their own: one editor with its answers in the column's row, or each with its own. */
+function EditorsDetail({ row, as }: { row: Row<HealthIssue>; as: "column" | "peek" }) {
+  const frame = useAppFrame();
+  const { data } = useEditors();
+  const changes = data?.changes ?? [];
+  const one = changes.length === 1 ? changes[0] : undefined;
+  const actions = useEditorActions(one);
+  const title = groupTitle(row.group);
+  const overline = `${row.group.check} · ${SEVERITY_MARK[row.group.worst].word}`;
+  const body = (
+    <div className="selectable flex flex-col gap-8">
+      {one ? <EditorFiles change={one} /> : changes.map((c) => <EditorBlock key={c.editor} change={c} />)}
+      {actions.slot}
+    </div>
+  );
+  if (as === "peek")
+    return (
+      <Peek title={title} overline={overline}>
+        {body}
+        {one && <div className="flex flex-wrap items-center gap-3 pt-6">{actions.row}</div>}
+      </Peek>
+    );
+  return (
+    <DetailColumn
+      overline={<span className="normal-case">{overline}</span>}
+      title={title}
+      link={{ to: "/health", search: { check: row.key } }}
+      actions={frame.phone ? undefined : actions.row}
+      primary={frame.phone ? actions.primary : undefined}
+      secondary={frame.phone ? actions.secondary : undefined}
+    >
+      {body}
+    </DetailColumn>
+  );
+}
+
+export function CheckDetail(props: Parameters<typeof AnyCheckDetail>[0]) {
+  return props.row.group.check === EDITORS ? <EditorsDetail row={props.row} as={props.as} /> : <AnyCheckDetail {...props} />;
+}
+
+function AnyCheckDetail({ row, issue, as }: {
   row: Row<HealthIssue>;
   /** The issue a link named: its row is scrolled to and ringed (D107). */
   issue?: string;

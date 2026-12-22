@@ -249,6 +249,12 @@ const ALLOWED: &[&str] = &[
     // Rename or move a note with every link to it: a proposal, applied like any other.
     "rename",
     "scaffold",
+    // The editor guard: what editors changed on their own, and the person's answer.
+    "editors",
+    "editor_diff",
+    "editor_revert",
+    "editor_allow",
+    "editor_allow_end",
     "graph",
     // Health's workspace tools (item 7): list them, start a run, see the runs.
     "tools",
