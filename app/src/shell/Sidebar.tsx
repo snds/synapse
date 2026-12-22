@@ -10,7 +10,7 @@ import { useTitleBar } from "@/components/TitleBar";
 import { keys } from "@/lib/keys";
 import { profileQuery } from "@/lib/engine";
 import { usePref } from "@/components/settings/store";
-import { canCreateSkill, useNewSkill } from "@/places/skills/create";
+import { useNewSkill } from "@/places/skills/create";
 import { useNavCounts } from "@/shared/hooks";
 import type { Counted, Marked, Waited } from "@/shared/nav-counts";
 import { useShellParts } from "./actions";
@@ -172,7 +172,7 @@ export function Sidebar() {
           )}
         </>
       }
-      action={canCreateSkill ? { label: "New skill", icon: "add", onClick: newSkill } : undefined}
+      action={{ label: "New skill", icon: "add", onClick: newSkill }}
       footer={
         <SidebarFoot
           account={{

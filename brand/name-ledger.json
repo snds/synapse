@@ -1,6 +1,6 @@
 {
  "fact": "n-v1jhd2e8.name",
- "updated": "2026-12-21",
+ "updated": "2026-12-22",
  "pinned_paths": [
   "06-context/session-log*.md",
   "06-context/sessions/*",
@@ -476,6 +476,13 @@
    "kinds": {
     "mention": 6,
     "path": 3
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/mock/editors.ts",
+   "kinds": {
+    "mention": 2
    }
   },
   {
@@ -1039,6 +1046,13 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-check/src/rename.rs",
+   "kinds": {
+    "mention": 2
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-direct/src/directions/mod.rs",
    "kinds": {
     "mention": 1
@@ -1294,6 +1308,13 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-index/src/links.rs",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-model/src/notice.rs",
    "kinds": {
     "mention": 1
@@ -1429,6 +1450,13 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-plan/src/scaffold_tests.rs",
+   "kinds": {
+    "path": 12
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-plan/src/start.rs",
    "kinds": {
     "mention": 4
@@ -1459,7 +1487,7 @@
    "root": "repo",
    "path": "crates/sy-service/src/api.rs",
    "kinds": {
-    "mention": 3
+    "mention": 4
    }
   },
   {
@@ -1588,6 +1616,13 @@
    "kinds": {
     "mention": 1,
     "path": 2
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-service/src/editors.rs",
+   "kinds": {
+    "mention": 1
    }
   },
   {
@@ -2736,10 +2771,25 @@
   },
   {
    "root": "repo",
+   "path": "docs/stage-4/secure-storage-mac.md",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "docs/stage-4/security-review.md",
    "kinds": {
     "mention": 7,
     "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/stage-4/signature-check-plan.md",
+   "kinds": {
+    "mention": 3,
+    "path": 2
    }
   },
   {
@@ -2903,13 +2953,6 @@
    "kinds": {
     "mention": 4,
     "route": 1
-   }
-  },
-  {
-   "root": "repo",
-   "path": "osv-scanner.toml",
-   "kinds": {
-    "mention": 1
    }
   },
   {
@@ -3131,6 +3174,13 @@
    "path": "schemas/v1/workspace.schema.json",
    "kinds": {
     "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "scripts/links-parity.py",
+   "kinds": {
+    "mention": 6
    }
   },
   {

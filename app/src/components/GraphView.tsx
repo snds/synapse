@@ -14,12 +14,13 @@ import { changedOn } from "@/shared/format";
 import { PlaceHead } from "@/shared/PlaceHead";
 import { KnowledgeViews } from "@/places/knowledge/KnowledgeViews";
 import { counted } from "@/lib/remedy";
+import { NodeHealth } from "@/places/graph/NodeHealth";
 import { usePlaceFact } from "@/shell/Shell";
 import { useShell } from "@/components/Shell";
 import type { Graph as GraphData } from "@/generated/Graph";
 import type { GraphNode } from "@/generated/GraphNode";
 import { api } from "@/lib/engine";
-import { type Filters, EDGE_STYLES, describeEdges, edgeStyle, findMatches, nodeRadius, oklchToHex, regionOf, visible } from "@/lib/graph";
+import { type Filters, EDGE_STYLES, describeEdges, edgeStyle, findMatches, linkedPaths, nodeRadius, oklchToHex, regionOf, visible } from "@/lib/graph";
 
 export const graphQuery = { queryKey: ["graph"], queryFn: () => api<GraphData>("graph"), staleTime: 30_000 };
 
@@ -80,16 +81,17 @@ export function GraphView() {
   const [preview, setPreview] = useState<string>();
   const findBox = useRef<HTMLInputElement>(null);
   // How many filters are on, for the Filters button.
-  const active = (filters.types.length > 0 ? 1 : 0) + (filters.region ? 1 : 0) + (filters.days !== undefined ? 1 : 0) + (filters.issues ? 1 : 0);
+  const active = (filters.types.length > 0 ? 1 : 0) + (filters.region ? 1 : 0) + (filters.days !== undefined ? 1 : 0) + (filters.issues ? 1 : 0) + (filters.unlinked ? 1 : 0);
   const nodes = data.data?.nodes ?? [];
   const edges = data.data?.edges ?? [];
   const types = useMemo(() => [...new Set(nodes.map((n) => n.node_type ?? "unknown"))].sort(), [nodes]);
   const regions = useMemo(() => [...new Set(nodes.map(regionOf))].sort(), [nodes]);
   const now = Date.now() / 1000;
   // In the list the find box filters; in the graph it only finds, so the picture keeps its context.
-  const shown = useMemo(() => nodes.filter((n) => visible(n, filters, now)), [nodes, filters, now]);
+  const linked = useMemo(() => linkedPaths(edges), [edges]);
+  const shown = useMemo(() => nodes.filter((n) => visible(n, filters, now, linked)), [nodes, filters, now, linked]);
   const drawFilters = useMemo<Filters>(() => ({ ...filters, query: undefined, hidden, hiddenEdges }), [filters, hidden, hiddenEdges]);
-  const drawn = useMemo(() => nodes.filter((n) => visible(n, drawFilters, now)), [nodes, drawFilters, now]);
+  const drawn = useMemo(() => nodes.filter((n) => visible(n, drawFilters, now, linked)), [nodes, drawFilters, now, linked]);
   const matches = useMemo(() => (view === "graph" ? findMatches(drawn, filters.query ?? "") : []), [view, drawn, filters.query]);
   const found = useMemo(() => matches.map((n) => n.path), [matches]);
   const findShown = findOpen && view === "graph" && !!filters.query?.trim() && !selected;
@@ -231,6 +233,9 @@ export function GraphView() {
             <DropdownMenuSeparator />
             <DropdownMenuCheckboxItem checked={filters.issues ?? false} onCheckedChange={(on: boolean) => setFilters({ ...filters, issues: on || undefined })}>
               With issues
+            </DropdownMenuCheckboxItem>
+            <DropdownMenuCheckboxItem checked={filters.unlinked ?? false} onCheckedChange={(on: boolean) => setFilters({ ...filters, unlinked: on || undefined })}>
+              With no links
             </DropdownMenuCheckboxItem>
             {active > 0 && (
               <>
@@ -742,10 +747,10 @@ export function NodeDetails({ node, data, onSelect, typeIndex, onClose }: { node
               <Fact label="Type">{node.node_type ?? "unknown"}{node.tier && ` · ${node.tier}`}</Fact>
               <Fact label="Region">{regionOf(node)}{node.area && ` · ${node.area}`}</Fact>
               {node.hub && <Fact label="Hub">{label(node.hub)}</Fact>}
-              <Fact label="Issues"><span className={cn("tabular-nums", node.issues > 0 && "text-warning-text")}>{node.issues}</span></Fact>
               <Fact label="Changed">{node.modified ? changedOn(node.modified) : "unknown"}</Fact>
             </dl>
           </SheetSection>
+          <NodeHealth node={node} linked={out.length + inn.length > 0} reached={inn.length > 0} />
           {([["Links out", out, words.out, (e: (typeof out)[number]) => e.target], ["Links in", inn, words.in, (e: (typeof out)[number]) => e.source]] as const).map(([title, list, text, other]) => (
             <SheetSection key={title} title={title} count={list.length} defaultOpen={list.length > 0 && list.length <= 12}>
               <MoreList

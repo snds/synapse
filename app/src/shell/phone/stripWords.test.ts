@@ -165,12 +165,10 @@ test("the tabs: four roots; Checks, Projects and History keep Overview active; t
 });
 
 test("create: the section's own where it has one, else quick create with only rows that work", () => {
-  assert.equal(ownCreate("skills", true), "skill");
-  assert.equal(ownCreate("skills", false), null);
-  assert.equal(ownCreate("overview", true), null);
-  assert.equal(ownCreate(null, true), null);
-  assert.deepEqual(createRows(false).map((r) => [r.label, r.href]), [["Import a folder", "#/import?new=1"], ["New workspace", "#/start"]]);
-  assert.deepEqual(createRows(true).map((r) => r.label), ["New skill", "Import a folder", "New workspace"]);
+  assert.equal(ownCreate("skills"), "skill");
+  assert.equal(ownCreate("overview"), null);
+  assert.equal(ownCreate(null), null);
+  assert.deepEqual(createRows().map((r) => [r.label, r.href]), [["New skill", undefined], ["Import a folder", "#/import?new=1"], ["New workspace", "#/start"]]);
 });
 
 test("a sideways swipe on the head steps through the workspaces, round the ends", () => {

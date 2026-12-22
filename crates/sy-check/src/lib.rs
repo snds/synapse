@@ -28,6 +28,7 @@ pub mod portable;
 pub mod projects;
 pub mod proposals;
 mod provenance;
+pub mod rename;
 pub mod rules;
 mod skills;
 pub mod sources;
@@ -68,6 +69,10 @@ pub struct Issue {
     pub nodes: Vec<String>,
     /// How many files the issue covers (at least `nodes.len()`).
     pub count: usize,
+    /// The first line it's about in `nodes[0]`, 1-based, when the check reads line by line.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub line: Option<usize>,
     pub summary: String,
     pub fix: String,
     /// A finding-schema fix kind, such as `mechanical` or `edit`.
@@ -106,9 +111,18 @@ impl Issue {
             category: category.to_owned(),
             nodes: vec![path.to_owned()],
             count: 1,
+            line: None,
             summary,
             fix: fix.to_owned(),
             fix_kind: fix_kind.to_owned(),
+        }
+    }
+
+    /// The issue, at a line of its file.
+    fn at(self, line: usize) -> Issue {
+        Issue {
+            line: Some(line),
+            ..self
         }
     }
 
@@ -122,6 +136,7 @@ impl Issue {
             category: "frontmatter".to_owned(),
             nodes: paths.iter().take(EXAMPLES).cloned().collect(),
             count: paths.len(),
+            line: None,
             summary,
             fix: fix.to_owned(),
             fix_kind: "mechanical".to_owned(),
@@ -540,6 +555,7 @@ fn identity(snap: &Snapshot, issues: &mut Vec<Issue>) {
             category: "duplicate".to_owned(),
             nodes: paths.iter().map(|p| p.to_string()).collect(),
             count: paths.len(),
+            line: None,
             summary: format!("{} files share the ID {id}.", paths.len()),
             fix: "Keep the ID on the original and give the copies new ones; links follow by ID."
                 .to_owned(),

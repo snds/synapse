@@ -79,6 +79,23 @@ Secure Enclave key"`.
 before it opens, then stays open for 8 hours. D110 refuses employer identities before any token is
 read, so this path waits for the signature check (SP2) and your word.
 
+## What keeps a sign-in, and what loses it
+
+_Checked 2026-12-21 against the code and on the personal MacBook Pro._
+
+A Linear (or any MCP) sign-in goes to the running access process with `token.set`. Then the process
+keeps it in the vault for that identity's class. When the token is renewed, the new one replaces it
+in the vault.
+
+| Event | Sign-in kept? | Why |
+|---|---|---|
+| The access process restarts | Yes | On the first use after the restart, the token is read back from `vault/<class>.sealed`. |
+| A Synapse update | Yes | The access process is its own bundle (`<name> Access.app`). An app update doesn't touch it. When the recipe re-bundles it, it signs with the same identifier and team, so it finds the same keychain group. |
+| A Mac reboot | Yes | The keys are `WhenUnlockedThisDeviceOnly`, and the process starts at login, after the Mac is unlocked. |
+| The access process runs as a bare program (for example `target/release/sy-access serve`) | No | The keychain refuses it (`-34018`). Using an identity then fails with "kept token can't be opened". A new sign-in only lasts in memory. Run it from the bundle instead. |
+| The bundle's profile runs out (free team: about a week) | Kept, but maybe unusable | The vault isn't touched. If macOS won't start the bundle, the process isn't running at all until the bundle is made again (step 1, then 2 and 3). On 2026-12-21 the installed bundle's profile had run out on 2026-11-24, yet its program still started for `status`. Whether a fresh `serve` still opens the keychain hasn't been tested. |
+| The service revokes the refresh token, or it runs out | No | This is the one real reason to sign in again: `sy-access signin <identity> --mcp`. |
+
 ## Renewing by itself
 
 `scripts/renew-access.py` does step 1.5 and steps 2–3 for you when the installed profile has 3 days
@@ -97,8 +114,8 @@ python3 scripts/renew-access.py timer on --xcode-project "$HOME/Desktop/access/a
 
 `--dry-run` does everything up to the carry-forward and changes nothing installed. `timer on` checks
 every hour and at login. Xcode may keep a profile until it has run out; then the access process
-already running keeps working, and the next check (or the one at login, after a restart) renews it (log: `~/Library/Logs/design.snds.sy.access-renew.log`); `timer off`
-removes it. The carry-forward edits `helpers.json` without you, so turning the timer on is your
+already running keeps working, and the next check (or the one at login, after a restart) renews it.
+The log is `~/Library/Logs/design.snds.sy.access-renew.log`; `timer off` removes it. The carry-forward edits `helpers.json` without you, so turning the timer on is your
 call. It has D202's residual: whoever can edit this script can change what it carries forward.
 
 ## Undo

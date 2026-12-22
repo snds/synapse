@@ -38,6 +38,7 @@ import { patch as patchLaneA } from "@/mock/lane-a";
 import { patch as patchLaneB } from "@/mock/lane-b";
 import { patch as patchLaneC } from "@/mock/lane-c";
 import { patch as patchFindings } from "@/mock/findings";
+import { patch as patchEditors } from "@/mock/editors";
 import { patch as patchCorrections } from "@/mock/corrections";
 import { patch as patchCleanup } from "@/mock/cleanup";
 import { patch as patchWorkspace } from "@/mock/workspace";
@@ -220,9 +221,8 @@ function sampleTriggers(s: GenSkill): string[] {
 }
 
 /**
- * New skill in the browser (the app spec's gap 6): the service has no call that writes a new
- * SKILL.md yet, so only the sample answers it (`sampleOnly`). It refuses as the writer would: a
- * name that isn't kebab-case or is taken, a hub that isn't a skill, a trigger another skill has.
+ * New skill in the browser. It refuses as the service's scaffold does: a name that isn't
+ * kebab-case or is taken, a hub that isn't a skill, a trigger another skill has.
  */
 function sampleSkillCreate(p: Record<string, unknown>): GenSkill {
   const name = String(p.name ?? "").trim();
@@ -243,6 +243,9 @@ function sampleSkillCreate(p: Record<string, unknown>): GenSkill {
   return made;
 }
 
+/** What the scaffold answers for a file it planned. */
+const sampleMade = (path: string) => ({ path, proposal: { ...sampleProposals[0], id: "007-new", title: `New: ${path}`, files: [path], state: "proposed" }, asks: [] });
+
 /** Runs of agent fixes in the sample: none until one is asked for. */
 const sampleFixJobs: unknown[] = [];
 
@@ -251,7 +254,7 @@ const sampleFixJobs: unknown[] = [];
  * (mock/cases.ts), in a fixed order: the foundation's, then each lane's. With no case set they
  * pass it on as it came. A lane adds a state to its own file, never to this one.
  */
-const PATCHES: Patch[] = [patchCases, patchLaneA, patchLaneB, patchLaneC, patchFindings, patchCorrections, patchWorkspace, patchCleanup];
+const PATCHES: Patch[] = [patchCases, patchLaneA, patchLaneB, patchLaneC, patchFindings, patchEditors, patchCorrections, patchWorkspace, patchCleanup];
 
 /** The sample's make-skill offer was put off with "Not now". */
 let sampleMakeSkillLater = false;
@@ -301,8 +304,24 @@ function ordinarySample(method: string, params: unknown): unknown {
       return sampleProjects;
     case "skills":
       return sampleSkills;
-    case "skill_create":
-      return sampleSkillCreate(p);
+    case "scaffold": {
+      if (p.kind === "skill") return sampleMade(sampleSkillCreate(p).path);
+      if (p.kind === "daily") {
+        const today = new Date().toISOString().slice(0, 10);
+        const path = `05-artifacts/active/daily/${today.slice(0, 4)}/${today}.md`;
+        if (sampleFiles[path] !== undefined) return { path, proposal: null, asks: [] };
+        sampleFiles[path] = `---\ntitle: ${today}\n---\n\n# ${today}\n\n## Tasks\n### Carried forward\n- [ ] Check the build\n`;
+        return sampleMade(path);
+      }
+      const title = String(p.title ?? "").trim();
+      const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+      if (!slug) throw new Error("name: Give the project a name.");
+      const taken = sampleProjects.find((x) => x.path.includes(`-${slug}/`));
+      if (taken) throw new Error(`name: There's already a project at ${taken.path.split("/")[1]}.`);
+      const folder = `07-projects/${40 + sampleProjects.length}-${slug}`;
+      sampleProjects.unshift({ ...sampleProjects[0], path: `${folder}/SESSION-STATE.md`, title });
+      return sampleMade(`${folder}/README.md`);
+    }
     case "history":
       return Array.from({ length: 24 }, (_, i) => ({
         at: new Date(Date.parse("2026-10-16T18:00:00-07:00") - i * 3_600_000).toISOString(),
@@ -864,6 +883,12 @@ function ordinarySample(method: string, params: unknown): unknown {
       const proposal = p.value === undefined ? null : { ...sampleProposals[0], id: "005-set-name", title: `Set ${String(p.fact)}`, files: ["brand/brand.json", "06-context/overview.md"], state: "proposed" };
       return { impact, proposal };
     }
+    case "rename": {
+      const to = String(p.to);
+      if (sampleFiles[to] !== undefined) throw new Error(`There's already a ${to}.`);
+      const diff = `--- a/${to}\n+++ b/${to}\n@@ -0,0 +1 @@\n+# Moved\n--- a/AGENTS.md\n+++ b/AGENTS.md\n@@ -1 +1 @@\n-See [[old]].\n+See [[new]].\n`;
+      return { links: 3, files: 2, proposal: { ...sampleProposals[0], id: "006-rename", title: `Move ${String(p.path)} to ${to}`, files: [to, String(p.path), "AGENTS.md"], state: "proposed", diff } };
+    }
     case "graph":
       return sampleGraph();
     case "undo":
@@ -956,7 +981,7 @@ function sampleGraph() {
     nodes.push({ path: hubPath, label: hub, node_type: "skill", tier: "hub", domain: "design", area, hub: null, modified: now - 2 * day, issues: 0 });
     spokes.forEach((s, i) => {
       const path = `03-skills/${s}/SKILL.md`;
-      nodes.push({ path, label: s, node_type: "skill", tier: "spoke", domain: "design", area, hub: hubPath, modified: now - i * 20 * day, issues: i === 1 ? 1 : 0 });
+      nodes.push({ path, label: s, node_type: "skill", tier: "spoke", domain: "design", area, hub: hubPath, modified: now - i * 20 * day, issues: i === 0 ? 1 : 0 });
       edges.push({ source: path, target: hubPath, kind: "hub" });
       if (i > 0) edges.push({ source: path, target: `03-skills/${spokes[i - 1]}/SKILL.md`, kind: "related" });
     });
@@ -972,6 +997,9 @@ function sampleGraph() {
     nodes.push({ path, label: `note-${k}`, node_type: "knowledge", tier: null, domain: null, area: null, hub: null, modified: now - k * 30 * day, issues: 0 });
     edges.push({ source: path, target: `06-context/memory/decision-${k}.md`, kind: k % 2 ? "builds-on" : "link" });
   }
+  // Two files nothing links to: one the clean-up scan speaks to, one that only needs a link.
+  nodes.push({ path: "03-skills/fw-dojo/SKILL.md", label: "fw-dojo", node_type: "skill", tier: "spoke", domain: "design", area: "type", hub: null, modified: now - 200 * day, issues: 0 });
+  nodes.push({ path: "08-knowledge/loose-thought.md", label: "loose-thought", node_type: "knowledge", tier: null, domain: null, area: null, hub: null, modified: now - day, issues: 0 });
   return { nodes, edges, unresolved: 3 };
 }
 

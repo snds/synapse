@@ -246,6 +246,15 @@ const ALLOWED: &[&str] = &[
     "save",
     "frontmatter",
     "backlinks",
+    // Rename or move a note with every link to it: a proposal, applied like any other.
+    "rename",
+    "scaffold",
+    // The editor guard: what editors changed on their own, and the person's answer.
+    "editors",
+    "editor_diff",
+    "editor_revert",
+    "editor_allow",
+    "editor_allow_end",
     "graph",
     // Health's workspace tools (item 7): list them, start a run, see the runs.
     "tools",
@@ -830,12 +839,14 @@ fn follow_approvals(app: tauri::AppHandle) {
     std::thread::spawn(move || {
         let exe = this_program();
         let mut seen = std::collections::BTreeSet::new();
+        let mut seen_signins = std::collections::BTreeSet::new();
         approvals::follow(
             &data,
             &exe,
             |view| {
                 let _ = app.emit(approvals::EVENT, view);
                 let fresh = approvals::new_since(&mut seen, view);
+                let signins = approvals::new_signins(&mut seen_signins, view);
                 let in_front = app
                     .get_webview_window("main")
                     .and_then(|w| w.is_focused().ok())
@@ -843,6 +854,9 @@ fn follow_approvals(app: tauri::AppHandle) {
                 if !in_front && sy_service::settings::flag("notifications", true) {
                     for w in fresh {
                         notify_waiting(&w);
+                    }
+                    for n in signins {
+                        notify_signin(&n);
                     }
                 }
             },
@@ -866,6 +880,17 @@ fn notify_waiting(w: &Value) {
     let _ = (title, body, link);
 }
 
+/// A notification for an identity that needs a sign-in; a click opens the Reconnect dialog.
+fn notify_signin(n: &Value) {
+    let (title, body) = approvals::signin_notice(n);
+    #[cfg(target_os = "macos")]
+    if let Err(e) = sy_os::mac::notify(&title, &body, approvals::RECONNECT_LINK) {
+        eprintln!("approvals: no notification: {e}");
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (title, body);
+}
+
 /// The scheme a link to an item opens the app with (D107): `sy-app://health?issue=…`. `sy://` is
 /// the secret-reference scheme (D37), never this one.
 const SCHEME: &str = "sy-app:";
@@ -883,7 +908,9 @@ fn opened(app: &tauri::AppHandle, urls: impl IntoIterator<Item = String>) {
         return;
     };
     // A waiting call's notification: not a place, so the list opens over the page you're on.
-    let open_event = if url.starts_with(approvals::LINK) {
+    let open_event = if url.starts_with(approvals::RECONNECT_LINK) {
+        Some(approvals::RECONNECT_EVENT)
+    } else if url.starts_with(approvals::LINK) {
         Some(approvals::OPEN_EVENT)
     } else if url.starts_with(guard::LINK) {
         Some(guard::OPEN_EVENT)

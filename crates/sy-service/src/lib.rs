@@ -57,6 +57,8 @@ pub mod externals;
 pub mod findings;
 pub mod gather;
 pub mod glance;
+// The editor guard: what editors and their plugins changed on their own, and your answer.
+pub mod editors;
 pub mod growth;
 pub mod guard;
 pub mod handled;

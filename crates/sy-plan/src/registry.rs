@@ -9,6 +9,7 @@
 use std::path::Path;
 
 use serde_json::{Map, Value, json};
+use sy_write::proposal::Change;
 
 pub const REGISTRY: &str = "03-skills/skills.registry.json";
 
@@ -48,7 +49,16 @@ pub fn entry(folder: &str, text: &str) -> Option<Entry> {
     };
     let meta = |k: &str| {
         fm.get("metadata")
-            .and_then(|m| m.get(k))
+            .and_then(|m| {
+                // A key with its workspace's prefix (`x.tier`) is that key.
+                m.get(k).or_else(|| {
+                    let named = |n: &str| n.rsplit_once('.').is_some_and(|(_, last)| last == k);
+                    m.as_object()?
+                        .iter()
+                        .find(|(n, _)| named(n))
+                        .map(|(_, v)| v)
+                })
+            })
             .or_else(|| fm.get(k))
             .cloned()
             .unwrap_or(Value::Null)
@@ -111,6 +121,22 @@ pub fn scan(root: &Path) -> Result<Vec<Entry>, String> {
         }
     }
     Ok(out)
+}
+
+/// The registry with one more skill, for the proposal that adds it. None when there's no registry,
+/// or another tool builds it.
+pub fn with(root: &Path, folder: &str, text: &str) -> Result<Option<Change>, String> {
+    let Ok(old) = std::fs::read(root.join(REGISTRY)) else {
+        return Ok(None);
+    };
+    if matches!(plan(root)?, Plan::NotOurs(_)) {
+        return Ok(None);
+    }
+    let mut entries = scan(root)?;
+    entries.extend(entry(folder, text));
+    entries.sort_by(|a, b| a.name.cmp(&b.name));
+    let new = self::text(&render(&entries)).into_bytes();
+    Ok(Some(Change::new(REGISTRY, old, new)))
 }
 
 /// What rebuilding would do.

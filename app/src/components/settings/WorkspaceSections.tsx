@@ -8,13 +8,15 @@ import {
 } from "@unicron/ui";
 import { lazy, Suspense, useState } from "react";
 import { toast } from "@unicron/ui";
-import { Group, More, Row, SettingsPage } from "@/components/settings/Controls";
+import { Group, More, Row, ScopeMenu, SettingsPage } from "@/components/settings/Controls";
 import { Later } from "@/components/settings/Later";
-import { laterWhy, usePersonas, useUpkeep, useWorkspaces, useWrite } from "@/components/settings/store";
+import { laterWhy, usePersonas, usePref, useUpkeep, useWorkspaces, useWrite } from "@/components/settings/store";
 import { SetupSection } from "@/components/SetupSection";
 import { TitleBarDragStrip } from "@/components/TitleBar";
 import { ruleFiles, SCHEDULES, type Upkeep, type WorkspaceInfo } from "@/lib/connections";
 import { api, filesQuery, importsQuery, sampleOnly } from "@/lib/engine";
+import { reach, useEditorAnswers, useEditors, type AllowScope } from "@/lib/editors";
+import { ANY_SCOPE } from "@/lib/prefs";
 import { counted } from "@/lib/remedy";
 import { count3 } from "@/places/checks/model";
 import { hrefTo } from "@/shell/nav";
@@ -294,6 +296,33 @@ export function RulesSection() {
  * schedule you can set. Installers, pins and the doctor are how it works, not what you manage; they
  * stay one disclosure away for anyone curious.
  */
+/** The editor guard's settings: how far "Always allow" reaches, and who is allowed now. */
+function EditorsGroup() {
+  const editors = useEditors();
+  const { end, busy } = useEditorAnswers();
+  const scope = usePref<AllowScope>("editors.scope", "folder", ANY_SCOPE);
+  const only = usePref<boolean>("editors.scope_only", false, ANY_SCOPE);
+  return (
+    <Group title="Editors" description="An editor that changes the workspace on its own is flagged in Checks.">
+      <Row label="Always allow covers" htmlFor="editors-scope"
+        scope={<ScopeMenu label="always allow" pref={scope as never} format={(v) => (v === "workspace" ? "Whole workspace" : "One folder")} />}
+        control={
+          <NativeSelect id="editors-scope" value={scope.value} onChange={(e) => scope.set(e.target.value as AllowScope)}>
+            <NativeSelectOption value="folder">One folder</NativeSelectOption>
+            <NativeSelectOption value="workspace">Whole workspace</NativeSelectOption>
+          </NativeSelect>
+        } />
+      <Row label="Don't offer the other choice"
+        scope={<ScopeMenu label="only this choice" pref={only as never} format={(v) => (v ? "On" : "Off")} />}
+        control={<Switch aria-label="Don't offer the other choice" checked={only.value} onCheckedChange={(on: boolean) => only.set(on || undefined)} />} />
+      {editors.data?.allow.map((a) => (
+        <Row key={`${a.editor} ${a.paths.join()}`} label={a.editor} description={`${reach(a.paths)} · ${a.until ? `until ${when(a.until)}` : "always"}`}
+          control={<Button variant="outline" disabled={busy} aria-label={`Stop allowing ${a.editor}`} onClick={() => end.mutate(a)}>Stop allowing</Button>} />
+      ))}
+    </Group>
+  );
+}
+
 export function UpkeepSection() {
   const upkeep = useUpkeep();
   const setup = useQuery({ queryKey: ["setup"], queryFn: () => api<SetupStatus>("setup") });
@@ -361,6 +390,8 @@ export function UpkeepSection() {
           description="Only fixes the workspace marks as backed up, which can be undone. Anything touching identities, credentials, hooks or agent permissions always waits for you."
           control={<Later why={set.why}><Switch aria-label="Fix what's safe without asking" disabled={!!set.why} checked={u?.fix_safe ?? false} onCheckedChange={(on: boolean) => set.mutate({ patch: { fix_safe: on } })} /></Later>} />
       </Group>
+
+      <EditorsGroup />
 
       <div id="upkeep-details">
         <More label="How upkeep works, and every step it can take" defaultOpen={waiting.length > 0}>

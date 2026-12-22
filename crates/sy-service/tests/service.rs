@@ -753,7 +753,9 @@ fn the_library_opens_saves_and_merges() {
     let mut ix = Index::open_in_memory(r, Layout::from_json(LAYOUT).unwrap()).unwrap();
     ix.refresh().unwrap();
     let key = UncheckedKey(sy_write::keys::generate());
-    let shared = Shared::new(Arc::new(Mutex::new(ix))).with_lock(Lock::new(
+    let data = tempfile::tempdir().unwrap();
+    let store = sy_write::store::Store::at(data.path());
+    let shared = Shared::with_store(Arc::new(Mutex::new(ix)), store).with_lock(Lock::new(
         Some(Box::new(key)),
         sy_service::lock::IDLE_DEFAULT,
         Instant::now(),
@@ -790,6 +792,30 @@ fn the_library_opens_saves_and_merges() {
         call("backlinks", json!({"path": "notes/a.md"}))["result"][0]["source"],
         "notes/b.md"
     );
+    // Renaming it is a proposal that takes the link along; nothing is written until it's applied.
+    let moved = call("rename", json!({"path": "notes/a.md", "to": "notes/c.md"}))["result"].clone();
+    assert_eq!(
+        (&moved["links"], &moved["files"]),
+        (&json!(1), &json!(1)),
+        "{moved}"
+    );
+    assert_eq!(moved["proposal"]["removes"], json!(["notes/a.md"]));
+    let taken = call("rename", json!({"path": "notes/a.md", "to": "notes/b.md"}));
+    assert_eq!(taken["error"]["message"], "There's already a notes/b.md.");
+    // Today's note, from the built-in template: a proposal until it's applied.
+    let note = call("scaffold", json!({"kind": "daily"}))["result"].clone();
+    assert_eq!(note["proposal"]["files"], json!([note["path"]]), "{note}");
+    let bad = call("scaffold", json!({"kind": "project", "title": ""}));
+    assert_eq!(bad["error"]["message"], "name: Give the project a name.");
+
+    // The editor guard answers with nothing waiting, and says so for an editor it doesn't know.
+    let guard = call("editors", Value::Null)["result"].clone();
+    assert_eq!(
+        (&guard["changes"], &guard["allow"]),
+        (&json!([]), &json!([]))
+    );
+    let none = call("editor_revert", json!({"editor": "Someone"}));
+    assert_eq!(none["error"]["message"], "nothing from Someone is waiting");
 
     // Unchanged: nothing is written.
     let same = call(
@@ -1211,4 +1237,115 @@ fn a_fix_that_goes_stale_gives_way_to_a_fresh_one() {
             .events
             .is_empty()
     );
+}
+
+/// The editor guard through the API: a plugin's rewrite is reverted and undone, then allowed, with
+/// the answer committed to the rules file.
+#[test]
+fn an_editors_change_is_reverted_undone_and_allowed() {
+    use serde_json::{Value, json};
+    use sy_service::api::{Session, Shared, handle_line};
+    let ws = tempfile::tempdir().unwrap();
+    let r = ws.path();
+    let git = |args: &[&str]| {
+        let out = std::process::Command::new("git")
+            .arg("-C")
+            .arg(r)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    git(&["init", "-q", "-b", "main"]);
+    for (k, v) in [
+        ("user.email", "t@example.com"),
+        ("user.name", "T"),
+        ("commit.gpgsign", "false"),
+    ] {
+        git(&["config", k, v]);
+    }
+    let rules = "02-shared-references/tool-owned-paths.json";
+    write(
+        r,
+        rules,
+        "{\n  \"rules\": [\n    {\"tool\": \"Copilot\", \"globs\": [\"copilot/**\"]}\n  ]\n}\n",
+    );
+    write(r, "copilot/a.md", "one\n");
+    git(&["add", "-A"]);
+    git(&["commit", "-qm", "first"]);
+    write(r, "copilot/a.md", "two\n");
+    let still = || {
+        let then = SystemTime::now() - Duration::from_secs(60);
+        for f in [rules, "copilot/a.md"] {
+            std::fs::File::options()
+                .write(true)
+                .open(r.join(f))
+                .unwrap()
+                .set_modified(then)
+                .unwrap();
+        }
+    };
+    still();
+    let mut ix = Index::open_in_memory(r, Layout::from_json(LAYOUT).unwrap()).unwrap();
+    ix.refresh().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let store = sy_write::store::Store::at(&data.path().join("p.proposals"));
+    let shared = Shared::with_store(Arc::new(Mutex::new(ix)), store);
+    let look = || {
+        let now = chrono::Local::now().fixed_offset();
+        shared.editors.lock().unwrap().look(r, &[], now).len()
+    };
+    let mut s = Session::default();
+    let mut call = |method: &str, params: Value| -> Value {
+        let line = json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params});
+        serde_json::from_str(&handle_line(&shared, &mut s, &line.to_string()).unwrap()).unwrap()
+    };
+    call("hello", json!({"api": 1}));
+    assert_eq!(look(), 1);
+    let diff = call("editor_diff", json!({"editor": "Copilot"}));
+    assert!(
+        diff["result"]["diff"].as_str().unwrap().contains("+two"),
+        "{diff}"
+    );
+
+    let back = call("editor_revert", json!({"editor": "Copilot"}))["result"].clone();
+    assert_eq!(back["files"], 1, "{back}");
+    assert_eq!(
+        std::fs::read_to_string(r.join("copilot/a.md")).unwrap(),
+        "one\n"
+    );
+    assert_eq!(look(), 0);
+    call("undo", json!({"id": back["undo"]}));
+    assert_eq!(
+        std::fs::read_to_string(r.join("copilot/a.md")).unwrap(),
+        "two\n"
+    );
+    assert_eq!(look(), 1);
+
+    still();
+    let yes = call(
+        "editor_allow",
+        json!({"editor": "Copilot", "always": true, "scope": "folder"}),
+    );
+    assert!(yes["result"]["commit"].is_string(), "{yes}");
+    assert_eq!(
+        git(&["status", "--porcelain"]),
+        " M copilot/a.md\n",
+        "only the answer is committed"
+    );
+    assert_eq!(look(), 0);
+    let now = call("editors", Value::Null)["result"].clone();
+    assert_eq!(now["allow"][0]["paths"], json!(["copilot/**"]), "{now}");
+    still();
+    let end = call(
+        "editor_allow_end",
+        json!({"editor": "Copilot", "paths": ["copilot/**"]}),
+    );
+    assert!(end["error"].is_null(), "{end}");
+    assert_eq!(look(), 1);
 }

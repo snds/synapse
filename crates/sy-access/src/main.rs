@@ -592,8 +592,9 @@ fn signin(args: &[String]) -> Result<(u8, String), String> {
 }
 
 /// `sy-access signin <identity> --mcp`: the browser sign-in to the identity's MCP server, checked
-/// against the identity's workspace, then handed to the running access process, which holds it in
-/// memory and renews it. The tokens never reach disk or the screen.
+/// against the identity's workspace, then handed to the running access process, which keeps it in
+/// its vault (item 6; in memory only where there is none) and renews it. The tokens never reach
+/// disk in plain, or the screen.
 #[cfg(unix)]
 fn signin_mcp(
     args: &[String],

@@ -194,6 +194,8 @@ pub struct Shared {
     /// The routing suite's latest run, on demand or nightly (D134, D276): its gate failures join
     /// Health's issues.
     pub routing: Arc<crate::routing::Routing>,
+    /// The editor guard: what editors changed on their own, and what the person allows.
+    pub editors: Mutex<crate::editors::Editors>,
 }
 
 impl Shared {
@@ -215,6 +217,7 @@ impl Shared {
             watch: Mutex::new(None),
             guard: Arc::default(),
             routing: Arc::default(),
+            editors: Mutex::default(),
         };
         // Sealed facts (item 15): the service starts locked, so a store here closes the guard.
         if let Ok(ix) = shared.index.lock() {
@@ -255,7 +258,9 @@ impl Shared {
     pub fn with_store(index: Arc<Mutex<Index>>, store: Store) -> Shared {
         // The fix runs are kept beside the proposals, so a restart finds them (D192).
         let runs = store.dir().with_extension("fix-runs");
+        let editors = store.dir().with_extension("editors.json");
         Shared {
+            editors: Mutex::new(crate::editors::Editors::at(editors)),
             store: Some(store),
             fixes: Arc::new(crate::agentfix::AgentFixes::default().keep_in(runs)),
             ..Shared::new(index)
@@ -327,6 +332,7 @@ pub fn watch_issue(f: &sy_access::watch::Finding) -> Issue {
         .to_owned(),
         nodes: vec![],
         count: 1,
+        line: None,
         summary: f.summary.clone(),
         fix: f.fix.clone(),
         fix_kind: "decide".to_owned(),
@@ -1244,6 +1250,32 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
         }
         "save" => save(shared, &req.params),
         "frontmatter" => frontmatter(&req.params),
+        // Rename or move a note with every link to it: one saved proposal, with its diff.
+        "rename" => {
+            let ix = shared.index.lock().map_err(failed)?;
+            let plan = sy_check::rename::rename(
+                &ix,
+                param(&req.params, "path")?,
+                param(&req.params, "to")?,
+            )
+            .map_err(|e| RpcError::new(RpcError::BAD_PARAMS, e))?;
+            drop(ix);
+            let store = shared
+                .store
+                .as_ref()
+                .ok_or_else(|| failed("this service keeps no proposals"))?;
+            let created = chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
+            let saved = store.save(&plan.proposal, &created).map_err(failed)?;
+            Ok(
+                json!({"proposal": saved_json(&saved, true), "links": plan.links, "files": plan.files}),
+            )
+        }
+        // One scaffold for new projects, skills and daily notes: a saved proposal, applied at once
+        // by the app. `asks` is what a template still wants to know.
+        "scaffold" => scaffold(shared, &req.params),
+        "editors" | "editor_diff" | "editor_revert" | "editor_allow" | "editor_allow_end" => {
+            editors(shared, &req.method, &req.params)
+        }
         "backlinks" => {
             let ix = shared.index.lock().map_err(failed)?;
             let path = param(&req.params, "path")?;
@@ -2014,6 +2046,208 @@ fn save(shared: &Shared, params: &Value) -> Result<Value, RpcError> {
         lock.activity(std::time::Instant::now());
     }
     serde_json::to_value(saved).map_err(failed)
+}
+
+/// `scaffold {kind, …, answers}`: a new `project` (title, summary, triggers), `skill` (name, tier,
+/// hub, description, triggers) or today's `daily` note, as one saved proposal.
+fn scaffold(shared: &Shared, params: &Value) -> Result<Value, RpcError> {
+    use sy_plan::scaffold::{Kind, Refused, machine, plan};
+    let text = |k: &str| {
+        params
+            .get(k)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .trim()
+            .to_owned()
+    };
+    let triggers = params
+        .get("triggers")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(|t| t.trim().to_owned())
+        .filter(|t| !t.is_empty())
+        .collect();
+    let kind = match param(params, "kind")? {
+        "project" => Kind::Project {
+            title: text("title"),
+            summary: text("summary"),
+            triggers,
+        },
+        "skill" => Kind::Skill {
+            name: text("name"),
+            tier: text("tier"),
+            hub: Some(text("hub")),
+            description: text("description"),
+            triggers,
+        },
+        "daily" => Kind::Daily,
+        other => {
+            return Err(RpcError::new(
+                RpcError::BAD_PARAMS,
+                format!("nothing makes a {other}"),
+            ));
+        }
+    };
+    let answers = params
+        .get("answers")
+        .cloned()
+        .map(serde_json::from_value)
+        .transpose()
+        .map_err(|e| RpcError::new(RpcError::BAD_PARAMS, e.to_string()))?
+        .unwrap_or_default();
+    let store = shared
+        .store
+        .as_ref()
+        .ok_or_else(|| failed("this service keeps no proposals"))?;
+    let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+    let now = chrono::Local::now();
+    let answers = machine(&root, &hostname(), answers);
+    let made = match plan(&root, &kind, now.naive_local(), &answers) {
+        Ok(m) => m,
+        Err(Refused::Asks(asks)) => {
+            return Ok(json!({"path": null, "proposal": null, "asks": asks}));
+        }
+        Err(Refused::Words(w)) => return Err(RpcError::new(RpcError::BAD_PARAMS, w)),
+    };
+    let saved = made
+        .proposal
+        .map(|p| store.save(&p, &now.to_rfc3339_opts(chrono::SecondsFormat::Secs, false)))
+        .transpose()
+        .map_err(failed)?;
+    Ok(json!({"path": made.path, "proposal": saved.map(|s| saved_json(&s, false)), "asks": []}))
+}
+
+/// The editor guard (`editors`): what waits for an answer and what's allowed, then the answers.
+///
+/// | Method | What it does |
+/// |---|---|
+/// | `editors` | The changes that need an answer, what's allowed now, and Settings' scope |
+/// | `editor_diff {editor}` | One editor's changes as a unified diff |
+/// | `editor_revert {editor}` | Puts its files back to the last commit; `undo` is the proposal that brings them back |
+/// | `editor_allow {editor, always, scope}` | Until the end of the day, or always; written to the rules file |
+/// | `editor_allow_end {editor, paths}` | Stops allowing |
+fn editors(shared: &Shared, method: &str, params: &Value) -> Result<Value, RpcError> {
+    use crate::editors as guard;
+    let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+    let now = chrono::Local::now().fixed_offset();
+    let prefs = crate::prefs::current();
+    let who = crate::prefs::Reader::service(&prefs, crate::profile::current().device);
+    let (scope, only) = guard::scope_setting(&prefs, &who);
+    if method == "editors" {
+        let changes = shared.editors.lock().map_err(failed)?.changes.clone();
+        let mut allow = guard::Rules::load(&root)
+            .map(|r| r.allow)
+            .unwrap_or_default();
+        allow.retain(|a| a.holds(now));
+        return Ok(
+            json!({"changes": changes, "allow": allow, "scope": scope.as_str(), "scope_only": only}),
+        );
+    }
+    let editor = param(params, "editor")?;
+    let store = shared
+        .store
+        .as_ref()
+        .ok_or_else(|| failed("this service keeps no proposals"))?;
+    let created = now.to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
+    // The answer is the person's own click, so it's written at once; undo is the proposal's.
+    let answer = |p: &sy_write::Proposal, commit: bool| -> Result<Value, RpcError> {
+        let saved = store.save(p, &created).map_err(failed)?;
+        apply_saved(shared, &saved.id, commit).inspect_err(|_| {
+            // Nothing was written, so nothing waits for review either.
+            if let Ok(mut s) = store.load(&saved.id) {
+                s.state = State::Dismissed;
+                let _ = store.update(&s);
+            }
+        })
+    };
+    if method == "editor_allow_end" {
+        let paths = strings(params, "paths").unwrap_or_default();
+        let p = guard::allowing(&root, &format!("Stop allowing {editor}"), now, |list| {
+            list.retain(|a| !(a.editor == editor && a.paths == paths));
+        })
+        .map_err(failed)?;
+        return answer(&p, !guard::rules_dirty(&root));
+    }
+    let change = shared
+        .editors
+        .lock()
+        .map_err(failed)?
+        .changes
+        .iter()
+        .find(|c| c.editor == editor)
+        .cloned()
+        .ok_or_else(|| failed(format!("nothing from {editor} is waiting")))?;
+    let done = match method {
+        "editor_diff" => return Ok(json!({"diff": guard::diff(&root, &change)})),
+        "editor_revert" => {
+            let plan = guard::revert(&root, &change).map_err(failed)?;
+            let paths: Vec<String> = plan
+                .proposal
+                .changes
+                .iter()
+                .map(|c| c.path.clone())
+                .collect();
+            let undo = if paths.is_empty() {
+                Value::Null
+            } else {
+                answer(&plan.proposal, false)?["id"].clone()
+            };
+            guard::unstage(&root, &paths);
+            guard::restore(&root, &plan.by_git).map_err(failed)?;
+            json!({"undo": undo, "files": paths.len() + plan.by_git.len()})
+        }
+        _ => {
+            let always = params
+                .get("always")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            // The setting decides when it's the only scope; else the person's pick, else the setting.
+            let asked = params
+                .get("scope")
+                .and_then(Value::as_str)
+                .and_then(guard::Scope::parse);
+            let scope = if only { scope } else { asked.unwrap_or(scope) };
+            let entry = guard::EditorAllow {
+                editor: editor.to_owned(),
+                paths: guard::reach(&change, scope),
+                until: (!always).then(|| guard::end_of_day(now)),
+                reason: params
+                    .get("reason")
+                    .and_then(Value::as_str)
+                    .unwrap_or("Allowed in Synapse")
+                    .to_owned(),
+            };
+            let title = format!(
+                "Allow {editor} {}",
+                if always {
+                    "always"
+                } else {
+                    "until the end of the day"
+                }
+            );
+            let p = guard::allowing(&root, &title, now, |list| {
+                list.retain(|a| !(a.editor == entry.editor && a.paths == entry.paths));
+                list.push(entry);
+            })
+            .map_err(failed)?;
+            answer(&p, !guard::rules_dirty(&root))?
+        }
+    };
+    // Answered: it leaves the list now, not at the next run of the checks.
+    shared
+        .editors
+        .lock()
+        .map_err(failed)?
+        .changes
+        .retain(|c| c.editor != editor);
+    if let Some(report) = shared.checks.lock().map_err(failed)?.as_mut() {
+        report.issues.retain(|i| {
+            i.check != guard::CHECK || !change.files.iter().any(|f| i.nodes.contains(&f.path))
+        });
+    }
+    Ok(done)
 }
 
 /// `frontmatter {text, key, value, ending}`: the editor's text with one key's lines changed (D79).

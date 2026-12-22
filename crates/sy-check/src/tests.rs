@@ -305,6 +305,42 @@ fn links_and_integrity_without_git() {
     );
 }
 
+#[test]
+fn links_that_could_be_two_files_or_miss_their_heading() {
+    let ws = workspace();
+    let r = ws.path();
+    write(r, "08-knowledge/a/twin.md", "# A\n");
+    write(r, "08-knowledge/b/twin.md", "# B\n\nA line. ^mark\n");
+    write(
+        r,
+        "08-knowledge/note.md",
+        "---\ntitle: Note\n---\n[[twin]]\n[[a/twin]] [[08-knowledge/b/twin#^mark]]\n\n[[08-knowledge/b/twin#b]] [[08-knowledge/b/twin#Gone]]\n[[08-knowledge/b/twin#^no]] [[twin]]\n",
+    );
+    let rep = report(r);
+    let got = |check: &str| -> Vec<(Option<usize>, String)> {
+        find(&rep, check, "08-knowledge/note.md")
+            .into_iter()
+            .map(|i| (i.line, i.summary.clone()))
+            .collect()
+    };
+    assert_eq!(
+        got("links.ambiguous"),
+        [(
+            Some(4),
+            "[[twin]] could be 2 files: 08-knowledge/a/twin.md, 08-knowledge/b/twin.md.".to_owned()
+        )]
+    );
+    assert_eq!(
+        got("links.resolve"),
+        [(
+            Some(5),
+            "[[a/twin]] doesn't resolve to any file, alias or skill.".to_owned()
+        )]
+    );
+    let anchors: Vec<_> = got("links.anchor").into_iter().map(|(l, _)| l).collect();
+    assert_eq!(anchors, [Some(7), Some(8)]);
+}
+
 fn snapshot_has_no_git(root: &Path) -> bool {
     !root.join(".git").exists()
 }

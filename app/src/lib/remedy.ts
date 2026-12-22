@@ -126,17 +126,22 @@ const CHECK_TITLE: Record<string, string> = {
   "batons.size": "Batons over their size limit",
   "batons.index": "Baton history without an index",
   "links.resolve": "Links that lead nowhere",
+  "links.ambiguous": "Links that could mean more than one file",
+  "links.anchor": "Links to a heading that isn't there",
   "tools.manifest-honesty": "A tool's manifest that says more than it does",
   "facts.drift": "Facts that drifted from their home",
   "facts.view-current": "Views that are out of date",
   "frontmatter.portable": "Frontmatter values YAML readers read differently",
   "walls.persona-content": "Employer specifics in personal files",
   "coverage.should-move": "Projects that belong in the Projects folder",
+  "editors.changed": "Files editors changed on their own",
   "identity.present": "Nodes without a permanent ID",
 };
 
 /** A group's heading: the check in words, or its one issue's summary. */
 export function groupTitle(g: CheckGroup<Issue>): string {
+  // An editor's changes are named by the editor, when there's one.
+  if (g.check === "editors.changed" && g.issues.length === 1) return g.issues[0].summary.split(";")[0];
   return CHECK_TITLE[g.check] ?? (g.issues.length === 1 ? g.issues[0].summary : g.check);
 }
 

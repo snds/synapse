@@ -400,6 +400,7 @@ fn chain(snap: &Snapshot, skills: &[&FileRow], issues: &mut Vec<Issue>) {
             category: "broken-chain".to_owned(),
             count: nodes.len(),
             nodes,
+            line: None,
             summary: format!("Dependency cycle: {}.", cyc.join(" → ")),
             fix: "Remove one hard edge (a prerequisite or the hub) in the cycle.".to_owned(),
             fix_kind: "edit".to_owned(),

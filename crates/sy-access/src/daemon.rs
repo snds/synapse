@@ -1228,8 +1228,26 @@ fn gateway_open(
         );
     };
     let token = match token_for(ctx, identity) {
-        Ok(t) => t,
-        Err((reason, fix)) => return refused(reason, &fix),
+        Ok(t) => {
+            ctx.approvals.signed_in(&id);
+            t
+        }
+        Err((reason, fix)) => {
+            // A sign-in fixes this one: the app offers Reconnect, and the fix says so too.
+            if identity.provider != "github" || identity.github_app.is_some() {
+                ctx.approvals.need_signin(crate::approvals::SigninNeed {
+                    identity: id.clone(),
+                    service: service.clone(),
+                    reason: reason.clone(),
+                    since: now_s(),
+                });
+                return refused(
+                    reason,
+                    &format!("press Reconnect in the app, which opens the sign-in page; or: {fix}"),
+                );
+            }
+            return refused(reason, &fix);
+        }
     };
     let mut g =
         crate::gateway::Session::new(&service, &id, url, token, &policy.thresholds_for(&id));
@@ -1544,6 +1562,7 @@ pub fn handle_line(ctx: &Ctx, s: &mut Session, line: &str) -> Option<String> {
                     }
                 };
                 let renews = renewal.is_some();
+                ctx.approvals.signed_in(&identity);
                 // The policy names the identity's class, and so which vault file keeps it. An
                 // identity the policy doesn't name is held in memory only.
                 let class = load_policy(&ctx.data)
@@ -1595,7 +1614,20 @@ pub fn handle_line(ctx: &Ctx, s: &mut Session, line: &str) -> Option<String> {
                         ctx.approvals.watch(v, Duration::from_secs(s))
                     }
                 };
-                json!({"waiting": waiting, "version": version})
+                // Sign-ins done since (in the app or a terminal) come off the list here.
+                let mut signins = ctx.approvals.signins();
+                signins.retain(|n| {
+                    // A token held and not run out means a sign-in happened since.
+                    let held = ctx.tokens.lock().is_ok_and(|t| {
+                        t.get(&n.identity)
+                            .is_some_and(|h| h.expires_at.is_none_or(|e| e > now_s()))
+                    });
+                    if held {
+                        ctx.approvals.signed_in(&n.identity);
+                    }
+                    !held
+                });
+                json!({"waiting": waiting, "version": version, "signins": signins})
             } else {
                 let (Some(n), Some(allow)) = (params["n"].as_u64(), params["allow"].as_bool())
                 else {

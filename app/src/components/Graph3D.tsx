@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { TrackballControls } from "three/addons/controls/TrackballControls.js";
 import type { Graph as GraphData } from "@/generated/Graph";
-import { type Filters, type Height, ball, edgeShown, edgeStyle, groupsOf, heightOf, layout, nodeRadius, visible } from "@/lib/graph";
+import { type Filters, type Height, ball, edgeShown, edgeStyle, groupsOf, heightOf, layout, linkedPaths, nodeRadius, visible } from "@/lib/graph";
 
 /** The colors the view draws with, as numbers for WebGL (from the page's palette). */
 export type Palette3D = {
@@ -253,6 +253,7 @@ export function Graph3D({ data, types, filters, selected, found, preview, onSele
     let shownNode: boolean[] = nodes.map(() => true);
     let dirty = true;
 
+    const linked = linkedPaths(edges);
     /** Where everything is and how it looks, from the heights, filters and selection. */
     const apply = () => {
       const { filters: f, found: matched, preview } = props.current;
@@ -271,7 +272,7 @@ export function Graph3D({ data, types, filters, selected, found, preview, onSele
           if (e.target === sel) near.add(index.get(e.source)!);
         }
       }
-      shownNode = nodes.map((n) => visible(n, f, now));
+      shownNode = nodes.map((n) => visible(n, f, now, linked));
       nodes.forEach((_, i) => {
         const r = shownNode[i] ? radius[i] * (i === s ? 1.7 : 1) : 0;
         pos.set(X[i], y[i], Z[i]);

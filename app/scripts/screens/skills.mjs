@@ -22,7 +22,7 @@ export default [
   { name: "Domains & skills", route: "/skills", sean: { area: "skills", screen: "list", drawn: ["phone", "desktop"] } },
   { name: "Skills: hubs", route: "/skills?show=hub", sean: { area: "skills", screen: "hubs" } },
   // New skill (drawn Mobile / 07 and Desktop / 05; third pass): the form, and the writer's refusal
-  // of a trigger another skill has, under the field. Only the sample answers it (gap 6).
+  // of a trigger another skill has, under the field.
   { name: "Skills: New skill", route: "/skills", open: steps(OPEN_NEW_SKILL, until(FORM_OPEN), type("Name", "release-notes"), type("Hub", "lead-ui-designer"), type("Triggers", "release notes, changelog, what shipped"), AT_REST), sean: { area: "skills", screen: "new", drawn: ["phone", "desktop"] } },
   {
     name: "Skills: New skill, a trigger another skill has",

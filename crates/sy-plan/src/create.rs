@@ -470,7 +470,7 @@ pub(crate) fn title(name: &str) -> String {
 }
 
 /// Quoted for YAML, on one line.
-fn quoted(s: &str) -> String {
+pub(crate) fn quoted(s: &str) -> String {
     let one: String = s.split_whitespace().collect::<Vec<_>>().join(" ");
     format!("\"{}\"", one.replace('\\', "\\\\").replace('"', "\\\""))
 }

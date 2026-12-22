@@ -547,7 +547,7 @@ The shims on PATH, the credential helper and `sshCommand` in git config, and eac
 - **`sy mcp <service>`** is the relay an agent app starts as a local MCP server.
   - It asks the access process to open the service for its folder's repo, then only passes lines between the app and the access process.
   - It never holds a token.
-  - A refusal goes to stderr and the relay exits.
+  - A refusal goes to stderr and the relay exits. _(Since 2026-12-21: when an agent app runs it, the relay stays up instead. It answers `initialize` itself with the fix in its instructions, offers the tools it last saw for the service, answers each call with the fix, and asks the access process again on a backoff (1 s up to 5 min, and at once when a tool is called). Once access is back it replays the app's `initialize` upstream and sends `notifications/tools/list_changed`; the same happens when the access process restarts mid-session. Each try is a fresh `gateway.open`, decided and audited as before. See `crates/sy-access/src/relay.rs`.)_
 - **The access process** decides the identity by the service's rule, under the same walls and D110, finds the token, and talks to the real server.
   - It speaks MCP's streamable HTTP: each message is POSTed with the bearer token, and the answer is JSON or an event stream.
   - It keeps the server's `Mcp-Session-Id`.
@@ -558,7 +558,7 @@ The shims on PATH, the credential helper and `sshCommand` in git config, and eac
   - with `mcp_writes = "ask"`, writes are refused too, with a sentence saying so, until the approval prompt exists, so nothing runs unasked.
 - **Tokens, for now:**
   - `gh`'s, for GitHub's MCP server;
-  - otherwise one handed to the running process with `sy-access token set <identity>`. It's read from stdin, admin only, held in memory, and gone when the process stops. It's never on disk and never printed.
+  - otherwise one handed to the running process with `sy-access token set <identity>`. It's read from stdin, admin only, held in memory, and gone when the process stops. It's never on disk and never printed. _(Since item 6, 2026-11-23: it's kept in the sealed vault when the access process has one, so it survives a restart; see [Secure storage on the Mac](secure-storage-mac.md).)_
 - **Audit:** every gateway open, and every tool call the policy allows or refuses, is recorded.
 - **Checked:**
   - 5 tests against a stand-in MCP server on a local port: pass-through with the bearer token and the server's session, event streams, denied tools hidden and refused, read-only and ask-first refusing writes but not reads, and `gateway.open` with a held token (refused before one is held, and refused in an employer repo).

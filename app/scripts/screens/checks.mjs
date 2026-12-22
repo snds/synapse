@@ -71,6 +71,9 @@ export default [
   { name: "Health: an issue's sheet", route: issue("frontmatter.portable:07-projects/18-bootstrap-generator/SPEC.md"), open: until(detailTitled("Frontmatter values YAML readers read differently")) },
   // A check an agent can fix, as the drawn detail has it: the facts, the suggested fix, "Fix with Claude Code" (Mobile / 04, Desktop / 03).
   { name: "Checks: a check open", route: "/health?check=facts.markers", open: until(detailTitled("Line 12: a fact marker that doesn't close.")), sean: sean("detail", { drawn: BOTH }) },
+  // The editor guard: one editor's changes with its answers, then two editors, each with its own.
+  { name: "Checks: an editor's changes", route: "/health?check=editors.changed", sample: "editors:one", open: until(`!!document.querySelector("ul[aria-label='What broke'] li")`) },
+  { name: "Checks: two editors' changes", route: "/health?check=editors.changed", sample: "editors:two", open: until(`document.querySelectorAll("ul[aria-label='What broke']").length === 2`) },
   // A link to one issue of a check that holds three: its check opens and the issue's row is ringed, then the ring fades.
   { name: "Checks: an issue link", route: issue("skills.description-length:03-skills/example-d/SKILL.md"), open: steps(until(`!!document.querySelector('[data-item="skills.description-length:03-skills/example-d/SKILL.md"]')`), RING_GONE) },
   { name: "Checks: upkeep", route: "/health?show=upkeep", open: until(`!!document.querySelector("ul[aria-label=Upkeep]")`), sean: sean("upkeep") },
