@@ -2771,6 +2771,13 @@
   },
   {
    "root": "repo",
+   "path": "docs/stage-4/secure-storage-mac.md",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "docs/stage-4/security-review.md",
    "kinds": {
     "mention": 7,

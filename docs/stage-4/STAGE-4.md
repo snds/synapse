@@ -558,7 +558,7 @@ The shims on PATH, the credential helper and `sshCommand` in git config, and eac
   - with `mcp_writes = "ask"`, writes are refused too, with a sentence saying so, until the approval prompt exists, so nothing runs unasked.
 - **Tokens, for now:**
   - `gh`'s, for GitHub's MCP server;
-  - otherwise one handed to the running process with `sy-access token set <identity>`. It's read from stdin, admin only, held in memory, and gone when the process stops. It's never on disk and never printed.
+  - otherwise one handed to the running process with `sy-access token set <identity>`. It's read from stdin, admin only, held in memory, and gone when the process stops. It's never on disk and never printed. _(Since item 6, 2026-11-23: it's kept in the sealed vault when the access process has one, so it survives a restart; see [Secure storage on the Mac](secure-storage-mac.md).)_
 - **Audit:** every gateway open, and every tool call the policy allows or refuses, is recorded.
 - **Checked:**
   - 5 tests against a stand-in MCP server on a local port: pass-through with the bearer token and the server's session, event streams, denied tools hidden and refused, read-only and ask-first refusing writes but not reads, and `gateway.open` with a held token (refused before one is held, and refused in an employer repo).
