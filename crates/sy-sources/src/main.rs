@@ -92,13 +92,13 @@ fn request(cmd: &str, pos: &[&str], args: &[String]) -> Result<(String, Value), 
     let has = |f: &str| args.iter().any(|a| a == f);
     let mut p = serde_json::Map::new();
     let method = match cmd {
-        "list" => "sources_list",
+        "list" => "sources_lock",
         "drift" => "sources_drift",
         "proposals" => "proposals",
         "items" => {
             need(2, "the source")?;
             p.insert("source".into(), pos[1].into());
-            "sources_items"
+            "sources_offered"
         }
         "connect" => {
             need(2, "the location")?;
@@ -157,7 +157,7 @@ fn request(cmd: &str, pos: &[&str], args: &[String]) -> Result<(String, Value), 
         }
         "listen" => {
             p.insert("all".into(), has("--all").into());
-            "sources_listen"
+            "sources_check"
         }
         "export" => {
             if let Some(f) = list_flag(args, "--formats") {
@@ -172,11 +172,7 @@ fn request(cmd: &str, pos: &[&str], args: &[String]) -> Result<(String, Value), 
         "apply" | "undo" => {
             need(2, "the proposal's id")?;
             p.insert("id".into(), pos[1].into());
-            if cmd == "apply" {
-                "proposal_apply"
-            } else {
-                "proposal_undo"
-            }
+            if cmd == "apply" { "apply" } else { "undo" }
         }
         "call" => {
             need(2, "the method")?;

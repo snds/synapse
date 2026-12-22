@@ -657,7 +657,7 @@ fn locked_means_locked() {
         .unwrap();
     let mut ix = Index::open_in_memory(r, Layout::from_json(LAYOUT).unwrap()).unwrap();
     ix.refresh().unwrap();
-    let key = UncheckedKey(age::x25519::Identity::generate());
+    let key = UncheckedKey(sy_write::keys::generate());
     let store = Store::sealed(data.path(), &key.0.to_public().to_string()).unwrap();
     let shared = Shared::with_store(Arc::new(Mutex::new(ix)), store).with_lock(Lock::new(
         Some(Box::new(key)),
@@ -752,7 +752,7 @@ fn the_library_opens_saves_and_merges() {
     }
     let mut ix = Index::open_in_memory(r, Layout::from_json(LAYOUT).unwrap()).unwrap();
     ix.refresh().unwrap();
-    let key = UncheckedKey(age::x25519::Identity::generate());
+    let key = UncheckedKey(sy_write::keys::generate());
     let shared = Shared::new(Arc::new(Mutex::new(ix))).with_lock(Lock::new(
         Some(Box::new(key)),
         sy_service::lock::IDLE_DEFAULT,

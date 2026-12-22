@@ -6,7 +6,7 @@
 //! - **The same methods as Synapse's service.** Each one has the name and parameters the service
 //!   gives it (`sources_*`, `adopt_*`), so a caller talks to either the same way.
 //! - **Every write is a proposal.** A method that would change the workspace saves a proposal
-//!   and writes nothing; `proposal_apply` writes it and `proposal_undo` takes it back exactly.
+//!   and writes nothing; `apply` writes it and `undo` takes it back exactly.
 //!   Agents propose; a person applies ([`METHODS`] marks which methods write, and which can't be
 //!   taken back).
 //! - **Proposals live where Synapse keeps them.** The store is the folder beside the workspace's
@@ -54,13 +54,13 @@ const ITEM: (&str, &str, bool, &str) = ("item", "string", true, "The item's key 
 /// Every method, in the order a person meets them.
 pub const METHODS: &[Method] = &[
     Method {
-        name: "sources_list",
-        about: "The connected sources and every adopted item, with its mode, lifecycle state and pin.",
+        name: "sources_lock",
+        about: "sources.lock as it is: the connected sources and every adopted item, with its mode, lifecycle state and pin.",
         effect: Effect::Reads,
         params: &[],
     },
     Method {
-        name: "sources_items",
+        name: "sources_offered",
         about: "What one source offers, listed through its connector.",
         effect: Effect::Reads,
         params: &[SOURCE],
@@ -191,7 +191,7 @@ pub const METHODS: &[Method] = &[
         ],
     },
     Method {
-        name: "sources_listen",
+        name: "sources_check",
         about: "Check sources for updates now. New changes go to the inbox; each adopted item whose upstream moved gets one update proposal.",
         effect: Effect::Proposes,
         params: &[(
@@ -236,13 +236,13 @@ pub const METHODS: &[Method] = &[
         params: &[],
     },
     Method {
-        name: "proposal_apply",
+        name: "apply",
         about: "Apply a saved proposal: write its files. For a person to run, after reading it.",
         effect: Effect::Writes,
         params: &[("id", "string", true, "The proposal's id.")],
     },
     Method {
-        name: "proposal_undo",
+        name: "undo",
         about: "Take an applied proposal back exactly.",
         effect: Effect::Writes,
         params: &[("id", "string", true, "The proposal's id.")],
@@ -331,11 +331,11 @@ impl Engine {
         let root = self.root.as_path();
         let day = today();
         match name {
-            "sources_list" => {
+            "sources_lock" => {
                 let lock = self.lock_or_new()?;
                 Ok(json!({ "sources": lock.sources, "entries": lock.entries }))
             }
-            "sources_items" => {
+            "sources_offered" => {
                 let lock = self.lock()?;
                 let id = s("source")?;
                 let source = lock
@@ -445,7 +445,7 @@ impl Engine {
                     "exported": plan.export,
                 }))
             }
-            "sources_listen" => {
+            "sources_check" => {
                 let all = params.get("all").and_then(Value::as_bool).unwrap_or(false);
                 let pass = sy_source::listen::run(
                     root,
@@ -507,7 +507,7 @@ impl Engine {
                 let list = self.store.list()?;
                 Ok(json!({ "proposals": list.iter().map(saved_json).collect::<Vec<_>>() }))
             }
-            "proposal_apply" => {
+            "apply" => {
                 let id = s("id")?;
                 let mut saved = self.store.load(id)?;
                 if saved.state != State::Proposed {
@@ -523,7 +523,7 @@ impl Engine {
                     .map_err(|e| format!("applied, but the record wasn't saved: {e}"))?;
                 Ok(json!({ "proposal": saved_json(&saved) }))
             }
-            "proposal_undo" => {
+            "undo" => {
                 let id = s("id")?;
                 let mut saved = self.store.load(id)?;
                 if saved.state != State::Applied {

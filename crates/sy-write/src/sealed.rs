@@ -89,7 +89,7 @@ pub struct Store {
     dir: PathBuf,
 }
 
-fn encrypt(recipients: &[age::x25519::Recipient], plain: &[u8]) -> Result<Vec<u8>, String> {
+fn encrypt(recipients: &[crate::keys::Recipient], plain: &[u8]) -> Result<Vec<u8>, String> {
     let rs: Vec<&dyn age::Recipient> = recipients
         .iter()
         .map(|r| r as &dyn age::Recipient)
@@ -183,14 +183,14 @@ impl Store {
 
     /// Makes a persona's store: a new persona key, sealed to `openers` (the device key, a
     /// recovery key), and an empty set of values. Refused when one exists.
-    pub fn init(&self, persona: &str, openers: &[age::x25519::Recipient]) -> Result<Index, String> {
+    pub fn init(&self, persona: &str, openers: &[crate::keys::Recipient]) -> Result<Index, String> {
         if openers.is_empty() {
             return Err("give at least one key that may open the store".into());
         }
         if self.file(persona, "index.json")?.exists() {
             return Err(format!("{persona} already has a sealed store here"));
         }
-        let key = age::x25519::Identity::generate();
+        let key = crate::keys::generate();
         let mut secret = {
             use age::secrecy::ExposeSecret;
             key.to_string().expose_secret().to_owned()
@@ -238,7 +238,7 @@ impl Store {
 /// A persona's values, open in memory.
 pub struct Opened {
     pub persona: String,
-    recipient: age::x25519::Recipient,
+    recipient: crate::keys::Recipient,
     values: BTreeMap<String, Value>,
 }
 
@@ -474,8 +474,8 @@ mod tests {
     ) {
         let d = tempfile::tempdir().unwrap();
         let s = Store::at(&d.path().join("sealed"));
-        let device = age::x25519::Identity::generate();
-        let recovery = age::x25519::Identity::generate();
+        let device = crate::keys::generate();
+        let recovery = crate::keys::generate();
         s.init("work", &[device.to_public(), recovery.to_public()])
             .unwrap();
         (d, s, device, recovery)
@@ -504,7 +504,7 @@ mod tests {
         assert_eq!(s.personas(), ["work"]);
         let again = s.open("work", &recovery).unwrap();
         assert_eq!(again.get("n-4k2m9c7d.ds_package").unwrap().reveal(), CANARY);
-        let stranger = age::x25519::Identity::generate();
+        let stranger = crate::keys::generate();
         assert!(s.open("work", &stranger).is_err());
         assert!(
             s.init("work", &[device.to_public()]).is_err(),

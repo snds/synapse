@@ -1172,6 +1172,21 @@ pub fn call(
         "sources_disconnect" => disconnect(&root, &cx, store, params),
         "sources_refetch" => refetch(&root, &cx, store, params),
         "sources_export" => export(&root, store, params),
+        // The read-only methods the standalone engine answers too, by the same names and in the
+        // same shape, so Warpcore asks either one the same way.
+        "sources_lock" | "sources_offered" | "sources_drift" => {
+            let unused = store.map_or_else(
+                || paths.state.with_extension("proposals"),
+                |s| s.dir().to_path_buf(),
+            );
+            sy_sources::Engine::with(
+                &root,
+                paths.cache.clone(),
+                Store::at(&unused),
+                paths.state.clone(),
+            )
+            .call(method, params)
+        }
         "sources_scan" => scan(&root, &cx, store, params),
         "sources_drift_keep" | "sources_drift_put_back" => {
             drift_act(&root, &cx, store, method, params)
