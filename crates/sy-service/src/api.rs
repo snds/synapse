@@ -327,6 +327,7 @@ pub fn watch_issue(f: &sy_access::watch::Finding) -> Issue {
         .to_owned(),
         nodes: vec![],
         count: 1,
+        line: None,
         summary: f.summary.clone(),
         fix: f.fix.clone(),
         fix_kind: "decide".to_owned(),
@@ -1244,6 +1245,26 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
         }
         "save" => save(shared, &req.params),
         "frontmatter" => frontmatter(&req.params),
+        // Rename or move a note with every link to it: one saved proposal, with its diff.
+        "rename" => {
+            let ix = shared.index.lock().map_err(failed)?;
+            let plan = sy_check::rename::rename(
+                &ix,
+                param(&req.params, "path")?,
+                param(&req.params, "to")?,
+            )
+            .map_err(|e| RpcError::new(RpcError::BAD_PARAMS, e))?;
+            drop(ix);
+            let store = shared
+                .store
+                .as_ref()
+                .ok_or_else(|| failed("this service keeps no proposals"))?;
+            let created = chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
+            let saved = store.save(&plan.proposal, &created).map_err(failed)?;
+            Ok(
+                json!({"proposal": saved_json(&saved, true), "links": plan.links, "files": plan.files}),
+            )
+        }
         "backlinks" => {
             let ix = shared.index.lock().map_err(failed)?;
             let path = param(&req.params, "path")?;

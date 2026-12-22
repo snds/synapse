@@ -313,8 +313,8 @@ export function severityCounts(issues: HealthIssue[]): Record<Severity, number> 
   return counts;
 }
 
-/** Where an issue is: one file, or the first of several. */
+/** Where an issue is: one file (and its line, when the check reads line by line), or the first of several. */
 export function issuePlace(i: Issue): string {
   const first = i.nodes[0] ?? "";
-  return i.count > 1 ? `${first} and ${(i.count - 1).toLocaleString()} more` : first;
+  return i.count > 1 ? `${first} and ${(i.count - 1).toLocaleString()} more` : i.line ? `${first}, line ${i.line.toLocaleString()}` : first;
 }

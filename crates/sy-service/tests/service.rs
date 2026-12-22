@@ -753,7 +753,9 @@ fn the_library_opens_saves_and_merges() {
     let mut ix = Index::open_in_memory(r, Layout::from_json(LAYOUT).unwrap()).unwrap();
     ix.refresh().unwrap();
     let key = UncheckedKey(sy_write::keys::generate());
-    let shared = Shared::new(Arc::new(Mutex::new(ix))).with_lock(Lock::new(
+    let data = tempfile::tempdir().unwrap();
+    let store = sy_write::store::Store::at(data.path());
+    let shared = Shared::with_store(Arc::new(Mutex::new(ix)), store).with_lock(Lock::new(
         Some(Box::new(key)),
         sy_service::lock::IDLE_DEFAULT,
         Instant::now(),
@@ -790,6 +792,16 @@ fn the_library_opens_saves_and_merges() {
         call("backlinks", json!({"path": "notes/a.md"}))["result"][0]["source"],
         "notes/b.md"
     );
+    // Renaming it is a proposal that takes the link along; nothing is written until it's applied.
+    let moved = call("rename", json!({"path": "notes/a.md", "to": "notes/c.md"}))["result"].clone();
+    assert_eq!(
+        (&moved["links"], &moved["files"]),
+        (&json!(1), &json!(1)),
+        "{moved}"
+    );
+    assert_eq!(moved["proposal"]["removes"], json!(["notes/a.md"]));
+    let taken = call("rename", json!({"path": "notes/a.md", "to": "notes/b.md"}));
+    assert_eq!(taken["error"]["message"], "There's already a notes/b.md.");
 
     // Unchanged: nothing is written.
     let same = call(

@@ -11,6 +11,8 @@
 //! Claims on context items (Stage L item L5.5) find their item through [`claim`]: by key, by a file
 //! inside it, or by name.
 //!
+//! `[[wikilinks]]` are read and resolved in [`links`], by the workspace's own rules.
+//!
 //! Scope and exit tests: docs/stage-1/STAGE-1.md, item 3; docs/stage-l/STAGE-L.md, L0.3.
 
 pub mod claim;
@@ -18,6 +20,7 @@ pub mod delta;
 pub mod dialect;
 pub mod index;
 pub mod items;
+pub mod links;
 pub mod parse;
 pub mod sources;
 
@@ -28,3 +31,4 @@ pub use index::{Coverage, EdgeRow, FileRow, Index, NodeInfo, Report, Run};
 pub use items::{
     IndexItem, IndexSource, ItemQuery, ItemState, ItemsChange, KindCount, ListedItem, SourceListing,
 };
+pub use links::{Names, Resolved};

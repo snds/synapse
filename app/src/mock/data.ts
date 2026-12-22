@@ -864,6 +864,12 @@ function ordinarySample(method: string, params: unknown): unknown {
       const proposal = p.value === undefined ? null : { ...sampleProposals[0], id: "005-set-name", title: `Set ${String(p.fact)}`, files: ["brand/brand.json", "06-context/overview.md"], state: "proposed" };
       return { impact, proposal };
     }
+    case "rename": {
+      const to = String(p.to);
+      if (sampleFiles[to] !== undefined) throw new Error(`There's already a ${to}.`);
+      const diff = `--- a/${to}\n+++ b/${to}\n@@ -0,0 +1 @@\n+# Moved\n--- a/AGENTS.md\n+++ b/AGENTS.md\n@@ -1 +1 @@\n-See [[old]].\n+See [[new]].\n`;
+      return { links: 3, files: 2, proposal: { ...sampleProposals[0], id: "006-rename", title: `Move ${String(p.path)} to ${to}`, files: [to, String(p.path), "AGENTS.md"], state: "proposed", diff } };
+    }
     case "graph":
       return sampleGraph();
     case "undo":

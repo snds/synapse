@@ -464,6 +464,8 @@ Every check has an id, a target type, a severity and, where possible, a fix. "To
 | `tools.run` | A tool run that fails, for a tool that implements no check | error | — (new, Stage 1 item 6) |
 | `facts.markers` | `sy:` markers follow the §7.1 grammar: closed, not nested, valid ids and keys; none in skill bodies (a hint) | error | — (new, Stage 1 item 7) |
 | `links.reciprocal` | Typed `## Related` relations in skills are mutual (`foundation` ↔ `applies-in`, `hub` ↔ `spoke`, `peer`, `governed-by` ↔ `governs`) | error | `validate-links.py` |
+| `links.ambiguous` | A wikilink's name fits one file, not two or more; the issue names them and never guesses | warning | `vault_links.py` |
+| `links.anchor` | A link's `#heading` or `#^block` is in the note it points at | warning | `vault_links.py` |
 | `lifecycle.superseded` | A file marked `superseded_by` lives under `_archive/`, and its target exists | error (target: warning) | `validate-integrity.py` |
 | `quality.scaffold` | Authored files hold no unfilled template tokens | error | `validate-integrity.py` |
 | `quality.stub-marker` | Authored files hold no line that is only a TODO, TBD, FIXME, PLACEHOLDER or XXX | warning | `validate-integrity.py` |

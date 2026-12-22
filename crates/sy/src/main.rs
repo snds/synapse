@@ -937,6 +937,7 @@ fn check_report(ix: &sy_index::Index, args: &[String]) -> Result<sy_check::Check
             category: "broken-chain".to_owned(),
             nodes: vec![sy_plan::registry::REGISTRY.to_owned()],
             count: 1,
+            line: None,
             summary: format!(
                 "The skills registry doesn't match the skills' frontmatter, so routing uses the old triggers for {}.",
                 changed.join(", ")

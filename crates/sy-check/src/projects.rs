@@ -267,6 +267,7 @@ fn issue(
         category: category.to_owned(),
         nodes: vec![path.to_owned()],
         count: 1,
+        line: None,
         summary,
         fix,
         fix_kind: fix_kind.to_owned(),
@@ -590,7 +591,8 @@ pub fn delivery(check: &str) -> FindingDelivery {
         | "projects.next-action"
         | "projects.wrong-layer"
         | "batons.template"
-        | "links.resolve" => FindingDelivery::Live,
+        | "links.resolve"
+        | "links.ambiguous" => FindingDelivery::Live,
         c if c.starts_with("facts.") => FindingDelivery::Live,
         _ => FindingDelivery::Digest,
     }

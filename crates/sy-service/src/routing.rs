@@ -118,6 +118,7 @@ pub fn issues(r: &Report) -> Vec<Issue> {
                 // agent fixer to take.
                 nodes: Vec::new(),
                 count: found.len(),
+                line: None,
                 summary: format!(
                     "The routing suite's {family} family has {} gate {}{named}: {}",
                     found.len(),

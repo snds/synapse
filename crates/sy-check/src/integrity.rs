@@ -7,6 +7,9 @@
 //! - `09-tools/validate-links.py`: the typed `## Related` block in skills, with dangling targets
 //!   (`links.resolve`), missing reciprocals (`links.reciprocal`) and design and engineering
 //!   spokes that reach no foundation (`skills.foundation-link`).
+//! - `09-tools/vault_links.py`: links whose name two or more files share (`links.ambiguous`) and
+//!   links to a heading or block mark their note doesn't have (`links.anchor`). Links are read and
+//!   resolved by [`sy_index::links`], the same rules.
 //! - `09-tools/build-registry.py`: hub, prerequisite, `governed_by` and `related` names that
 //!   match no skill (`links.resolve`).
 //!
@@ -22,6 +25,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 use serde_json::Value;
+use sy_index::links::{self, Names, Resolved, aliases_in};
 
 use crate::{Issue, Severity, Snapshot};
 
@@ -29,11 +33,7 @@ fn re(pattern: &str) -> Regex {
     Regex::new(pattern).expect("valid pattern")
 }
 
-static WIKILINK: LazyLock<Regex> = LazyLock::new(|| re(r"\[\[([^\]]+?)\]\]"));
-static ALIASES: LazyLock<Regex> = LazyLock::new(|| re(r"(?m)^aliases:\s*\[(.*?)\]"));
 static SUPERSEDED: LazyLock<Regex> = LazyLock::new(|| re(r"(?m)^superseded_by:\s*(.+)$"));
-static FENCED: LazyLock<Regex> = LazyLock::new(|| re(r"(?s)```.*?```"));
-static INLINE_CODE: LazyLock<Regex> = LazyLock::new(|| re(r"`[^`\n]*`"));
 static STUB_LINE: LazyLock<Regex> =
     LazyLock::new(|| re(r"^\s*[-*#>\s]*(TODO|TBD|FIXME|PLACEHOLDER|XXX)\b\s*[:.\-]?\s*$"));
 static DESCRIPTION: LazyLock<Regex> = LazyLock::new(|| re(r"(?m)^description:\s*(.*)$"));
@@ -76,14 +76,6 @@ fn file_name(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
 }
 
-/// Python's `Path.stem`: the name without its last suffix (`.gitignore` keeps its name).
-fn stem(name: &str) -> &str {
-    match name.rfind('.') {
-        Some(i) if i > 0 && i + 1 < name.len() => &name[..i],
-        _ => name,
-    }
-}
-
 /// `is_template()` in validate-integrity.py.
 fn is_template(path: &str) -> bool {
     let n = file_name(path);
@@ -106,34 +98,6 @@ fn excluded(rel: &str) -> bool {
 
 fn archived(rel: &str) -> bool {
     rel.contains("/_archive/") || rel.starts_with("_archive/")
-}
-
-/// The names in an inline `aliases: [a, b]` list.
-fn inline_aliases(text: &str) -> Vec<String> {
-    ALIASES
-        .captures(text)
-        .map(|m| {
-            m[1].split(',')
-                .filter(|a| !a.trim().is_empty())
-                .map(|a| a.trim().trim_matches(['"', '\'']).to_owned())
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-/// `wikilink_targets()`: targets in prose, with fenced and inline code removed.
-fn wikilink_targets(text: &str) -> Vec<String> {
-    let scan = FENCED.replace_all(text, "");
-    let scan = INLINE_CODE.replace_all(&scan, "");
-    WIKILINK
-        .captures_iter(&scan)
-        .filter_map(|m| {
-            let raw = &m[1];
-            let t = raw.split('|').next().unwrap_or(raw);
-            let t = t.split('#').next().unwrap_or(t).trim();
-            (!t.is_empty() && !t.starts_with('<')).then(|| t.to_owned())
-        })
-        .collect()
 }
 
 /// The description a thin-description rule measures: the inline value, or a block scalar's
@@ -252,6 +216,40 @@ fn dangling(
     }
 }
 
+/// A link the person settles: info in an adopted copy, as [`dangling`] is.
+fn link_choice(
+    copies: &[(String, String)],
+    check: &str,
+    severity: Severity,
+    rel: &str,
+    summary: String,
+    fix: &str,
+) -> Issue {
+    let severity = match copied_from(copies, rel) {
+        Some(_) => Severity::Info,
+        None => severity,
+    };
+    issue(
+        check,
+        severity,
+        "dangling-link",
+        rel,
+        summary,
+        fix,
+        "decide",
+    )
+}
+
+/// The first few paths, and how many more.
+fn listed(paths: &[String]) -> String {
+    const SHOWN: usize = 4;
+    let first = paths[..paths.len().min(SHOWN)].join(", ");
+    match paths.len().saturating_sub(SHOWN) {
+        0 => first,
+        more => format!("{first} and {more} more"),
+    }
+}
+
 fn issue(
     check: &str,
     severity: Severity,
@@ -287,31 +285,21 @@ pub(crate) fn check(snap: &Snapshot, issues: &mut Vec<Issue>) {
         Some(t) => t.iter().map(String::as_str).collect(),
         None => indexed.clone(),
     };
-    let tracked: HashSet<&str> = all.iter().copied().collect();
-    let mut names: HashSet<String> = HashSet::new();
+    let mut names = Names::default();
     for path in &all {
-        if path.ends_with(".md") {
-            match texts.get(path) {
-                Some(text) => names.extend(inline_aliases(text)),
-                None => {
-                    if let Ok(bytes) = sy_model::text::read_capped(snap.root.join(path)) {
-                        names.extend(inline_aliases(&String::from_utf8_lossy(&bytes)));
-                    }
-                }
-            }
-        }
-        let name = file_name(path);
-        if name == "SKILL.md" {
-            let mut parts = path.rsplit('/');
-            parts.next();
-            names.insert(parts.next().unwrap_or("").to_owned());
+        let aliases = if !path.ends_with(".md") {
+            Vec::new()
+        } else if let Some(text) = texts.get(path) {
+            aliases_in(text)
         } else {
-            names.insert(stem(name).to_owned());
-        }
+            sy_model::text::read_capped(snap.root.join(path))
+                .map(|b| aliases_in(&String::from_utf8_lossy(&b)))
+                .unwrap_or_default()
+        };
+        names.add(path, aliases);
     }
-    let resolves = |t: &str| {
-        names.contains(t) || tracked.contains(t) || tracked.contains(format!("{t}.md").as_str())
-    };
+    // A linked note's text, for its headings and block marks.
+    let mut others: HashMap<String, String> = HashMap::new();
 
     for (rel, text) in &texts {
         let template = is_template(rel);
@@ -333,7 +321,7 @@ pub(crate) fn check(snap: &Snapshot, issues: &mut Vec<Issue>) {
             if !target.is_empty()
                 && target.to_lowercase() != "none"
                 && !target.starts_with("http")
-                && !names.contains(target)
+                && !names.has_name(target)
                 && !snap.root.join(target).exists()
             {
                 issues.push(issue(
@@ -351,16 +339,75 @@ pub(crate) fn check(snap: &Snapshot, issues: &mut Vec<Issue>) {
             continue;
         }
 
+        // One issue per target and problem, at its first line.
         let mut seen = BTreeSet::new();
-        for target in wikilink_targets(text) {
-            if !resolves(&target) && seen.insert(target.clone()) {
-                issues.push(dangling(
-                    &copies,
-                    Severity::High,
-                    rel,
-                    format!("[[{target}]] doesn't resolve to any file, alias or skill."),
-                    "Point the link at the file's new name, or remove it.",
-                ));
+        for link in links::wikilinks(text) {
+            let target = &link.target;
+            if target.is_empty() {
+                continue;
+            }
+            let (key, found) = match names.resolve(target, rel) {
+                Resolved::Broken => (
+                    target.clone(),
+                    dangling(
+                        &copies,
+                        Severity::High,
+                        rel,
+                        format!("[[{target}]] doesn't resolve to any file, alias or skill."),
+                        "Point the link at the file's new name, or remove it.",
+                    ),
+                ),
+                Resolved::Ambiguous(files) => (
+                    target.clone(),
+                    link_choice(
+                        &copies,
+                        "links.ambiguous",
+                        Severity::Medium,
+                        rel,
+                        format!(
+                            "[[{target}]] could be {} files: {}.",
+                            files.len(),
+                            listed(&files)
+                        ),
+                        "Write the path of the one you mean, such as [[folder/name]].",
+                    ),
+                ),
+                Resolved::One(to) => {
+                    let mark = match (&link.heading, &link.block) {
+                        (Some(h), _) => h.clone(),
+                        (None, Some(b)) => format!("^{b}"),
+                        (None, None) => continue,
+                    };
+                    let there = match texts.get(to.as_str()) {
+                        Some(t) => t,
+                        None => others.entry(to.clone()).or_insert_with(|| {
+                            sy_model::text::read_capped(snap.root.join(&to))
+                                .map(|b| String::from_utf8_lossy(&b).into_owned())
+                                .unwrap_or_default()
+                        }),
+                    };
+                    let (has, what) = match &link.block {
+                        Some(b) => (links::has_block(there, b), "block mark"),
+                        None => (links::has_heading(there, &mark), "heading"),
+                    };
+                    if has {
+                        continue;
+                    }
+                    (
+                        format!("{target}#{mark}"),
+                        link_choice(
+                            &copies,
+                            "links.anchor",
+                            Severity::Low,
+                            rel,
+                            format!("[[{target}#{mark}]] names a {what} that {to} doesn't have."),
+                            "Use the name it has now, or link to the whole note.",
+                        ),
+                    )
+                }
+            };
+            if seen.insert(key) {
+                issues.push(found.at(link.line));
             }
         }
 
@@ -426,7 +473,7 @@ fn related(texts: &BTreeMap<&str, String>, copies: &[(String, String)], issues: 
             continue;
         }
         let dir = parts[1].to_owned();
-        let mut aliases = inline_aliases(text);
+        let mut aliases = aliases_in(text);
         aliases.push(dir.clone());
         for a in aliases {
             alias_to.insert(a, dir.clone());
@@ -528,17 +575,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn wikilinks_skip_code_and_keep_targets() {
-        let t = "See [[a]] and [[b|label]] and [[c#part]].\n```\n[[fenced]]\n```\nInline `[[code]]`. [[<placeholder>]] [[ ]]";
-        assert_eq!(wikilink_targets(t), ["a", "b", "c"]);
-    }
-
-    #[test]
-    fn stems_and_templates_follow_python() {
-        assert_eq!(stem("note.md"), "note");
-        assert_eq!(stem("llms.txt"), "llms");
-        assert_eq!(stem(".gitignore"), ".gitignore");
-        assert_eq!(stem("a.tar.gz"), "a.tar");
+    fn templates_follow_python() {
         assert!(
             is_template("00-bootstrap/templates/x.md")
                 && is_template("x/_template-a.md")
@@ -549,15 +586,6 @@ mod tests {
                 && excluded("06-context/session-log.md")
                 && !excluded("06-context/sessions/x.md")
         );
-    }
-
-    #[test]
-    fn aliases_only_inline() {
-        assert_eq!(
-            inline_aliases("---\naliases: [a, \"b c\"]\n---"),
-            ["a", "b c"]
-        );
-        assert!(inline_aliases("---\naliases:\n  - a\n---").is_empty());
     }
 
     #[test]
