@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { GraphNode } from "../generated/GraphNode";
-import { ball, describeEdges, edgeShown, edgeStyle, findMatches, groupsOf, heightOf, layout, nodeRadius, oklchToHex, regionOf, visible } from "./graph.ts";
+import { ball, describeEdges, edgeShown, edgeStyle, findMatches, groupsOf, heightOf, layout, linkedPaths, nodeRadius, oklchToHex, regionOf, visible } from "./graph.ts";
 
 function node(path: string, extra: Partial<GraphNode> = {}): GraphNode {
   return { path, label: path.split("/").pop()!, node_type: "note", tier: null, domain: null, area: null, hub: null, modified: 0, issues: 0, ...extra };
@@ -161,4 +161,10 @@ test("each area is a group, its hubs first; a ball packs its members inside its 
   assert.ok(pts.every((p) => Math.hypot(p.x, p.y, p.z) <= 4 + 1e-9), "inside the sphere");
   assert.ok(Math.hypot(pts[0].x, pts[0].y, pts[0].z) < Math.hypot(pts[49].x, pts[49].y, pts[49].z), "the first (hubs) sit nearer the core");
   assert.deepEqual(ball(1, 4), [{ x: 0, y: 0, z: 0 }]);
+});
+
+test("the no-links filter keeps only files no link touches, either end", () => {
+  const n = (path: string) => ({ path, label: path, node_type: "note", tier: null, domain: null, area: null, hub: null, modified: 0, issues: 0 });
+  const linked = linkedPaths([{ source: "a.md", target: "b.md", kind: "link" }]);
+  assert.deepEqual(["a.md", "b.md", "c.md"].filter((p) => visible(n(p), { types: [], unlinked: true }, 0, linked)), ["c.md"]);
 });

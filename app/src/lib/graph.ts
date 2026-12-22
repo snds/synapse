@@ -169,6 +169,8 @@ export type Filters = {
   days?: number;
   /** Only files the checks found issues in. */
   issues?: boolean;
+  /** Only files with no links, in or out (the graph's orphans). */
+  unlinked?: boolean;
   /** Text a node's label or path must contain. */
   query?: string;
   /** Node types the legend hides (the graph only). */
@@ -177,12 +179,16 @@ export type Filters = {
   hiddenEdges?: string[];
 };
 
-export function visible(n: GraphNode, f: Filters, nowSeconds: number): boolean {
+/** Every file a link touches, either end. */
+export const linkedPaths = (edges: readonly GraphEdge[]): Set<string> => new Set(edges.flatMap((e) => [e.source, e.target]));
+
+export function visible(n: GraphNode, f: Filters, nowSeconds: number, linked?: ReadonlySet<string>): boolean {
   if (f.types.length > 0 && !f.types.includes(n.node_type ?? "unknown")) return false;
   if (f.hidden?.includes(n.node_type ?? "unknown")) return false;
   if (f.region && regionOf(n) !== f.region) return false;
   if (f.days !== undefined && nowSeconds - n.modified > f.days * 86400) return false;
   if (f.issues && n.issues === 0) return false;
+  if (f.unlinked && linked?.has(n.path)) return false;
   const q = f.query?.trim().toLowerCase();
   if (q && !n.label.toLowerCase().includes(q) && !n.path.toLowerCase().includes(q)) return false;
   return true;

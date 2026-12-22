@@ -981,7 +981,7 @@ function sampleGraph() {
     nodes.push({ path: hubPath, label: hub, node_type: "skill", tier: "hub", domain: "design", area, hub: null, modified: now - 2 * day, issues: 0 });
     spokes.forEach((s, i) => {
       const path = `03-skills/${s}/SKILL.md`;
-      nodes.push({ path, label: s, node_type: "skill", tier: "spoke", domain: "design", area, hub: hubPath, modified: now - i * 20 * day, issues: i === 1 ? 1 : 0 });
+      nodes.push({ path, label: s, node_type: "skill", tier: "spoke", domain: "design", area, hub: hubPath, modified: now - i * 20 * day, issues: i === 0 ? 1 : 0 });
       edges.push({ source: path, target: hubPath, kind: "hub" });
       if (i > 0) edges.push({ source: path, target: `03-skills/${spokes[i - 1]}/SKILL.md`, kind: "related" });
     });
@@ -997,6 +997,9 @@ function sampleGraph() {
     nodes.push({ path, label: `note-${k}`, node_type: "knowledge", tier: null, domain: null, area: null, hub: null, modified: now - k * 30 * day, issues: 0 });
     edges.push({ source: path, target: `06-context/memory/decision-${k}.md`, kind: k % 2 ? "builds-on" : "link" });
   }
+  // Two files nothing links to: one the clean-up scan speaks to, one that only needs a link.
+  nodes.push({ path: "03-skills/fw-dojo/SKILL.md", label: "fw-dojo", node_type: "skill", tier: "spoke", domain: "design", area: "type", hub: null, modified: now - 200 * day, issues: 0 });
+  nodes.push({ path: "08-knowledge/loose-thought.md", label: "loose-thought", node_type: "knowledge", tier: null, domain: null, area: null, hub: null, modified: now - day, issues: 0 });
   return { nodes, edges, unresolved: 3 };
 }
 
