@@ -2786,6 +2786,14 @@
   },
   {
    "root": "repo",
+   "path": "docs/stage-4/signature-check-plan.md",
+   "kinds": {
+    "mention": 3,
+    "path": 2
+   }
+  },
+  {
+   "root": "repo",
    "path": "docs/stage-h/STAGE-H.md",
    "kinds": {
     "mention": 2
