@@ -63,7 +63,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let dir = d.path().join("sealed");
         assert_eq!(refresh_at(&dir, root.path(), None), 0, "no store: off");
-        let key = age::x25519::Identity::generate();
+        let key = sy_write::keys::generate();
         let store = sealed::Store::at(&dir);
         store.init("work", &[key.to_public()]).unwrap();
         let mut o = store.open("work", &key).unwrap();
@@ -93,7 +93,7 @@ mod tests {
         assert_eq!(refresh_at(&dir, root.path(), Some(&key)), 1);
         write("hello\n").unwrap();
         assert!(write("see build.acme-employer.example\n").is_err());
-        let stranger = age::x25519::Identity::generate();
+        let stranger = sy_write::keys::generate();
         refresh_at(&dir, root.path(), Some(&stranger));
         assert!(
             write("again\n").is_err(),

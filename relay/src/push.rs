@@ -19,7 +19,7 @@ use aes_gcm::{Aes128Gcm, Nonce};
 use base64::Engine;
 use hkdf::Hkdf;
 use p256::ecdsa::signature::{Signer as _, Verifier as _};
-use p256::elliptic_curve::sec1::ToEncodedPoint;
+use p256::elliptic_curve::sec1::ToSec1Point;
 use p256::{PublicKey, SecretKey};
 use sha2::Sha256;
 
@@ -66,7 +66,7 @@ pub fn new_secret() -> Result<SecretKey, String> {
 
 /// A public key as the Push API writes it: uncompressed, 65 bytes.
 pub fn public_bytes(k: &PublicKey) -> Vec<u8> {
-    k.to_encoded_point(false).as_bytes().to_vec()
+    k.to_sec1_point(false).as_bytes().to_vec()
 }
 
 /// The relay's VAPID key.
