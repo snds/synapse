@@ -1,10 +1,10 @@
 // The phone's create button and quick create (the briefs' Y-02; States / 03). A tap runs the
-// section's own create where it has one (Skills: New skill, once that is real), else it opens
+// section's own create where it has one (Skills: New skill), else it opens
 // quick create. A long press or a swipe up always opens quick create: a menu over the menu
 // scrim, while the button turns into a primary close. It lists only what works.
 import { useRef, useState } from "react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger, FloatButton, Icon } from "@unicron/ui";
-import { canCreateSkill, useNewSkill } from "@/places/skills/create";
+import { useNewSkill } from "@/places/skills/create";
 import { goTo } from "./clock";
 import { createRows, ownCreate, type Tab } from "./tabs";
 
@@ -14,11 +14,11 @@ const SWIPE_UP = 24;
 export function QuickCreate({ tab }: { tab: Tab | null }) {
   const [open, setOpen] = useState(false);
   const newSkill = useNewSkill();
-  const own = ownCreate(tab, canCreateSkill);
+  const own = ownCreate(tab);
   const downAt = useRef<number | null>(null);
   // A swipe up ends in a click on the button too; that click is the swipe's, not a tap.
   const swiped = useRef(false);
-  const rows = createRows(canCreateSkill);
+  const rows = createRows();
 
   return (
     <DropdownMenu

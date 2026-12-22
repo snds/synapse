@@ -248,6 +248,7 @@ const ALLOWED: &[&str] = &[
     "backlinks",
     // Rename or move a note with every link to it: a proposal, applied like any other.
     "rename",
+    "scaffold",
     "graph",
     // Health's workspace tools (item 7): list them, start a run, see the runs.
     "tools",

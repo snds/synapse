@@ -1265,6 +1265,9 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
                 json!({"proposal": saved_json(&saved, true), "links": plan.links, "files": plan.files}),
             )
         }
+        // One scaffold for new projects, skills and daily notes: a saved proposal, applied at once
+        // by the app. `asks` is what a template still wants to know.
+        "scaffold" => scaffold(shared, &req.params),
         "backlinks" => {
             let ix = shared.index.lock().map_err(failed)?;
             let path = param(&req.params, "path")?;
@@ -2035,6 +2038,77 @@ fn save(shared: &Shared, params: &Value) -> Result<Value, RpcError> {
         lock.activity(std::time::Instant::now());
     }
     serde_json::to_value(saved).map_err(failed)
+}
+
+/// `scaffold {kind, …, answers}`: a new `project` (title, summary, triggers), `skill` (name, tier,
+/// hub, description, triggers) or today's `daily` note, as one saved proposal.
+fn scaffold(shared: &Shared, params: &Value) -> Result<Value, RpcError> {
+    use sy_plan::scaffold::{Kind, Refused, machine, plan};
+    let text = |k: &str| {
+        params
+            .get(k)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .trim()
+            .to_owned()
+    };
+    let triggers = params
+        .get("triggers")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(|t| t.trim().to_owned())
+        .filter(|t| !t.is_empty())
+        .collect();
+    let kind = match param(params, "kind")? {
+        "project" => Kind::Project {
+            title: text("title"),
+            summary: text("summary"),
+            triggers,
+        },
+        "skill" => Kind::Skill {
+            name: text("name"),
+            tier: text("tier"),
+            hub: Some(text("hub")),
+            description: text("description"),
+            triggers,
+        },
+        "daily" => Kind::Daily,
+        other => {
+            return Err(RpcError::new(
+                RpcError::BAD_PARAMS,
+                format!("nothing makes a {other}"),
+            ));
+        }
+    };
+    let answers = params
+        .get("answers")
+        .cloned()
+        .map(serde_json::from_value)
+        .transpose()
+        .map_err(|e| RpcError::new(RpcError::BAD_PARAMS, e.to_string()))?
+        .unwrap_or_default();
+    let store = shared
+        .store
+        .as_ref()
+        .ok_or_else(|| failed("this service keeps no proposals"))?;
+    let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+    let now = chrono::Local::now();
+    let answers = machine(&root, &hostname(), answers);
+    let made = match plan(&root, &kind, now.naive_local(), &answers) {
+        Ok(m) => m,
+        Err(Refused::Asks(asks)) => {
+            return Ok(json!({"path": null, "proposal": null, "asks": asks}));
+        }
+        Err(Refused::Words(w)) => return Err(RpcError::new(RpcError::BAD_PARAMS, w)),
+    };
+    let saved = made
+        .proposal
+        .map(|p| store.save(&p, &now.to_rfc3339_opts(chrono::SecondsFormat::Secs, false)))
+        .transpose()
+        .map_err(failed)?;
+    Ok(json!({"path": made.path, "proposal": saved.map(|s| saved_json(&s, false)), "asks": []}))
 }
 
 /// `frontmatter {text, key, value, ending}`: the editor's text with one key's lines changed (D79).

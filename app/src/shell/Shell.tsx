@@ -33,7 +33,6 @@ import { ShellActionsContext, ShellPartsContext, type ShellActions, type ShellPa
 import { AskFirst } from "./ask-first/AskFirst";
 import { ConfirmDestructive } from "./guard/ConfirmDestructive";
 import { AdoptGate } from "@/places/sources/AdoptGate";
-import { canCreateSkill } from "@/places/skills/create";
 import { NewSkill } from "@/places/skills/NewSkill";
 import { useShellKeys } from "./keys";
 import { PhoneChrome } from "./phone/Chrome";
@@ -235,7 +234,7 @@ export function Shell() {
             <KeysList open={keysOpen} onOpenChange={setKeysOpen} />
             <QuitGuard />
             {/* New skill (drawn: Mobile / 07, Desktop / 05), one layer for every way in. */}
-            {canCreateSkill && <NewSkill />}
+            <NewSkill />
             {/* "Ask first" (D199): the calls waiting for your answer, opened from the needs-you block, the phone's strip or a notification. */}
             <AskFirst />
             {/* SY-05 (L1.6): an agent's destructive tool waits here for your yes. */}

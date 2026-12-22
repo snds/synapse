@@ -802,6 +802,11 @@ fn the_library_opens_saves_and_merges() {
     assert_eq!(moved["proposal"]["removes"], json!(["notes/a.md"]));
     let taken = call("rename", json!({"path": "notes/a.md", "to": "notes/b.md"}));
     assert_eq!(taken["error"]["message"], "There's already a notes/b.md.");
+    // Today's note, from the built-in template: a proposal until it's applied.
+    let note = call("scaffold", json!({"kind": "daily"}))["result"].clone();
+    assert_eq!(note["proposal"]["files"], json!([note["path"]]), "{note}");
+    let bad = call("scaffold", json!({"kind": "project", "title": ""}));
+    assert_eq!(bad["error"]["message"], "name: Give the project a name.");
 
     // Unchanged: nothing is written.
     let same = call(
