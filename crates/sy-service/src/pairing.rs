@@ -177,22 +177,34 @@ pub fn device_names() -> Vec<(String, bool, bool)> {
     let Ok(store) = store() else {
         return Vec::new();
     };
-    roster::devices(&store)
-        .unwrap_or_default()
+    named(
+        roster::devices(&store).unwrap_or_default(),
+        &crate::profile::current().device,
+    )
+}
+
+/// One row per device, by a name a person knows. This device has none in the roster until its first
+/// pairing, so it goes by `here`, the computer's own name. An id is never shown as a name.
+fn named(devices: Vec<roster::Device>, here: &str) -> Vec<(String, bool, bool)> {
+    let mut seen = std::collections::HashSet::new();
+    devices
         .into_iter()
-        .filter(|d| !d.removed)
+        // A device may hold more than one key.
+        .filter(|d| !d.removed && seen.insert(d.device.clone()))
         .map(|d| {
             let phone = d.scope == roster::Scope::Phone;
-            (d.name.unwrap_or(d.device), phone, d.this)
+            let name = d.name.filter(|n| !n.trim().is_empty()).unwrap_or_else(|| {
+                match (d.this, here.trim()) {
+                    (true, "") => "This computer",
+                    (true, here) => here,
+                    (false, _) if phone => "Phone",
+                    (false, _) => "Another computer",
+                }
+                .to_owned()
+            });
+            (name, phone, d.this)
         })
-        .fold(Vec::new(), |mut seen: Vec<(String, bool, bool)>, d| {
-            // One row per device, though it may hold more than one key.
-            match seen.iter_mut().find(|s| s.0 == d.0) {
-                Some(s) => s.2 |= d.2,
-                None => seen.push(d),
-            }
-            seen
-        })
+        .collect()
 }
 
 /// Removes a device from every device (L5.18): its key stops working everywhere, its leases are
@@ -262,6 +274,46 @@ mod tests {
     use sy_session::links::MemoryNet;
     use sy_session::pair::{self, HelloBody};
     use sy_session::roster::Scope;
+
+    #[test]
+    fn a_device_goes_by_a_name_never_its_id() {
+        let d = |device: &str, name: Option<&str>, phone: bool, this: bool| roster::Device {
+            device: device.to_owned(),
+            name: name.map(str::to_owned),
+            scope: if phone {
+                roster::Scope::Phone
+            } else {
+                roster::Scope::Full
+            },
+            key: format!("{device}#1"),
+            removed: false,
+            this,
+            added_at: None,
+            added_by: None,
+        };
+        let row = |n: &str, phone, this| (n.to_owned(), phone, this);
+        // Never paired: the roster has this device's id and no name.
+        let alone = vec![d("d-fb698d61", None, false, true)];
+        assert_eq!(
+            named(alone.clone(), "Voyager"),
+            [row("Voyager", false, true)]
+        );
+        assert_eq!(named(alone, " "), [row("This computer", false, true)]);
+        let all = vec![
+            d("d-1", Some("Studio"), false, true),
+            d("d-1", Some("Studio"), false, true),
+            d("d-2", None, false, false),
+            d("d-3", None, true, false),
+        ];
+        assert_eq!(
+            named(all, "Voyager"),
+            [
+                row("Studio", false, true),
+                row("Another computer", false, false),
+                row("Phone", true, false)
+            ]
+        );
+    }
 
     #[test]
     fn the_screen_pairs_a_phone_through_the_api() {

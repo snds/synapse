@@ -161,7 +161,7 @@ pub struct Notice {
 }
 
 /// Percent-encodes a value for a link's query or fragment.
-fn encode(s: &str) -> String {
+pub(crate) fn encode(s: &str) -> String {
     let mut out = String::new();
     for b in s.bytes() {
         if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
