@@ -51,7 +51,7 @@ pub fn shape(f: &Facts, now: i64) -> Value {
     if f.serious > 0 {
         rows.push(json!({"tone": "urgent", "kind": "checks", "count": f.serious,
             "title": if f.serious == 1 { "1 problem to fix".to_owned() } else { format!("{} problems to fix", f.serious) },
-            "detail": format!("Found by {app}"), "link": "sy-app://health"}));
+            "detail": "Critical and high", "link": "sy-app://health"}));
     }
     if f.proposals > 0 {
         let mut link = "sy-app://health?tab=fixes".to_owned();
@@ -60,7 +60,7 @@ pub fn shape(f: &Facts, now: i64) -> Value {
         }
         rows.push(json!({"tone": "review", "kind": "proposals", "count": f.proposals,
             "title": if f.proposals == 1 { "1 fix to review".to_owned() } else { format!("{} fixes to review", f.proposals) },
-            "detail": format!("Drafted by {app}"), "link": link}));
+            "detail": "Nothing changes until you approve", "link": link}));
     }
     let dot = if rows.iter().any(|r| r["tone"] == "urgent") {
         Some("urgent")
