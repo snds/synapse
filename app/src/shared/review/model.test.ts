@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  asState, byReviewOrder, fixesOf, harnessChangesOf, changedSinceDraft, chipOf, diffStats, overlineParts, replacementOf, reviewRow, rowMeta, serviceWords, splitDiff, statsWords, STATUS_WORD,
+  asState, byHarness, byReviewOrder, fixesOf, harnessChangesOf, changedSinceDraft, chipOf, diffStats, overlineParts, replacementOf, reviewRow, rowMeta, serviceWords, splitDiff, statsWords, STATUS_WORD,
 } from "./model.ts";
 
 test("each proposal state has its status word and its action row", () => {
@@ -95,6 +95,8 @@ test("a harness change is listed under Harnesses, never among the fixes", () => 
 test("before the harnesses are read, every proposal is a fix", () => {
   assert.equal(fixesOf(all, undefined).length, 3);
   assert.equal(harnessChangesOf(all, undefined).length, 0);
+  const change = (id: string, harness: string) => ({ id, files: [`harnesses/${harness}.json`] });
+  assert.deepEqual(byHarness([change("1", "visual-qa.literal"), change("2", "brief"), change("3", "visual-qa.literal")]).map((g) => [g.harness, g.changes.map((c) => c.id)]), [["visual-qa.literal", ["1", "3"]], ["brief", ["2"]]]);
 });
 
 test("a decision's toast names the thing, with no full stop (Synapse 23)", async () => {

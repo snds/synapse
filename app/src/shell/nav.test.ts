@@ -187,7 +187,7 @@ test("the block's nouns agree in number, and harness changes go to Harnesses", (
   const words = blockWords(changes.first!);
   assert.equal(words.title, "Awaiting your review · 1 harness change");
   assert.deepEqual(words.action.go, { to: "/harnesses", search: { tab: "review", proposal: "2-harness" } });
-  assert.deepEqual(words.secondary?.go, { to: "/harnesses" });
+  assert.deepEqual(words.secondary?.go, { to: "/harnesses", search: { tab: "review" } });
   // A run with no project goes to Harnesses' runs.
   const loose = needsYou({ runs: [run("run-x", "2026-10-28T10:00:00Z", { project: null })] });
   assert.deepEqual(blockWords(loose.first!).secondary?.go, { to: "/harnesses", search: { tab: "runs" } });

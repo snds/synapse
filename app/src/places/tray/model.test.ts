@@ -4,7 +4,7 @@ import { handledLine, isTrayWindow, linearEnding, rememberState, row, stateWords
 import type { Need } from "../../shared/needs-you.ts";
 
 const fixes: Need = {
-  kind: "proposals", count: 2, fixes: 2, harnessChanges: 0,
+  kind: "proposals", count: 2, fixes: 2, harnessChanges: 0, harnesses: 0,
   first: { id: "p1", title: "Shorten figma-use", harness: false }, titles: ["Shorten figma-use", "Shorten release-notes"], all: "fixes",
 };
 const idle: TrayInput = { first: null, rest: [], unreachable: false, worst: null, checked: "7:00 AM", name: "Brand" };
@@ -49,6 +49,9 @@ test("one fix shows its own title; several say how many", () => {
   assert.equal(row({ ...fixes, count: 1, fixes: 1 }).title, "Shorten figma-use");
   assert.equal(row(fixes).title, "2 fixes to review");
   assert.deepEqual(row(fixes).action.go, { to: "/health", search: { tab: "fixes" } });
+  const one = row({ ...fixes, count: 4, fixes: 0, harnessChanges: 4, harnesses: 1, all: "harnesses" });
+  assert.equal(one.title, "1 harness has 4 changes to choose from");
+  assert.deepEqual(one.action.go, { to: "/harnesses", search: { tab: "review" } });
 });
 
 test("the popover's window is known by its address", () => {

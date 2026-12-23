@@ -2,7 +2,7 @@
 // It answers one question, is everything fine, and offers one action for anything that isn't.
 // Plain functions over what the app already reads, so `npm test` runs them without React or the
 // engine; TrayView.tsx draws them.
-import type { Need } from "../../shared/needs-you.ts";
+import { harnessWords, type Need } from "../../shared/needs-you.ts";
 
 /** Where a row's action goes: a place in the window, the "Ask first" layer, or the service itself. */
 export type TrayGo = { to: string; search?: Record<string, string> } | { ask: true } | { service: "restart" | "repair" };
@@ -112,12 +112,12 @@ export function row(n: Need): TrayRow {
         action: { label: "Answer", go: { ask: true } },
       };
     case "proposals": {
-      const noun = n.harnessChanges === 0 ? plural(n.fixes, "fix", "fixes") : n.fixes === 0 ? plural(n.harnessChanges, "harness change", "harness changes") : "changes";
+      const noun = n.harnessChanges === 0 ? plural(n.fixes, "fix", "fixes") : "changes";
       return {
         tone: "review",
-        title: n.count === 1 ? n.first.title : `${n.count} ${noun} to review`,
+        title: n.count === 1 ? n.first.title : n.fixes === 0 ? harnessWords(n) : `${n.count} ${noun} to review`,
         detail: n.count === 1 ? (n.first.harness ? "Harness change" : "Drafted fix") : n.titles[0] ?? "",
-        action: { label: "Review", go: n.all === "harnesses" ? { to: "/harnesses" } : { to: "/health", search: { tab: "fixes" } } },
+        action: { label: "Review", go: n.all === "harnesses" ? { to: "/harnesses", search: { tab: "review" } } : { to: "/health", search: { tab: "fixes" } } },
       };
     }
     case "setup":

@@ -276,24 +276,20 @@ fn open_link(link: &str) {
     }
 }
 
-/// What waits on you: saved fixes still to review, and agents' asks to run an installer.
+/// What waits on you: saved fixes and harness changes still to review, and agents' asks to run an installer.
 fn needs_you(shared: &Shared) -> NeedsYou {
-    let fixes = shared
-        .store
-        .as_ref()
-        .and_then(|s| s.list().ok())
-        .map_or(0, |list| {
-            list.iter()
-                .filter(|s| s.state == sy_write::store::State::Proposed)
-                .count()
-        });
+    let waiting = sy_service::glance::waiting(shared.store.as_ref());
     let asks = sy_access::setup::data_dir().map_or(0, |dir| {
         sy_access::setup::requests(&dir)
             .iter()
             .filter(|r| r.state == "waiting")
             .count()
     });
-    NeedsYou { fixes, asks }
+    NeedsYou {
+        fixes: waiting.fixes,
+        harness_changes: waiting.harness_changes(),
+        asks,
+    }
 }
 
 /// Brings the app's window up: the installed app on the Mac, by its bundle ID.

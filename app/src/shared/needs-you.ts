@@ -7,6 +7,8 @@
 // changes), then setup changes an agent asked for (D147), then harness runs held for your
 // decision. Issues that need your decision are failing checks, not requests, so they are not here.
 
+import { byHarness } from "./review/model.ts";
+
 /** One criterion of a run's verdict, as the gate wrote it. */
 export type Verdict = { id: string; level: string; class: string; result: string; counted: boolean; note?: string };
 
@@ -49,7 +51,7 @@ export function waitingOnYou(r: HeldRun): string[] {
 /** An agent's call waiting for an answer, with the moment it's refused on this page's clock. */
 export type Call = { n: number; service: string; identity: string; tool: string; deadline: number };
 /** A proposal: a fix, or a change to a harness. */
-export type Change = { id: string; title: string; state?: string };
+export type Change = { id: string; title: string; state?: string; files?: string[] };
 /** A setup change an agent asked for. */
 export type Request = { id: string; installer: string; state: string; created: number };
 /** A harness run, as far as waiting goes. */
@@ -78,9 +80,9 @@ export type Need =
   | { kind: "call"; count: number; call: Call }
   /**
    * Proposals to review. `first` is the one Review opens, `titles` the first two, and `all` where
-   * "See all" goes: Checks' fixes, or Harnesses when every one is a harness change.
+   * "See all" goes: Checks' fixes, or Harnesses when every one is a harness change. `harnesses` is how many harnesses they change.
    */
-  | { kind: "proposals"; count: number; fixes: number; harnessChanges: number; first: Change & { harness: boolean }; titles: string[]; all: "fixes" | "harnesses" }
+  | { kind: "proposals"; count: number; fixes: number; harnessChanges: number; harnesses: number; first: Change & { harness: boolean }; titles: string[]; all: "fixes" | "harnesses" }
   | { kind: "setup"; count: number; first: Request }
   /** Runs to decide, newest first. `criteria` are the first run's that still wait. */
   | { kind: "runs"; count: number; run: Run; criteria: string[] };
@@ -108,7 +110,7 @@ export function needsYou(w: Waiting, own: Own = {}): NeedsYou {
   const both = [...fixes.map((c) => ({ ...c, harness: false })), ...changes.map((c) => ({ ...c, harness: true }))];
   if (both.length) {
     needs.push({
-      kind: "proposals", count: both.length, fixes: fixes.length, harnessChanges: changes.length,
+      kind: "proposals", count: both.length, fixes: fixes.length, harnessChanges: changes.length, harnesses: byHarness(changes).length,
       first: both[0], titles: both.slice(0, 2).map((c) => c.title), all: fixes.length === 0 ? "harnesses" : "fixes",
     });
   }
@@ -125,6 +127,15 @@ export function needsYou(w: Waiting, own: Own = {}): NeedsYou {
 
   const [first = null, ...rest] = needs;
   return { first, rest, more: rest.reduce((n, x) => n + x.count, 0) };
+}
+
+/**
+ * What waits when every change is a harness change, said by harness, as the notifications say it
+ * (crates/sy-service/src/glance.rs, `harness_row`): changes to one harness are a choice.
+ */
+export function harnessWords(n: { harnessChanges: number; harnesses: number }): string {
+  if (n.harnesses > 1) return `${n.harnesses} harnesses have changes to review`;
+  return n.harnessChanges > 1 ? `1 harness has ${n.harnessChanges} changes to choose from` : "1 harness has a change to review";
 }
 
 /** How many things wait in all, whatever their kind. */

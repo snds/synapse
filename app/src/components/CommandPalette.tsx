@@ -14,6 +14,9 @@ import { setWorstCase, worstCase } from "@/mock/worst";
 import { recents, top } from "@/lib/palette";
 import { says } from "@/lib/resume";
 import { rowTime } from "@/lib/clock-time";
+import { harnessWords } from "@/shared/needs-you";
+import { harnessesQuery } from "@/shared/queries";
+import { byHarness, fixesOf, harnessChangesOf } from "@/shared/review/model";
 import { keys } from "@/lib/keys";
 import { toast } from "@unicron/ui";
 import { errorText, runUpdate, updateOffers, updates, updateStatusQuery, type UpdateOffer } from "@/lib/updates";
@@ -61,6 +64,7 @@ export function CommandPalette({ open, onOpenChange, onTheme, onCopyLink }: {
   const projects = useQuery({ ...projectsQuery, enabled: open });
   const overview = useQuery({ ...overviewQuery, enabled: open });
   const proposals = useQuery({ ...proposalsQuery, enabled: open });
+  const harnesses = useQuery({ ...harnessesQuery, enabled: open });
   const skills = useQuery({ ...skillsQuery, enabled: open && query.trim().length > 0 });
   const files = useQuery({ ...filesQuery, enabled: open && query.trim().length > 0 });
   const update = useQuery(updateStatusQuery);
@@ -121,8 +125,12 @@ export function CommandPalette({ open, onOpenChange, onTheme, onCopyLink }: {
   // Before typing.
   const continueWith = (projects.data ?? []).slice(0, 3).map(projectOffer);
   const needs: Offer[] = updateCommands.filter((o) => o.id === "update-restart");
-  const waiting = (proposals.data ?? []).filter((p) => p.state === "proposed").length;
+  // Told apart only once the harness changes are known, so one is never offered as a fix.
+  const proposed = (harnesses.data ? proposals.data ?? [] : []).filter((p) => p.state === "proposed");
+  const waiting = fixesOf(proposed, harnesses.data?.proposals).length;
   if (waiting) needs.push({ id: "fixes", label: `Review ${waiting} waiting ${waiting === 1 ? "fix" : "fixes"}`, icon: "test-tool", detail: "Checks", run: () => void navigate({ to: "/health", search: { tab: "fixes" } }) });
+  const changes = harnessChangesOf(proposed, harnesses.data?.proposals);
+  if (changes.length) needs.push({ id: "harness-changes", label: harnessWords({ harnessChanges: changes.length, harnesses: byHarness(changes).length }), icon: "test-tool", detail: "Harnesses", run: () => void navigate({ to: "/harnesses", search: { tab: "review" } }) });
   const counts = overview.data ? severityCounts(forYou(overview.data.issues, overview.data)) : undefined;
   if (counts && counts.critical + counts.high > 0) {
     const level = counts.critical ? "critical" : "high";

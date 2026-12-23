@@ -88,16 +88,17 @@ impl Status {
     }
 }
 
-/// What waits on you, for the tray: fixes to review and agents' asks to run something.
+/// What waits on you, for the tray: fixes and harness changes to review, and agents' asks to run something.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct NeedsYou {
     pub fixes: usize,
+    pub harness_changes: usize,
     pub asks: usize,
 }
 
 impl NeedsYou {
     pub fn total(self) -> usize {
-        self.fixes + self.asks
+        self.fixes + self.harness_changes + self.asks
     }
 
     /// The menu's line: "Needs you: 3", or "Nothing needs you".
@@ -108,9 +109,12 @@ impl NeedsYou {
         }
     }
 
-    /// Where the menu's line opens: the waiting fixes, or Upkeep when only agents' asks wait.
+    /// Where the menu's line opens: the waiting fixes, else the harness changes, else Upkeep for
+    /// agents' asks.
     pub fn link(self) -> &'static str {
-        if self.fixes == 0 && self.asks > 0 {
+        if self.fixes == 0 && self.harness_changes > 0 {
+            crate::glance::HARNESS_REVIEW
+        } else if self.fixes == 0 && self.asks > 0 {
             "sy-app://settings?section=upkeep"
         } else {
             "sy-app://health?tab=fixes"
@@ -165,10 +169,23 @@ mod tests {
     fn what_needs_you_is_counted_and_opens_where_it_waits() {
         let none = NeedsYou::default();
         assert_eq!(none.words(), "Nothing needs you");
-        let fixes = NeedsYou { fixes: 2, asks: 1 };
+        let fixes = NeedsYou {
+            fixes: 2,
+            harness_changes: 0,
+            asks: 1,
+        };
         assert_eq!(fixes.words(), "Needs you: 3");
         assert_eq!(fixes.link(), "sy-app://health?tab=fixes");
-        let asks = NeedsYou { fixes: 0, asks: 1 };
+        let asks = NeedsYou {
+            asks: 1,
+            ..NeedsYou::default()
+        };
         assert_eq!(asks.link(), "sy-app://settings?section=upkeep");
+        let changes = NeedsYou {
+            harness_changes: 4,
+            ..asks
+        };
+        assert_eq!(changes.words(), "Needs you: 5");
+        assert_eq!(changes.link(), "sy-app://harnesses?tab=review");
     }
 }

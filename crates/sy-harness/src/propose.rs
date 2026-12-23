@@ -598,3 +598,9 @@ pub fn file_with(
         }
     }
 }
+
+/// Whether a saved proposal is a harness change, by its title: reviewed under Harnesses, never
+/// among Checks' fixes. A leading flag marks one that turns the proposer's own failed run into a pass.
+pub fn is_harness_change(title: &str) -> bool {
+    title.trim_start_matches("⚑ ").starts_with("Harness ")
+}

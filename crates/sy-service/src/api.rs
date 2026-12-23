@@ -391,6 +391,24 @@ fn strings(params: &Value, name: &str) -> Option<Vec<String>> {
 }
 
 /// The checks' latest run: the checker's, or a fresh one when it hasn't run yet.
+/// Every issue Checks lists: the checks' own, then each tool's latest failed run (item 7), the
+/// routing suite's gate failures (D134, D276), and Watch's, about this device's accounts and
+/// setup (Stage 4 item 5). Worst first.
+pub(crate) fn all_issues(
+    shared: &Shared,
+    mut issues: Vec<sy_check::Issue>,
+) -> Vec<sy_check::Issue> {
+    issues.extend(shared.runs.issues());
+    issues.extend(shared.routing.issues());
+    if let Ok(w) = shared.watch.lock()
+        && let Some(r) = w.as_ref()
+    {
+        issues.extend(r.findings.iter().map(watch_issue));
+    }
+    issues.sort_by_key(|i| i.severity);
+    issues
+}
+
 fn latest_checks(shared: &Shared) -> Result<sy_check::CheckReport, RpcError> {
     if let Some(r) = shared.checks.lock().map_err(failed)?.clone() {
         return Ok(r);
@@ -523,18 +541,7 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
                 Some(c) => c,
                 None => sy_check::run(&ix).map_err(failed)?,
             };
-            // The checks' issues, then each tool's latest failed run from Health (item 7).
-            let mut issues = checks.issues;
-            issues.extend(shared.runs.issues());
-            // And the routing suite's gate failures, from its latest run (D134, D276).
-            issues.extend(shared.routing.issues());
-            // And Watch's, about this device's accounts and setup (Stage 4 item 5).
-            if let Ok(w) = shared.watch.lock()
-                && let Some(r) = w.as_ref()
-            {
-                issues.extend(r.findings.iter().map(watch_issue));
-            }
-            issues.sort_by_key(|i| i.severity);
+            let issues = all_issues(shared, checks.issues);
             let overview = Overview {
                 workspace: ix.root().display().to_string(),
                 report: shared.last_report.lock().map_err(failed)?.clone(),
@@ -925,15 +932,7 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             if req.method == "findings" {
                 serde_json::to_value(state.view(now, &plan)).map_err(failed)
             } else {
-                let waiting = shared
-                    .store
-                    .as_ref()
-                    .and_then(|s| s.list().ok())
-                    .map_or(0, |l| {
-                        l.iter()
-                            .filter(|s| s.state == sy_write::store::State::Proposed)
-                            .count()
-                    });
+                let waiting = crate::glance::waiting(shared.store.as_ref()).fixes;
                 serde_json::to_value(crate::findings::DigestView {
                     week: state.week_now(now, &plan, waiting),
                     digests: state.digests,
@@ -2430,8 +2429,7 @@ fn harnesses(shared: &Shared) -> Result<Value, RpcError> {
             .map_err(failed)?
             .iter()
             .filter(|p| {
-                p.state != State::Applied
-                    && p.title.trim_start_matches("⚑ ").starts_with("Harness ")
+                p.state != State::Applied && sy_harness::propose::is_harness_change(&p.title)
             })
             .map(|p| saved_json(p, false))
             .collect(),

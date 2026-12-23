@@ -211,6 +211,16 @@ export function fixesOf<T extends { id: string }>(all: readonly T[], harnessChan
   return all.filter((p) => !changes.has(p.id));
 }
 
+/** Harness changes by the harness each one changes, in the order given. One harness is one file: `harnesses/<id>.json`. */
+export function byHarness<T extends { id: string; files?: string[] }>(changes: readonly T[]): { harness: string; changes: T[] }[] {
+  const groups = new Map<string, T[]>();
+  for (const c of changes) {
+    const harness = c.files?.[0]?.split("/").pop()?.replace(/\.json$/, "") ?? c.id;
+    groups.set(harness, [...(groups.get(harness) ?? []), c]);
+  }
+  return [...groups].map(([harness, list]) => ({ harness, changes: list }));
+}
+
 /** The harness changes among the proposals, in the service's order. */
 export function harnessChangesOf<T extends { id: string }>(all: readonly T[], harnessChanges: readonly { id: string }[] | undefined): T[] {
   const changes = new Set((harnessChanges ?? []).map((c) => c.id));
