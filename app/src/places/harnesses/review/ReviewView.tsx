@@ -14,7 +14,7 @@ import { Gone, ListDetail, NothingChosen, choosesFirst, useAddressSelection, use
 import { ListRead } from "@/shared/list-states";
 import { PlaceHead } from "@/shared/PlaceHead";
 import { harnessesQuery } from "@/shared/queries";
-import { ProposalReview, STATUS_WORD, asState, byReviewOrder, harnessChangesOf, reviewAddress, rowMeta, count3, useFiledBy } from "@/shared/review";
+import { ProposalReview, STATUS_WORD, asState, byHarness, byReviewOrder, harnessChangesOf, reviewAddress, rowMeta, count3, useFiledBy } from "@/shared/review";
 import { RowWithActions } from "@/shared/row-actions";
 import { usePlaceFact } from "@/shell/Shell";
 import { ClockTime, metaLine } from "@/shared/ClockTime";
@@ -46,8 +46,10 @@ export function ReviewView({ proposal }: { proposal?: string }) {
   const decided = changes.filter((p) => asState(p.state) !== "proposed");
   const named = changes.find((p) => p.id === proposal);
   // What waits comes first, so beside the detail the first change opens by itself (4.0).
-  const first = choosesFirst({ needsFirst: waiting.length > 0, split: frame.split, selected: proposal, first: waiting[0]?.id });
-  const open = named ?? (first ? waiting[0] : undefined);
+  const groups = byHarness(waiting);
+  const top = groups[0]?.changes[0];
+  const first = choosesFirst({ needsFirst: !!top, split: frame.split, selected: proposal, first: top?.id });
+  const open = named ?? (first ? top : undefined);
   const known = !!proposals.data && !!harnesses.data;
   const lost = !!proposal && !named && known;
   // The status line's end: when the open change was proposed (drawn: PROPOSED 2 H AGO).
@@ -74,7 +76,16 @@ export function ReviewView({ proposal }: { proposal?: string }) {
           emptyWords={{ overline: "Proposed · 0", title: "No harness changes to review.", body: "When an agent proposes a change to a harness, it shows here to approve or reject." }}
           failedTitle="Couldn't read the harness changes"
         >
-          {waiting.length > 0 && <ul aria-label="Proposed harness changes" className="flex flex-col">{waiting.map(row)}</ul>}
+          {/* By harness, as the notification that opens this says it. Changes to one harness are drafted from the same file, so they are a choice. */}
+          {groups.map(({ harness, changes: list }) => (
+            <section key={harness} aria-label={harness} className="flex flex-col gap-3">
+              <AppFrameInset>
+                <SectionHeader title={harness} count={list.length} />
+                {list.length > 1 && <p className="type-caption text-text-secondary">These change the same file, so approve one at most.</p>}
+              </AppFrameInset>
+              <ul aria-label={`Changes to ${harness}`} className="flex flex-col">{list.map(row)}</ul>
+            </section>
+          ))}
           {waiting.length === 0 && (
             <AppFrameInset>
               <p className="type-body text-text-secondary">Nothing waits for review.</p>

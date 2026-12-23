@@ -4,6 +4,8 @@
 //! personal or a work workspace. Locked, it says only that. Each row carries the `sy-app://` link
 //! (D107) that opens it here, on a computer with this app.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use serde_json::{Value, json};
 
 use crate::status::Level;
@@ -13,12 +15,13 @@ use crate::status::Level;
 pub struct Facts {
     /// The checks' level; `None` until the first run.
     pub level: Option<Level>,
-    /// Critical and high issues.
+    /// The checks failing that are yours, as Checks lists them: its head and the sidebar say the same.
+    pub failing: usize,
+    /// The problems in those checks, and how many are critical or high.
+    pub problems: usize,
     pub serious: usize,
-    /// Proposals waiting for review.
-    pub proposals: usize,
-    /// The one waiting proposal's id, when there is only one: its row links straight to it.
-    pub only_proposal: Option<String>,
+    /// The proposals waiting for review.
+    pub waiting: Waiting,
     /// When the Linear sign-in runs out, in seconds since 1970, when signed in.
     pub linear_ends: Option<i64>,
     /// What upkeep did on its own today.
@@ -29,8 +32,81 @@ pub struct Facts {
     pub workspace: String,
 }
 
+/// The proposals waiting for review, grouped as their pages show them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Waiting {
+    /// Fixes, and the files they change: what Checks › Fixes lists.
+    pub fixes: usize,
+    pub files: usize,
+    /// How many changes wait for each harness: what Harnesses › Review lists, harness by harness.
+    pub harnesses: Vec<usize>,
+}
+
+impl Waiting {
+    pub fn harness_changes(&self) -> usize {
+        self.harnesses.iter().sum()
+    }
+}
+
 /// A week, in seconds: how far ahead a sign-in that runs out is shown (as the tray, G5).
 const WARN_S: i64 = 7 * 24 * 60 * 60;
+
+/// Where harness changes are reviewed.
+pub const HARNESS_REVIEW: &str = "sy-app://harnesses?tab=review";
+
+/// `1 file`, `4 files`.
+fn count(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
+/// The checks that are failing, as Checks lists them. Only when something in them is serious.
+fn checks_row(f: &Facts) -> Option<Value> {
+    (f.serious > 0).then(|| {
+        let needs = if f.failing == 1 { "needs" } else { "need" };
+        json!({"tone": "urgent", "kind": "checks", "count": f.failing,
+            "title": format!("{} {needs} a fix", count(f.failing, "check", "checks")),
+            "detail": format!("{}, {} critical or high", count(f.problems, "problem", "problems"), f.serious),
+            "link": "sy-app://health"})
+    })
+}
+
+fn fixes_row(w: &Waiting) -> Option<Value> {
+    (w.fixes > 0).then(|| {
+        let change = if w.fixes == 1 {
+            "It changes"
+        } else {
+            "They change"
+        };
+        json!({"tone": "review", "kind": "proposals", "count": w.fixes,
+            "title": format!("{} to review", count(w.fixes, "fix", "fixes")),
+            "detail": format!("{change} {}", count(w.files, "file", "files")),
+            "link": "sy-app://health?tab=fixes"})
+    })
+}
+
+/// Harness changes, said by harness. Two changes to one harness are each drafted from the same
+/// file, and approving one sets the other aside (`conform::supersede`): a choice, not a list to do.
+fn harness_row(w: &Waiting) -> Option<Value> {
+    let (title, detail) = match w.harnesses[..] {
+        [] => return None,
+        [1] => (
+            "1 harness has a change to review".to_owned(),
+            "Nothing changes until you approve".to_owned(),
+        ),
+        [n] => (
+            format!("1 harness has {n} changes to choose from"),
+            "They change the same file, so approve one at most".to_owned(),
+        ),
+        _ => (
+            format!("{} harnesses have changes to review", w.harnesses.len()),
+            format!("{} changes in all", w.harness_changes()),
+        ),
+    };
+    Some(
+        json!({"tone": "review", "kind": "harness", "count": w.harness_changes(),
+        "title": title, "detail": detail, "link": HARNESS_REVIEW}),
+    )
+}
 
 /// The glance, as of `now` (seconds since 1970). The worst row sets `dot`: `urgent` runs out or
 /// breaks something soon, `review` waits for you.
@@ -48,20 +124,9 @@ pub fn shape(f: &Facts, now: i64) -> Value {
             "detail": if ended { "Agents can't use it until you reconnect" } else { "Agents can't use it after that" },
             "link": "sy-app://settings?section=access"}));
     }
-    if f.serious > 0 {
-        rows.push(json!({"tone": "urgent", "kind": "checks", "count": f.serious,
-            "title": if f.serious == 1 { "1 problem to fix".to_owned() } else { format!("{} problems to fix", f.serious) },
-            "detail": "Critical and high", "link": "sy-app://health"}));
-    }
-    if f.proposals > 0 {
-        let mut link = "sy-app://health?tab=fixes".to_owned();
-        if let (1, Some(id)) = (f.proposals, &f.only_proposal) {
-            link = format!("{link}&fix={}", crate::notices::encode(id));
-        }
-        rows.push(json!({"tone": "review", "kind": "proposals", "count": f.proposals,
-            "title": if f.proposals == 1 { "1 fix to review".to_owned() } else { format!("{} fixes to review", f.proposals) },
-            "detail": "Nothing changes until you approve", "link": link}));
-    }
+    rows.extend(checks_row(f));
+    rows.extend(fixes_row(&f.waiting));
+    rows.extend(harness_row(&f.waiting));
     let dot = if rows.iter().any(|r| r["tone"] == "urgent") {
         Some("urgent")
     } else if rows.is_empty() {
@@ -85,6 +150,89 @@ pub fn shape(f: &Facts, now: i64) -> Value {
         "state": {"dot": dot, "words": words}, "for_you": rows, "handled": f.handled, "devices": devices})
 }
 
+/// The proposals waiting for review in `store`.
+pub fn waiting(store: Option<&sy_write::store::Store>) -> Waiting {
+    let (mut fixes, mut files) = (0, BTreeSet::new());
+    let mut harnesses: BTreeMap<String, usize> = BTreeMap::new();
+    for p in store.and_then(|s| s.list().ok()).unwrap_or_default() {
+        if p.state != sy_write::store::State::Proposed {
+            continue;
+        }
+        let mut paths = p.changes.into_iter().map(|c| c.path);
+        if sy_harness::propose::is_harness_change(&p.title) {
+            // One harness is one file (`harnesses/<id>.json`).
+            *harnesses
+                .entry(paths.next().unwrap_or_default())
+                .or_default() += 1;
+        } else {
+            fixes += 1;
+            files.extend(paths);
+        }
+    }
+    Waiting {
+        fixes,
+        files: files.len(),
+        harnesses: harnesses.into_values().collect(),
+    }
+}
+
+/// The checks failing that are yours, their problems, and how many are critical or high, from the
+/// latest run. Nothing until there is one.
+fn failing(shared: &crate::api::Shared) -> (usize, usize, usize) {
+    let Some(report) = shared.checks.lock().ok().and_then(|c| c.clone()) else {
+        return (0, 0, 0);
+    };
+    let files = shared
+        .store
+        .as_ref()
+        .map(crate::conform::waiting_files)
+        .unwrap_or_default();
+    let blind = crate::agentfix::estimate(shared, &report, None, None)
+        .map(|e| e.left_out.into_iter().map(|l| (l.path, l.check)).collect())
+        .unwrap_or_default();
+    rows(
+        &crate::api::all_issues(shared, report.issues),
+        &files,
+        &blind,
+    )
+}
+
+/// Checks' failing rows as its page groups them (`remedyOf`, app/src/lib/remedy.ts): one for each
+/// check and what fixes it. Upkeep and the migration aren't yours, so they aren't counted.
+fn rows(
+    issues: &[sy_check::Issue],
+    waiting: &BTreeSet<String>,
+    blind: &BTreeSet<(String, String)>,
+) -> (usize, usize, usize) {
+    let mut rows = BTreeSet::new();
+    let (mut problems, mut serious) = (0, 0);
+    for i in issues {
+        let check = i.check.as_str();
+        if i.is_pending() || crate::upkeep::is_upkeep(check) {
+            continue;
+        }
+        let all = |test: &dyn Fn(&String) -> bool| !i.nodes.is_empty() && i.nodes.iter().all(test);
+        let remedy = if all(&|n| waiting.contains(n)) {
+            "waiting"
+        } else if i.fix_kind == "mechanical" && sy_check::fixes::FIXABLE.contains(&check) {
+            "automatic"
+        } else if i.fix_kind == "edit"
+            && !crate::agentfix::NOT_FOR_AGENTS
+                .iter()
+                .any(|(c, _)| *c == check)
+            && !all(&|n| blind.contains(&(n.clone(), i.check.clone())))
+        {
+            "agent"
+        } else {
+            "decision"
+        };
+        rows.insert((check, remedy));
+        problems += 1;
+        serious += usize::from(i.severity <= sy_check::Severity::High);
+    }
+    (rows.len(), problems, serious)
+}
+
 /// Reads the facts from the running service. Anything that can't be read counts as nothing.
 pub fn gather(shared: &crate::api::Shared) -> Facts {
     let locked = shared.lock.lock().map(|l| l.locked()).unwrap_or(true);
@@ -106,24 +254,7 @@ pub fn gather(shared: &crate::api::Shared) -> Facts {
         };
     }
     let status = shared.status.lock().ok().and_then(|s| s.clone());
-    let serious = status.as_ref().map_or(0, |s| {
-        s.counts
-            .iter()
-            .filter(|(sev, _)| {
-                matches!(sev, sy_check::Severity::Critical | sy_check::Severity::High)
-            })
-            .map(|(_, n)| n)
-            .sum()
-    });
-    let waiting: Vec<String> = shared
-        .store
-        .as_ref()
-        .and_then(|s| s.list().ok())
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|p| p.state == sy_write::store::State::Proposed)
-        .map(|p| p.id)
-        .collect();
+    let (failing, problems, serious) = failing(shared);
     let linear_ends = crate::linear_route::beside()
         .and_then(|run| crate::linear_route::forward("signin", &json!({}), &run))
         .ok()
@@ -133,9 +264,10 @@ pub fn gather(shared: &crate::api::Shared) -> Facts {
         .map_or(0, |d| crate::handled::today(&d, chrono::Local::now()).count);
     Facts {
         level: status.map(|s| s.level),
+        failing,
+        problems,
         serious,
-        proposals: waiting.len(),
-        only_proposal: waiting.into_iter().next(),
+        waiting: waiting(shared.store.as_ref()),
         linear_ends,
         handled,
         devices: crate::pairing::device_names(),
@@ -148,6 +280,14 @@ mod tests {
     use super::*;
 
     const NOW: i64 = 1_800_000_000;
+
+    fn fixes(n: usize) -> Waiting {
+        Waiting {
+            fixes: n,
+            files: n,
+            harnesses: vec![],
+        }
+    }
 
     #[test]
     fn all_good_when_nothing_waits() {
@@ -166,7 +306,7 @@ mod tests {
     fn a_sign_in_running_out_outranks_fixes_to_review() {
         let f = Facts {
             level: Some(Level::Warnings),
-            proposals: 2,
+            waiting: fixes(2),
             linear_ends: Some(NOW + 3600),
             ..Facts::default()
         };
@@ -177,7 +317,7 @@ mod tests {
         assert_eq!(v["for_you"][1]["title"], "2 fixes to review");
         let later = Facts {
             linear_ends: Some(NOW + 30 * 86_400),
-            proposals: 1,
+            waiting: fixes(1),
             level: Some(Level::Good),
             ..Facts::default()
         };
@@ -187,41 +327,116 @@ mod tests {
     }
 
     #[test]
-    fn each_row_links_to_its_own_place() {
-        let one = Facts {
+    fn each_row_names_its_group_and_links_to_the_page_that_shows_it() {
+        let f = Facts {
             level: Some(Level::Critical),
-            serious: 22,
-            proposals: 1,
-            only_proposal: Some("p-20261222-ab12".into()),
+            failing: 9,
+            problems: 22,
+            serious: 18,
+            waiting: Waiting {
+                fixes: 4,
+                files: 7,
+                harnesses: vec![4],
+            },
             linear_ends: Some(NOW + 3600),
             ..Facts::default()
         };
-        let links = |f: &Facts| -> Vec<String> {
-            let rows = shape(f, NOW)["for_you"].clone();
-            let rows = rows.as_array().unwrap().iter();
-            rows.map(|r| r["link"].as_str().unwrap().to_owned())
-                .collect()
-        };
+        let v = shape(&f, NOW);
+        let said: Vec<String> = v["for_you"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| {
+                ["title", "detail", "link"]
+                    .map(|k| r[k].as_str().unwrap())
+                    .join(" | ")
+            })
+            .collect();
         assert_eq!(
-            links(&one),
+            said,
             [
-                "sy-app://settings?section=access",
-                "sy-app://health",
-                "sy-app://health?tab=fixes&fix=p-20261222-ab12"
+                "Linear sign-in ends soon | Agents can't use it after that | sy-app://settings?section=access",
+                "9 checks need a fix | 22 problems, 18 critical or high | sy-app://health",
+                "4 fixes to review | They change 7 files | sy-app://health?tab=fixes",
+                "1 harness has 4 changes to choose from | They change the same file, so approve one at most | sy-app://harnesses?tab=review",
             ]
         );
-        let four = Facts {
-            proposals: 4,
-            ..one
+        let title = |harnesses: Vec<usize>| {
+            let w = Waiting {
+                harnesses,
+                ..Waiting::default()
+            };
+            harness_row(&w).map(|r| r["title"].as_str().unwrap().to_owned())
         };
-        assert_eq!(links(&four)[2], "sy-app://health?tab=fixes");
+        assert_eq!(title(vec![]), None);
+        assert_eq!(title(vec![1]).unwrap(), "1 harness has a change to review");
+        assert_eq!(
+            title(vec![2, 1]).unwrap(),
+            "2 harnesses have changes to review"
+        );
+    }
+
+    /// Sean, 2026-12-22: "4 fixes to review" opened a Fixes page with none, because all four were
+    /// changes to one harness, which are reviewed under Harnesses.
+    #[test]
+    fn harness_changes_are_grouped_by_harness_and_never_counted_as_fixes() {
+        let data = tempfile::tempdir().unwrap();
+        let store = sy_write::store::Store::at(&data.path().join("proposals"));
+        for (title, path) in [
+            ("Harness review v3: adds c4", "harnesses/review.json"),
+            ("⚑ Harness review v3: retires c1", "harnesses/review.json"),
+            ("Harness brief v2: adds c2", "harnesses/brief.json"),
+            ("Fix 1 issue in 1 file", "a.md"),
+        ] {
+            let p = sy_write::Proposal {
+                title: title.into(),
+                why: "test".into(),
+                changes: vec![sy_write::Change::new(path, b"a".to_vec(), title.into())],
+            };
+            store.save(&p, "2026-12-22T20:00:00-08:00").unwrap();
+        }
+        let w = waiting(Some(&store));
+        assert_eq!((w.fixes, w.files), (1, 1));
+        assert_eq!(w.harnesses, [1, 2]);
+    }
+
+    #[test]
+    fn failing_counts_the_rows_checks_shows() {
+        use sy_check::Severity::{High, Low};
+        let issue = |check: &str, severity, node: &str, fix_kind: &str| sy_check::Issue {
+            check: check.into(),
+            severity,
+            category: "structure".into(),
+            nodes: vec![node.into()],
+            count: 1,
+            line: None,
+            summary: "s".into(),
+            fix: "f".into(),
+            fix_kind: fix_kind.into(),
+        };
+        let mut pending = issue("identity.present", High, "z.md", "edit");
+        pending.summary = "Migration pending: ids".into();
+        let issues = [
+            issue("batons.size", High, "a.md", "edit"),
+            pending,
+            issue("skills.spec", High, "b.md", "edit"),
+            issue("skills.spec", High, "c.md", "edit"),
+            // A fix for this one waits, so Checks lists it apart from the other two.
+            issue("skills.spec", Low, "d.md", "edit"),
+            issue("facts.drift", Low, "e.md", "move"),
+        ];
+        let waiting = BTreeSet::from(["d.md".to_owned()]);
+        assert_eq!(rows(&issues, &waiting, &BTreeSet::new()), (3, 4, 2));
+        // None of the two an agent can check: they're a decision, still one row.
+        let blind = ["b.md", "c.md"].map(|n| (n.to_owned(), "skills.spec".to_owned()));
+        assert_eq!(rows(&issues, &waiting, &blind.into()), (3, 4, 2));
     }
 
     #[test]
     fn locked_says_only_that() {
         let f = Facts {
             level: Some(Level::Locked),
-            proposals: 4,
+            waiting: fixes(4),
             handled: 3,
             devices: vec![("Mac".into(), false, true)],
             ..Facts::default()
@@ -236,12 +451,13 @@ mod tests {
     fn no_titles_or_paths_leave() {
         let f = Facts {
             level: Some(Level::Critical),
-            serious: 3,
-            proposals: 1,
+            failing: 3,
+            serious: 1,
+            waiting: fixes(1),
             ..Facts::default()
         };
         let text = shape(&f, NOW).to_string();
         assert!(!text.contains(".md"), "{text}");
-        assert!(text.contains("3 problems to fix"));
+        assert!(text.contains("3 checks need a fix"));
     }
 }

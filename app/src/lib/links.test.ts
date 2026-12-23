@@ -20,6 +20,7 @@ test("an app link opens its place with what it shows", () => {
 test("a link never starts anything, and other links aren't the app's", () => {
   assert.deepEqual(parseAppLink("sy-app://projects?project=p&resume=true")?.search, { project: "p" }, "resume opens a dialog: dropped");
   assert.equal(parseAppLink("sy-app://shutdown"), null, "no such place");
+  assert.deepEqual(parseAppLink("sy-app://harnesses?tab=review&proposal=p-1"), { to: "/harnesses", search: { tab: "review", proposal: "p-1" } });
   assert.equal(parseAppLink("sy://gh-personal/token"), null, "a secret reference isn't a link");
   // A check's row and the chip it is under are part of a link since 2026-11.
   assert.deepEqual(parseAppLink("sy-app://health?check=links.resolve&show=upkeep"), { to: "/health", search: { check: "links.resolve", show: "upkeep" } });

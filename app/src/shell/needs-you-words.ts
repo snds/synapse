@@ -47,7 +47,7 @@ export function blockWords(need: Need, service: (id: string) => string = (id) =>
             ? { to: "/harnesses", search: { tab: "review", proposal: need.first.id } }
             : { to: "/health", search: { tab: "fixes", fix: need.first.id } },
         },
-        secondary: { label: "See all", go: need.all === "harnesses" ? { to: "/harnesses" } : { to: "/health", search: { tab: "fixes" } } },
+        secondary: { label: "See all", go: need.all === "harnesses" ? { to: "/harnesses", search: { tab: "review" } } : { to: "/health", search: { tab: "fixes" } } },
       };
     }
     case "setup":

@@ -20,6 +20,8 @@ const SHOWS: Record<string, string[]> = {
   skill: ["path"],
   health: ["check", "issue", "show", "severity", "tab", "fix", "run", "digest", "correction"],
   projects: ["project", "item"],
+  // A harness, one of its runs, or a change to one under review (`tab=review&proposal=…`).
+  harnesses: ["tab", "harness", "run", "proposal", "show"],
   // Agent apps and personas are places now; the two older forms still open (the router sends them on).
   agents: ["app"],
   personas: ["persona"],
