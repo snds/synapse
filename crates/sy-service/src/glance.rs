@@ -1,7 +1,8 @@
 //! A glance at the workspace for another app (tray design G13, D3): when Warpcore is here too,
 //! its phone app is the one phone app, and its Workspace section shows this. Counts and words
 //! only: no proposal titles, file names or paths ever leave in it (G11), so it is the same for a
-//! personal or a work workspace. Locked, it says only that.
+//! personal or a work workspace. Locked, it says only that. Each row carries the `sy-app://` link
+//! (D107) that opens it here, on a computer with this app.
 
 use serde_json::{Value, json};
 
@@ -16,6 +17,8 @@ pub struct Facts {
     pub serious: usize,
     /// Proposals waiting for review.
     pub proposals: usize,
+    /// The one waiting proposal's id, when there is only one: its row links straight to it.
+    pub only_proposal: Option<String>,
     /// When the Linear sign-in runs out, in seconds since 1970, when signed in.
     pub linear_ends: Option<i64>,
     /// What upkeep did on its own today.
@@ -42,17 +45,22 @@ pub fn shape(f: &Facts, now: i64) -> Value {
         let ended = at <= now;
         rows.push(json!({"tone": "urgent", "kind": "signin", "service": "Linear", "ends_at": at, "ended": ended,
             "title": if ended { "Linear signed out".to_owned() } else { "Linear sign-in ends soon".to_owned() },
-            "detail": "Reconnect on a computer"}));
+            "detail": if ended { "Agents can't use it until you reconnect" } else { "Agents can't use it after that" },
+            "link": "sy-app://settings?section=access"}));
     }
     if f.serious > 0 {
         rows.push(json!({"tone": "urgent", "kind": "checks", "count": f.serious,
             "title": if f.serious == 1 { "1 problem to fix".to_owned() } else { format!("{} problems to fix", f.serious) },
-            "detail": format!("Open {app} on a computer")}));
+            "detail": format!("Found by {app}"), "link": "sy-app://health"}));
     }
     if f.proposals > 0 {
+        let mut link = "sy-app://health?tab=fixes".to_owned();
+        if let (1, Some(id)) = (f.proposals, &f.only_proposal) {
+            link = format!("{link}&fix={}", crate::notices::encode(id));
+        }
         rows.push(json!({"tone": "review", "kind": "proposals", "count": f.proposals,
             "title": if f.proposals == 1 { "1 fix to review".to_owned() } else { format!("{} fixes to review", f.proposals) },
-            "detail": format!("Drafted by {app}")}));
+            "detail": format!("Drafted by {app}"), "link": link}));
     }
     let dot = if rows.iter().any(|r| r["tone"] == "urgent") {
         Some("urgent")
@@ -107,15 +115,15 @@ pub fn gather(shared: &crate::api::Shared) -> Facts {
             .map(|(_, n)| n)
             .sum()
     });
-    let proposals = shared
+    let waiting: Vec<String> = shared
         .store
         .as_ref()
         .and_then(|s| s.list().ok())
-        .map_or(0, |l| {
-            l.iter()
-                .filter(|p| p.state == sy_write::store::State::Proposed)
-                .count()
-        });
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|p| p.state == sy_write::store::State::Proposed)
+        .map(|p| p.id)
+        .collect();
     let linear_ends = crate::linear_route::beside()
         .and_then(|run| crate::linear_route::forward("signin", &json!({}), &run))
         .ok()
@@ -126,7 +134,8 @@ pub fn gather(shared: &crate::api::Shared) -> Facts {
     Facts {
         level: status.map(|s| s.level),
         serious,
-        proposals,
+        proposals: waiting.len(),
+        only_proposal: waiting.into_iter().next(),
         linear_ends,
         handled,
         devices: crate::pairing::device_names(),
@@ -175,6 +184,37 @@ mod tests {
         let v = shape(&later, NOW);
         assert_eq!(v["state"]["dot"], "review", "a month away isn't shown");
         assert_eq!(v["for_you"][0]["title"], "1 fix to review");
+    }
+
+    #[test]
+    fn each_row_links_to_its_own_place() {
+        let one = Facts {
+            level: Some(Level::Critical),
+            serious: 22,
+            proposals: 1,
+            only_proposal: Some("p-20261222-ab12".into()),
+            linear_ends: Some(NOW + 3600),
+            ..Facts::default()
+        };
+        let links = |f: &Facts| -> Vec<String> {
+            let rows = shape(f, NOW)["for_you"].clone();
+            let rows = rows.as_array().unwrap().iter();
+            rows.map(|r| r["link"].as_str().unwrap().to_owned())
+                .collect()
+        };
+        assert_eq!(
+            links(&one),
+            [
+                "sy-app://settings?section=access",
+                "sy-app://health",
+                "sy-app://health?tab=fixes&fix=p-20261222-ab12"
+            ]
+        );
+        let four = Facts {
+            proposals: 4,
+            ..one
+        };
+        assert_eq!(links(&four)[2], "sy-app://health?tab=fixes");
     }
 
     #[test]
