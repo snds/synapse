@@ -3,6 +3,26 @@
 
 use super::*;
 
+/// Answers from a list of addresses, and nothing else.
+#[derive(Default)]
+struct Net(Vec<(&'static str, &'static str)>);
+
+impl crate::Http for Net {
+    fn get(&self, url: &str) -> Result<Vec<u8>, String> {
+        let hit = self.0.iter().find(|(u, _)| *u == url);
+        hit.map(|(_, b)| b.as_bytes().to_vec())
+            .ok_or_else(|| format!("{url} answered 404"))
+    }
+
+    fn post_json(&self, url: &str, _: &Value) -> Result<Vec<u8>, String> {
+        self.get(url)
+    }
+}
+
+fn cx(d: &Path) -> Context {
+    Context::new(d.join("ws"), d.join("cache")).with_http(std::sync::Arc::new(Net::default()))
+}
+
 fn write(at: &Path, rel: &str, text: &str) {
     let p = at.join(rel);
     std::fs::create_dir_all(p.parent().unwrap()).unwrap();
@@ -16,8 +36,7 @@ fn look_at(files: &[(&str, &str)]) -> Look {
     for (rel, text) in files {
         write(&up, rel, text);
     }
-    let cx = Context::new(d.path().join("ws"), d.path().join("cache"));
-    look(&up.to_string_lossy(), None, &cx).unwrap()
+    look(&up.to_string_lossy(), None, &cx(d.path())).unwrap()
 }
 
 fn state(l: &Look, id: CheckId) -> State {
@@ -145,11 +164,10 @@ fn a_companion_is_read_only_under_the_same_owner() {
         ["thesys/skills", "other/pack"]
     );
     let d = tempfile::tempdir().unwrap();
-    let cx = Context::new(d.path(), d.path().join("cache"));
     let c = companion(
         "other/pack".to_owned(),
         Some("thesys/openui"),
-        &cx,
+        &cx(d.path()),
         &mut Found::default(),
     );
     assert!(!c.read);
@@ -166,7 +184,7 @@ fn a_package_that_names_another_home_is_told() {
         ..Found::default()
     };
     let maker = |home| {
-        checks(&f, home, "MIT")
+        checks(&f, home, "MIT", &online::ask(&[], None, &Net::default()))
             .into_iter()
             .find(|c| c.id == CheckId::Maker)
             .unwrap()
@@ -202,4 +220,79 @@ fn an_os_list_says_where_it_runs() {
     assert!(!runs_on(&l(&["linux"]), "darwin"));
     assert!(!runs_on(&l(&["!win32"]), "win32"));
     assert!(runs_on(&l(&["!win32"]), "darwin"));
+}
+
+const CLI: &str = "https://registry.npmjs.org/@o%2fcli/latest";
+const OSV: &str = "https://api.osv.dev/v1/querybatch";
+const HUB: &str = "https://api.github.com/repos/o/r";
+const PUBLISHED: &str =
+    r#"{"version":"1.2.0","repository":{"url":"git+https://github.com/o/r.git"}}"#;
+const LIVE: &str = r#"{"archived":false,"pushed_at":"2999-01-01T00:00:00Z"}"#;
+const CLEAN: &str = r#"{"results":[{}]}"#;
+
+fn cli() -> Part {
+    Part {
+        kind: PartKind::Tool,
+        group: Group::Runs,
+        name: "@o/cli".into(),
+        description: None,
+        version: Some("1.0.0".into()),
+        path: ".".into(),
+        from: None,
+        published: Some("npm:@o/cli".into()),
+        commands: vec!["o".into()],
+        licence: "MIT".into(),
+    }
+}
+
+/// The states of the maker, security and alive checks, with these answers from the network.
+fn asked(net: Vec<(&'static str, &'static str)>) -> [State; 3] {
+    let f = Found {
+        parts: vec![cli()],
+        ..Found::default()
+    };
+    let a = online::ask(&f.parts, Some("o/r"), &Net(net));
+    let all = checks(&f, Some("o/r"), "MIT", &a);
+    [CheckId::Maker, CheckId::Security, CheckId::Alive]
+        .map(|id| all.iter().find(|c| c.id == id).unwrap().state)
+}
+
+#[test]
+fn the_registry_confirms_the_maker_and_osv_the_version() {
+    let ok = asked(vec![(CLI, PUBLISHED), (OSV, CLEAN), (HUB, LIVE)]);
+    assert_eq!(ok, [State::Ok; 3]);
+}
+
+#[test]
+fn a_known_problem_stops_and_a_silent_service_never_passes() {
+    let bad = r#"{"results":[{"vulns":[{"id":"MAL-2026-1"}]}]}"#;
+    assert_eq!(
+        asked(vec![(CLI, PUBLISHED), (OSV, bad), (HUB, LIVE)])[1],
+        State::Stop
+    );
+    assert_eq!(asked(vec![]), [State::Unknown; 3]);
+    // An answer for a different number of packages can't be matched to them.
+    let short = r#"{"results":[]}"#;
+    assert_eq!(
+        asked(vec![(CLI, PUBLISHED), (OSV, short)])[1],
+        State::Unknown
+    );
+}
+
+#[test]
+fn a_package_published_from_elsewhere_is_told() {
+    let other = r#"{"version":"1.2.0","repository":"github:real/one"}"#;
+    assert_eq!(asked(vec![(CLI, other), (OSV, CLEAN)])[0], State::Warn);
+}
+
+#[test]
+fn an_archived_quiet_or_retired_project_is_told() {
+    for hub in [
+        r#"{"archived":true,"pushed_at":"2999-01-01T00:00:00Z"}"#,
+        r#"{"archived":false,"pushed_at":"2001-01-01T00:00:00Z"}"#,
+    ] {
+        assert_eq!(asked(vec![(HUB, hub)])[2], State::Warn);
+    }
+    let retired = r#"{"version":"1.2.0","deprecated":"Use @o/new"}"#;
+    assert_eq!(asked(vec![(CLI, retired), (HUB, LIVE)])[2], State::Warn);
 }

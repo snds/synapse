@@ -14,7 +14,7 @@
 
 `look` says what a repository holds before anything is connected: skills, command-line tools, packages (npm and PyPI), MCP servers, docs and examples. Each part names its permission group (`reads`, `changes`, `runs`, `sends`) and its own licence. When the README installs its skill from another repository of the same owner, that one is read too. A repository of another owner is only named.
 
-It also returns what the checks found. Each check is `ok`, `warn`, `stop` or `unknown`, with the files behind it. Hidden text in a skill, or nothing usable, is a `stop`. What the files can't answer is `unknown`, never a pass. Nothing in the repository runs.
+It also returns what the checks found. Each check is `ok`, `warn`, `stop` or `unknown`, with the files behind it. Hidden text in a skill, or nothing usable, is a `stop`. npm, PyPI, OSV and GitHub are asked too, by public package and repository names only: who publishes each package, whether the version people would get has a known security problem (a `stop`), and whether the repository is archived or hasn't changed in two years. What the files can't answer, or a service that doesn't reply, is `unknown`, never a pass. Nothing in the repository runs.
 
 ## Commands
 

@@ -10,6 +10,10 @@
 //!   is only named, because nothing says the two makers know each other.
 //! - **Each part has a group**, by what using it does: read, change files, run code, or send. A
 //!   part nobody can place mechanically goes in the most cautious group that fits.
+//! - **Some answers are online** ([`online`]): whether the published packages come from this
+//!   repository, whether the version people would get has a known security problem, and whether the
+//!   repository is archived or quiet. They go to npm, PyPI, OSV and GitHub, which see only public
+//!   package and repository names.
 //! - **Checks say what they saw.** Each has a state and the files behind it. One that can't be
 //!   answered from the files is [`State::Unknown`], never a pass.
 
@@ -25,6 +29,8 @@ use crate::catalog::licence;
 use crate::scan::{Options, scan};
 use crate::tree::{self, Where};
 use crate::{Context, Item};
+
+mod online;
 
 /// The most files and folders one look walks.
 const MAX_ENTRIES: usize = 50_000;
@@ -122,6 +128,8 @@ pub enum CheckId {
     Usable,
     /// Its packages name this repository as their home.
     Maker,
+    /// It isn't archived, retired or left alone for years.
+    Alive,
     Licence,
     /// Every file that matters could be read.
     Complete,
@@ -129,6 +137,8 @@ pub enum CheckId {
     WorksHere,
     /// No text a person can't see.
     Hidden,
+    /// No known security problem in the versions people would get.
+    Security,
     /// What runs by itself, or during an install.
     RunsByItself,
     /// Whether it mentions a key or a sign-in.
@@ -204,7 +214,8 @@ pub fn look(location: &str, git_ref: Option<&str>, cx: &Context) -> Result<Look,
     let own = licence::detect(&root, ".").spdx;
     f.parts
         .sort_by(|a, b| (a.kind, &a.name, &a.path).cmp(&(b.kind, &b.name, &b.path)));
-    let checks = checks(&f, home.as_deref(), &own);
+    let asked = online::ask(&f.parts, home.as_deref(), cx.http.as_ref());
+    let checks = checks(&f, home.as_deref(), &own, &asked);
     let can_add = checks.iter().all(|c| c.state != State::Stop);
     Ok(Look {
         location: location.trim().to_owned(),
@@ -642,26 +653,37 @@ fn companion(location: String, home: Option<&str>, cx: &Context, f: &mut Found) 
     }
 }
 
-fn checks(f: &Found, home: Option<&str>, own: &str) -> Vec<Check> {
+fn checks(f: &Found, home: Option<&str>, own: &str, asked: &online::Asked) -> Vec<Check> {
     let check = |id, state, seen: Vec<String>| Check { id, state, seen };
     let flag = |id, seen: Vec<String>, bad| {
         let state = if seen.is_empty() { State::Ok } else { bad };
         Check { id, state, seen }
     };
+    // The registry's own record is what its publisher said, so it wins over the file here, which
+    // a copy can keep word for word.
     let mut elsewhere = Vec::new();
+    let mut confirmed = false;
     if let Some(h) = home {
+        let ours = |url: &str| owner_repo(url).is_some_and(|r| r.eq_ignore_ascii_case(h));
         for (name, url) in &f.homes {
-            if owner_repo(url).is_none_or(|r| !r.eq_ignore_ascii_case(h)) {
+            if !ours(url) {
                 elsewhere.push(format!("{name} names {url}"));
+            }
+        }
+        for p in &asked.published {
+            match &p.home {
+                Some(url) if ours(url) => confirmed = true,
+                Some(url) => elsewhere.push(format!("{} is published from {url}", p.id)),
+                None => {}
             }
         }
     }
     let maker = if !elsewhere.is_empty() {
         State::Warn
-    } else if home.is_none() || f.homes.is_empty() {
-        State::Unknown
-    } else {
+    } else if confirmed {
         State::Ok
+    } else {
+        State::Unknown
     };
     let mut unlicensed: Vec<String> = f
         .parts
@@ -699,6 +721,7 @@ fn checks(f: &Found, home: Option<&str>, own: &str) -> Vec<Check> {
             Vec::new(),
         ),
         check(CheckId::Maker, maker, elsewhere),
+        asked.alive.clone(),
         flag(CheckId::Licence, unlicensed, State::Warn),
         flag(CheckId::Complete, f.left_out.clone(), State::Warn),
         // Most packages say nothing, so silence isn't a pass.
@@ -708,6 +731,7 @@ fn checks(f: &Found, home: Option<&str>, own: &str) -> Vec<Check> {
             flag(CheckId::WorksHere, not_here, State::Warn)
         },
         hidden,
+        asked.security.clone(),
         flag(CheckId::RunsByItself, f.installs.clone(), State::Warn),
         flag(
             CheckId::Account,
