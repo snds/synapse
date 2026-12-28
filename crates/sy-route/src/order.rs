@@ -22,17 +22,26 @@ use crate::words::{Word, find, find_loose, forms, words};
 pub const WORKSPACE: &str = "workspace";
 
 /// What turns a name down when it comes right before it, with "the" allowed between.
-const NO: [&str; 10] = [
+const NO: [&str; 19] = [
     "don't use",
     "do not use",
+    "not use",
+    "never use",
     "stop using",
     "not",
+    "not with",
+    "not using",
+    "not via",
     "no",
     "without",
+    "without using",
     "instead of",
+    "instead of using",
     "rather than",
+    "rather than using",
     "skip",
     "avoid",
+    "avoid using",
 ];
 /// Marks that keep a turn-down from reaching the name after them.
 const STOPS: [char; 8] = [',', '.', ';', ':', '!', '?', '\u{2013}', '\u{2014}'];
