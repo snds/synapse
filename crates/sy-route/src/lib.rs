@@ -12,10 +12,15 @@
 pub mod baseline;
 pub mod exceptions;
 pub mod hubs;
+pub mod integrations;
+pub mod learned;
 pub mod matching;
+pub mod order;
 pub mod review;
 pub mod suite;
 pub mod wsx;
+
+pub use sy_model::words;
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -23,10 +28,12 @@ use std::marker::PhantomData;
 use std::path::Path;
 use std::sync::LazyLock;
 
+use integrations::{Integrated, Known, Project};
 use matching::{
     long_words, normalize, python_iter, python_str, spans, split_lines, term_matches,
     trigger_terms, word_count,
 };
+use order::{Caller, How, Order};
 use regex::Regex;
 use serde::de::{Deserializer, MapAccess, Visitor};
 use serde::{Deserialize, Serialize};
@@ -147,6 +154,10 @@ pub struct Hints {
 pub struct Route {
     pub load_set: LoadSet,
     pub hints: Hints,
+    /// What leads and what backs it up, when an integration is on for this request.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub integrated: Option<Integrated>,
 }
 
 /// A trigger as written, and as compared.
@@ -211,6 +222,8 @@ pub struct Router {
     skill_files: HashSet<String>,
     /// A wsx workspace routes by wsx's rules ([`wsx`]) instead.
     wsx: Option<Vec<wsx::WsxSkill>>,
+    /// Its integrations, when it has any.
+    known: Option<Known>,
     /// Inputs that couldn't be read. Each is treated as empty, as the Python routers do.
     pub warnings: Vec<String>,
     /// The workspace has the reference workspace's helper scripts in `09-tools/`, so the
@@ -357,12 +370,17 @@ impl Router {
             }
         };
 
+        let known = Known::load(root, &mut warnings);
         let mut skills = Vec::new();
         for (name, rec) in registry.skills.unwrap_or_default().0 {
             let path = rec
                 .get("path")
                 .and_then(Value::as_str)
                 .map_or_else(|| format!("03-skills/{name}/SKILL.md"), str::to_owned);
+            // A copy an integration brought in is its part, never a workspace skill.
+            if known.as_ref().is_some_and(|k| k.owns(&path)) {
+                continue;
+            }
             let path_hint = chain_of(&name)
                 .iter()
                 .map(|n| format!("03-skills/{n}/SKILL.md"))
@@ -454,6 +472,7 @@ impl Router {
             index,
             skill_files,
             wsx: None,
+            known,
             warnings,
             reference_tools: root.join(REFERENCE_TOOL).is_file(),
         }
@@ -541,12 +560,114 @@ impl Router {
         self.skills.len()
     }
 
-    /// Both answers for one request.
+    /// Both answers for one request, from a caller that knows only the request.
     pub fn route(&self, utterance: &str) -> Route {
-        Route {
+        self.route_for(utterance, &Project::Unknown, &Caller::default())
+    }
+
+    /// Both answers for one request. With no integration on here, they are the plain ones.
+    pub fn route_for(&self, utterance: &str, project: &Project, caller: &Caller) -> Route {
+        let plain = Route {
             load_set: self.load_set(utterance),
             hints: self.hints(utterance),
+            integrated: None,
+        };
+        let Some(known) = &self.known else {
+            return plain;
+        };
+        let (learned, caller) = known.learned(caller);
+        let here = known.here(utterance, project, &caller, &learned);
+        if here.is_empty() {
+            return plain;
         }
+        let skills: Vec<order::Skill> = self
+            .skills
+            .iter()
+            .map(|s| order::Skill {
+                name: s.name.clone(),
+                triggers: s.triggers.iter().map(|t| t.norm.clone()).collect(),
+                chain: self.chain(&s.name),
+                foundation: s.tier.as_deref() == Some("foundation"),
+                governed_by: s.governed_by.clone(),
+                linked: false,
+            })
+            .collect();
+        let order = order::order(utterance, &skills, &here, known.stack(), &caller);
+        self.integrated(plain, known, order)
+    }
+
+    /// The plain answers, changed to follow an order.
+    fn integrated(&self, plain: Route, known: &Known, order: Order) -> Route {
+        let parts = known.loaded(&order);
+        let mut set = plain.load_set;
+        set.load.clone_from(&order.load);
+        set.lenses.clone_from(&order.checks);
+        set.paths = order
+            .load
+            .iter()
+            .filter_map(|n| match parts.iter().find(|p| p.id == *n) {
+                // Docs and tools are named in their own lines; a skill is a file to read.
+                Some(p) => p.path.clone().filter(|_| p.kind == "skill"),
+                None => (self.skill_files.contains(n) || self.by_name.contains_key(n))
+                    .then(|| format!("03-skills/{n}/SKILL.md")),
+            })
+            .collect();
+        // A backup is named beside its lead, so it isn't suggested as well.
+        let named = |s: &String| !order.backup.contains(s) && !order.load.contains(s);
+        set.suggest = self
+            .related(&order.load)
+            .into_iter()
+            .filter(named)
+            .collect();
+
+        let mut hints = plain.hints;
+        let is = |hint: &str, b: &String| hint.contains(&format!("03-skills/{b}/SKILL.md"));
+        let own = |hint: &str| {
+            let mut all = order.backup.iter();
+            all.any(|b| hint.starts_with(&format!("skill `{b}`")))
+        };
+        // The registry's own hint would load the backup. A curated route always shows.
+        hints.hits.retain(|h| !own(&h.hint));
+        hints.lines.retain(|l| {
+            let hint = l.split_once(" → ").map_or(l.as_str(), |(_, h)| h);
+            !own(hint)
+        });
+        for l in &mut hints.lines {
+            if order.backup.iter().any(|b| is(l, b)) {
+                l.push_str(" (backup)");
+            }
+        }
+        let lines = lead_lines(known, &order, &parts);
+        if !order.leads.is_empty() && !hints.any_layer0 {
+            hints.any_layer0 = true;
+            hints.followthrough = Vec::new();
+        }
+        hints.lines.splice(0..0, lines.iter().cloned());
+        Route {
+            load_set: set,
+            hints,
+            integrated: Some(Integrated {
+                order,
+                parts,
+                lines,
+            }),
+        }
+    }
+
+    /// The related skills of a load set that it doesn't load itself.
+    fn related(&self, load: &[String]) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for name in load {
+            let Some(skill) = self.by_name.get(name).map(|&i| &self.skills[i]) else {
+                continue;
+            };
+            for r in &skill.related {
+                if !load.contains(r) && !out.contains(r) {
+                    out.push(r.clone());
+                }
+            }
+        }
+        out
     }
 
     fn chain(&self, name: &str) -> Vec<String> {
@@ -724,6 +845,75 @@ impl Router {
         out.followthrough = followthrough(utterance, out.any_layer0, self.reference_tools);
         out
     }
+}
+
+/// One lead as an agent reads it. An integration goes by its name and shows once, however many of
+/// its parts step back; a skill goes by its own.
+pub fn lead_line<'a>(l: &'a order::Lead, name: impl Fn(&'a str) -> &'a str) -> String {
+    let mut backup: Vec<&str> = Vec::new();
+    for b in &l.backup {
+        let who = name(b.split_once(':').map_or(b.as_str(), |(i, _)| i));
+        if !backup.contains(&who) {
+            backup.push(who);
+        }
+    }
+    let mut line = format!("\"{}\" → {} leads", l.phrase, name(&l.lead));
+    if !backup.is_empty() {
+        line.push_str(&format!("; backup: {}", backup.join(", ")));
+    }
+    line
+}
+
+/// What an agent is told about an order: who leads, what to read, whose bans still count, and what
+/// may have been meant.
+fn lead_lines(known: &Known, order: &Order, parts: &[integrations::Loaded]) -> Vec<String> {
+    let title = |id: &str| -> String {
+        match id.split_once(':') {
+            Some((i, p)) => format!("{} {p}", known.name(i)),
+            None => known.name(id).to_owned(),
+        }
+    };
+    let owner = |id: &str| {
+        known
+            .name(id.split_once(':').map_or(id, |(i, _)| i))
+            .to_owned()
+    };
+    let mut out = Vec::new();
+    for l in &order.leads {
+        out.push(format!("- {}", lead_line(l, |id| known.name(id))));
+    }
+    for p in parts {
+        out.push(match &p.path {
+            Some(at) => format!("- {} {} ({}): `{at}`", owner(&p.id), p.name, p.kind),
+            None => format!(
+                "- {} {} ({}) isn't on this device. Get {}. If that fails, use the backup and say so.",
+                owner(&p.id),
+                p.name,
+                p.kind,
+                p.from
+            ),
+        });
+    }
+    for b in &order.bans_from {
+        out.push(format!(
+            "- the bans in `03-skills/{b}/SKILL.md` still apply: read its bans section, or all of it when it has none"
+        ));
+    }
+    for s in &order.suggest {
+        out.push(format!(
+            "- {} may help. Say \"use {}\" to load it.",
+            title(s),
+            title(s)
+        ));
+    }
+    if let Some(a) = order.ask.as_ref().filter(|a| a.how == How::Line) {
+        let who = title(&a.integrations[0]);
+        out.push(format!(
+            "- end the reply with this line: \"{}\" may mean {who}'s \"{}\". Say \"use {who}\" to switch.",
+            a.term, a.phrase
+        ));
+    }
+    out
 }
 
 /// D133: the foundations in a load set, then everything else, each group in its own order. Both

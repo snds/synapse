@@ -3576,7 +3576,8 @@ fn py_json_str(s: &str) -> String {
     out
 }
 
-/// `sy route <workspace> "<request>" [--json] [--hints]`: the load set, in `skill-loadset.py`'s
+/// `sy route <workspace> "<request>" [--json] [--hints] [--project=<id>|outside] [--chat=<id>]
+/// [--can-ask]`: the load set, in `skill-loadset.py`'s
 /// formats (text, or JSON with `--json`), exiting 2 when nothing loads, as it does. `--hints` adds
 /// the Layer 0 hint lines and timings.
 fn route(args: &[String]) -> (u8, String) {
@@ -3593,7 +3594,22 @@ fn route(args: &[String]) -> (u8, String) {
     let start = std::time::Instant::now();
     let router = sy_route::Router::load(std::path::Path::new(root));
     let loaded = start.elapsed();
-    let route = router.route(request);
+    let value = |name: &str| {
+        let mut all = args.iter();
+        all.find_map(|a| a.strip_prefix(name).map(str::to_owned))
+    };
+    let asking = sy_route::integrations::Asking {
+        project: value("--project="),
+        chat: value("--chat="),
+        can_ask: if args.iter().any(|a| a == "--can-ask") {
+            sy_route::order::CanAsk::Line
+        } else {
+            sy_route::order::CanAsk::None
+        },
+        ..sy_route::integrations::Asking::default()
+    };
+    let (project, caller) = asking.split();
+    let route = router.route_for(request, &project, &caller);
     let answered = start.elapsed() - loaded;
     let ls = &route.load_set;
     let close_out = format!(
@@ -3614,12 +3630,16 @@ fn route(args: &[String]) -> (u8, String) {
             }
         };
         format!(
-            "{{\n  \"matched\": {},\n  \"load\": {},\n  \"paths\": {},\n  \"suggest\": {},\n  \"lenses\": {},\n  \"close_out\": {}\n}}",
+            "{{\n  \"matched\": {},\n  \"load\": {},\n  \"paths\": {},\n  \"suggest\": {},\n  \"lenses\": {},{}\n  \"close_out\": {}\n}}",
             list(&ls.matched),
             list(&ls.load),
             list(&ls.paths),
             list(&ls.suggest),
             list(&ls.lenses),
+            route.integrated.as_ref().map_or_else(String::new, |i| {
+                let v = serde_json::to_string(i).unwrap_or_default();
+                format!("\n  \"integrated\": {v},")
+            }),
             py_json_str(&close_out)
         )
     } else {
@@ -3644,6 +3664,10 @@ fn route(args: &[String]) -> (u8, String) {
             });
         } else {
             lines.extend(ls.paths.iter().map(|p| format!("  {p}")));
+        }
+        if let Some(i) = route.integrated.as_ref().filter(|i| !i.lines.is_empty()) {
+            lines.push("integrations:".to_owned());
+            lines.extend(i.lines.iter().map(|l| format!("  {l}")));
         }
         lines.push(format!("suggest: {}", join(&ls.suggest)));
         lines.push(format!("lenses (after produce): {}", join(&ls.lenses)));

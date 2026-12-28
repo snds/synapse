@@ -491,16 +491,48 @@ pub fn for_item(inputs: Inputs, item: &str, now: &str) -> Result<ItemDirections,
     Ok(out)
 }
 
+/// A step for an integration's part whose copy is kept on this device, outside the workspace. The
+/// router found it by its hash, so it's read where it is.
+fn copy_step(at: &str, why: &str) -> Option<Step> {
+    let path = Path::new(at);
+    if !path.is_absolute() || !path.is_file() {
+        return None;
+    }
+    Some(Step {
+        path: at.to_owned(),
+        hash: sy_model::sources::content_hash(path).ok()?,
+        depth: Depth::Full,
+        tokens: Some(file_tokens(Path::new(""), at)),
+        why: Some(why.to_owned()),
+    })
+}
+
 /// `directions(request)`: the skills a request loads, foundations first. A skill the request
 /// matched is read in full; one that only loads before it is read at L1 when its summary is fresh
 /// and cheaper than its file.
 pub fn for_request(inputs: Inputs, request: &str, now: &str) -> Result<ItemDirections, String> {
-    let set = inputs.router.load_set(request);
+    let route = inputs.router.route(request);
+    let set = route.load_set;
+    let parts = route.integrated.map_or_else(Vec::new, |i| i.parts);
     let d = Directory::new(inputs);
     let mut steps = Vec::new();
     let mut summaries = BTreeMap::new();
     let mut missing = Vec::new();
-    for (name, path) in set.load.iter().zip(&set.paths) {
+    for name in &set.load {
+        // An integration's part is read where its copy is. Tools and docs have no file to read.
+        if let Some(p) = parts.iter().find(|p| p.id == *name) {
+            let why = "its integration fits the request";
+            let at = p.path.as_deref().filter(|_| p.kind == "skill");
+            match at.and_then(|at| d.full(at, why).or_else(|| copy_step(at, why))) {
+                Some(s) => steps.push(s),
+                None => missing.push(at.unwrap_or(&p.from).to_owned()),
+            }
+            continue;
+        }
+        let own = format!("03-skills/{name}/SKILL.md");
+        let Some(path) = set.paths.iter().find(|p| **p == own) else {
+            continue;
+        };
         let matched = set.matched.contains(name);
         let step = match d.skill_named(name) {
             Some(i) if matched => d.full(&d.skill_file(i), "the request loads it"),
@@ -537,4 +569,21 @@ pub fn for_request(inputs: Inputs, request: &str, now: &str) -> Result<ItemDirec
         summaries,
         missing,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_copy_kept_on_this_device_is_read_where_it_is() {
+        let dir = tempfile::tempdir().unwrap();
+        let at = dir.path().join("SKILL.md");
+        std::fs::write(&at, "# OpenUI\n").unwrap();
+        let step = copy_step(&at.display().to_string(), "fits").unwrap();
+        assert_eq!(step.depth, Depth::Full);
+        assert!(!step.hash.is_empty() && step.tokens > Some(0));
+        assert!(copy_step("SKILL.md", "fits").is_none());
+        assert!(copy_step(&dir.path().join("gone.md").display().to_string(), "fits").is_none());
+    }
 }
