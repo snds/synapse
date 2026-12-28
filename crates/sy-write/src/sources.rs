@@ -180,6 +180,25 @@ pub fn take_back(
         out.sources.retain(|s| s.id != id);
         out.sources.extend(b.cloned());
     }
+    // Integrations, by id.
+    let one = |l: &SourcesLock, id: &str| l.integrations.iter().find(|i| i.id == id).cloned();
+    let touched: std::collections::BTreeSet<&str> = before
+        .integrations
+        .iter()
+        .chain(&after.integrations)
+        .map(|i| i.id.as_str())
+        .collect();
+    for id in touched {
+        let (b, a) = (one(before, id), one(after, id));
+        if b == a {
+            continue;
+        }
+        if one(now, id) != a {
+            return Err(moved(format!("the integration {id}")));
+        }
+        out.integrations.retain(|i| i.id != id);
+        out.integrations.extend(b);
+    }
     if before.prefer != after.prefer {
         if now.prefer != after.prefer {
             return Err(moved("the order of preference".to_owned()));

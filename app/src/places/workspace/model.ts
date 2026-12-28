@@ -92,6 +92,8 @@ export function stateWords(item: Pick<IndexItem, "state" | "by">): string {
   if (item.by === "parked") return "Parked";
   if (item.by === "archived") return "Archived";
   if (item.by === "deleted") return "Deleted";
+  if (item.by === "quarantined") return "Quarantined";
+  if (item.by === "removed") return "Removed";
   return item.by === "not-turned-on" ? "Not turned on" : "Off";
 }
 

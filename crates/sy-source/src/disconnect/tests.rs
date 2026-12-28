@@ -44,6 +44,8 @@ fn entry(path: &str, kind: ItemKind, mode: Mode, hash: String, copy: Option<&str
         since: None,
         archived_to: None,
         detached: None,
+        held: None,
+        copy_hash: None,
     }
 }
 

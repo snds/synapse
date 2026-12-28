@@ -563,6 +563,8 @@ pub fn propose(
         since: None,
         archived_to: None,
         detached: None,
+        held: None,
+        copy_hash: None,
     };
     lock.entries.push(entry.clone());
 

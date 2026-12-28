@@ -4,6 +4,9 @@
 /// How the reason starts when no answer came back at all.
 pub(crate) const UNREACHED: &str = "couldn't reach";
 
+/// How the end of the reason starts when the service asked to be left alone for a while, in seconds.
+pub(crate) const WAIT: &str = "; asks to wait ";
+
 /// A GET that returns the body of a 200 answer.
 pub trait Http: Send + Sync {
     fn get(&self, url: &str) -> Result<Vec<u8>, String>;
@@ -66,11 +69,25 @@ fn body(
     let mut r = answer.map_err(|e| format!("{UNREACHED} {url} ({e})"))?;
     let status = r.status().as_u16();
     if status != 200 {
-        return Err(format!("{url} answered {status}"));
+        let wait = wait(r.headers()).filter(|_| matches!(status, 403 | 429 | 503));
+        let wait = wait.map_or_else(String::new, |s| format!("{WAIT}{s}"));
+        return Err(format!("{url} answered {status}{wait}"));
     }
     r.body_mut()
         .with_config()
         .limit(MAX_BODY)
         .read_to_vec()
         .map_err(|e| format!("{url}: {e}"))
+}
+
+/// The seconds a service asked to be left alone: `retry-after`, or GitHub's reset time once its
+/// limit is used up.
+fn wait(h: &ureq::http::HeaderMap) -> Option<i64> {
+    let n = |k: &str| h.get(k)?.to_str().ok()?.trim().parse::<i64>().ok();
+    n("retry-after")
+        .or_else(|| {
+            let reset = n("x-ratelimit-reset").filter(|_| n("x-ratelimit-remaining") == Some(0))?;
+            Some(reset - chrono::Utc::now().timestamp())
+        })
+        .map(|s| s.max(1))
 }

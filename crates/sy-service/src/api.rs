@@ -1852,7 +1852,7 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             Ok(v)
         }
         // The Sources place (Stage L item L2.9, SY-20 to SY-25).
-        m if m.starts_with("sources_") => {
+        m if m.starts_with("sources_") || m.starts_with("integrations_") => {
             crate::sources::api(&shared.index, shared.store.as_ref(), m, &req.params)
                 .map_err(failed)
         }

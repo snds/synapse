@@ -37,6 +37,7 @@ impl Fixture {
             cache: tmp.path().join("cache"),
             state: tmp.path().join("data/listener/ws.json"),
             overlaps: tmp.path().join("data/overlap/ws.json"),
+            device: tmp.path().join("device"),
         };
         std::fs::create_dir_all(&paths.cache).unwrap();
         Fixture {
@@ -363,6 +364,8 @@ fn lifecycle_steps_are_proposals_and_forget_needs_the_typed_name() {
         since: None,
         archived_to: None,
         detached: None,
+        held: None,
+        copy_hash: None,
     });
     f.set_lock(&lock);
     let before = std::fs::read(f.ws.join("sources.lock")).unwrap();

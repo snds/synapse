@@ -75,7 +75,7 @@ So a cluster ranks the same way whatever else is in it.
 `SourceIndex::build(lock, listings)` holds every listed item of every source. For each item it has:
 
 - its source and key, kind, name, plugin and category;
-- `on`, and `by`, which switch decided it (`source`, `plugin`, `item`, `category`, `not-turned-on`);
+- `on`, and `by`, which switch decided it (`source`, `plugin`, `item`, `category`, `not-turned-on`, `integration`);
 - `muted` and `live`;
 - `rank`, its source's place for its kind, `preferred`, its place in a preference list, and `order`, its place in the whole index.
 

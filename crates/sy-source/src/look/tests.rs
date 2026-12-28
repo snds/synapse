@@ -232,6 +232,7 @@ const CLEAN: &str = r#"{"results":[{}]}"#;
 
 fn cli() -> Part {
     Part {
+        id: String::new(),
         kind: PartKind::Tool,
         group: Group::Runs,
         name: "@o/cli".into(),

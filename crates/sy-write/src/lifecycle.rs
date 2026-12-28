@@ -18,11 +18,13 @@
 //!   entry.
 //! - **Files move byte for byte**, any kind of file, so a skill's scripts and pictures move too.
 //!   A symlink in an item refuses the step, as it refuses adopting.
+//! - **Held** ([`hold`]) is an integration's own step back: quarantined, or removed.
 //! - **The lock** moves to version 2 the first time an entry has a state
 //!   ([`sy_model::sources::SourcesLock::needed_version`]).
 
 use std::path::Path;
 
+use sy_model::sources::integration::Held;
 use sy_model::sources::{LockEntry, Mode, SourcesLock, State};
 
 use crate::archive::{archived, cell, log_rows};
@@ -71,7 +73,12 @@ fn refuse_unless(
     ok: &[Option<State>],
     step: &str,
 ) -> Result<(), String> {
-    if ok.contains(&e.state) {
+    if e.held.is_some() {
+        Err(format!(
+            "{} was taken out of use in its integration. Restore it there first.",
+            item.label()
+        ))
+    } else if ok.contains(&e.state) {
         Ok(())
     } else {
         Err(format!(
@@ -366,6 +373,74 @@ pub fn forget(
             item.label()
         ),
     )
+}
+
+/// Where a quarantined copy goes: `<archive>/quarantined/<path>`. No agent looks for skills in the
+/// archive, so moving it there is what stops one from loading it.
+fn quarantine_place(archive: &str, path: &str) -> String {
+    format!("{}/quarantined/{path}", archive.trim_end_matches('/'))
+}
+
+/// What [`hold`] did to the files.
+#[derive(Debug, Default)]
+pub struct Moves {
+    pub changes: Vec<Change>,
+    /// Rows for the archive's log. The caller writes them once for the whole proposal
+    /// ([`log_rows`]).
+    pub rows: String,
+}
+
+fn remove_files(root: &Path, at: &str) -> Result<Vec<Change>, String> {
+    if !occupied(root, at)? {
+        return Ok(Vec::new());
+    }
+    files_under(root, at)?
+        .into_iter()
+        .map(|f| read(root, &f).map(|bytes| Change::remove(&f, bytes)))
+        .collect()
+}
+
+/// Takes an adopted item out of use, or brings it back (`to` is None). A linked item has no files
+/// here, so only its mark changes. A removed copy can't come back this way: its files are gone, so
+/// it is adopted again.
+pub fn hold(
+    root: &Path,
+    e: &mut LockEntry,
+    to: Option<Held>,
+    archive: &str,
+    today: &str,
+) -> Result<Moves, String> {
+    let name = name_of(e);
+    if e.state.is_some() {
+        return Err(format!("{name} is {}.", state_word(e.state)));
+    }
+    let mut out = Moves::default();
+    if e.held == to {
+        return Ok(out);
+    }
+    if let Some(path) = e.path.clone().filter(|_| e.mode == Mode::Copy) {
+        let aside = quarantine_place(archive, &path);
+        match (e.held, to) {
+            (Some(Held::Removed), _) => return Err(format!("{name} has no copy here to use.")),
+            (None, Some(Held::Quarantined)) => {
+                let (changes, moved) = move_files(root, &path, &aside)?;
+                for (from, dest) in moved {
+                    out.rows.push_str(&format!(
+                        "| `{dest}` | `{from}` | {} | quarantined | none |\n",
+                        cell(today)
+                    ));
+                }
+                out.changes = changes;
+            }
+            (Some(Held::Quarantined), None) => out.changes = move_files(root, &aside, &path)?.0,
+            (held, _) => {
+                let at = if held.is_some() { &aside } else { &path };
+                out.changes = remove_files(root, at)?;
+            }
+        }
+    }
+    e.held = to;
+    Ok(out)
 }
 
 #[cfg(test)]

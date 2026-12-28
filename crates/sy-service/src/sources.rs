@@ -67,6 +67,8 @@ pub struct Paths {
     pub cache: PathBuf,
     pub state: PathBuf,
     pub overlaps: PathBuf,
+    /// What the workspace's other tools read too ([`sy_sources::Engine::device`]).
+    pub device: PathBuf,
 }
 
 impl Paths {
@@ -82,8 +84,30 @@ impl Paths {
             cache: sy_source::Context::default_cache().ok_or("no cache folder")?,
             overlaps: data.join("overlap").join(name),
             state,
+            device: sy_source::copies::device_dir().ok_or("no home folder")?,
         })
     }
+
+    /// The standalone engine over the same folders.
+    fn engine(&self, root: &Path, proposals: &Path) -> sy_sources::Engine {
+        let store = Store::at(proposals);
+        let mut e = sy_sources::Engine::with(root, self.cache.clone(), store, self.state.clone());
+        e.device.clone_from(&self.device);
+        e
+    }
+}
+
+/// Brings this device's usable-parts file up to date after the lock changed.
+pub fn note_usable(root: &Path) -> Result<(), String> {
+    let paths = Paths::of(root)?;
+    paths
+        .engine(root, &paths.state.with_extension("proposals"))
+        .note_usable()
+}
+
+/// The integrations' daily check, and any copy this device is missing.
+pub fn daily(root: &Path, store: &Store) -> Result<(), String> {
+    Paths::of(root)?.engine(root, store.dir()).daily()
 }
 
 /// One source as SY-20 lists it: the one index's totals, and what the lock, the listener and the
@@ -1179,13 +1203,25 @@ pub fn call(
                 || paths.state.with_extension("proposals"),
                 |s| s.dir().to_path_buf(),
             );
-            sy_sources::Engine::with(
-                &root,
-                paths.cache.clone(),
-                Store::at(&unused),
-                paths.state.clone(),
-            )
-            .call(method, params)
+            paths.engine(&root, &unused).call(method, params)
+        }
+        // Adding and changing an integration are the standalone engine's too, saved as proposals
+        // in this service's own store.
+        "integrations_gallery"
+        | "integrations_list"
+        | "integrations_add"
+        | "integrations_set"
+        | "integrations_check"
+        | "integrations_update"
+        | "integrations_hold"
+        | "integrations_copies"
+        | "integrations_remove" => {
+            let store = store.ok_or("this service keeps no proposals")?;
+            let mut answer = paths.engine(&root, store.dir()).call(method, params)?;
+            if let Some(id) = answer["proposal"]["id"].as_str() {
+                answer["proposal"] = crate::api::saved_json(&store.load(id)?, true);
+            }
+            Ok(answer)
         }
         "sources_scan" => scan(&root, &cx, store, params),
         "sources_drift_keep" | "sources_drift_put_back" => {

@@ -200,3 +200,107 @@ fn an_agent_lists_and_calls_tools_over_mcp() {
     assert_eq!(listed["sources"].as_array().unwrap().len(), 1);
     assert_eq!(replies[3]["result"]["isError"], true);
 }
+
+#[test]
+fn an_integration_is_added_set_listed_and_undone() {
+    let w = ws();
+    write(&w.up, "LICENSE", MIT);
+    let up = w.up.to_string_lossy().into_owned();
+    let a = w.call("integrations_add", json!({ "location": up }));
+    assert_eq!(a["asks"], json!([]));
+    let id = a["proposal"]["id"].as_str().unwrap().to_owned();
+    assert!(!w.root.join("sources.lock").exists());
+    w.call("apply", json!({ "id": id }));
+    assert!(w.root.join("skills/tdd/SKILL.md").exists());
+
+    let i = &w.call("integrations_list", json!({}))["integrations"][0];
+    assert_eq!(i["parts"][0]["allowed"], "always");
+    assert_eq!(i["parts"][0]["mode"], "copy");
+    assert_eq!(i["location"], json!(up));
+    let set = json!({ "id": i["id"], "settings": { "chats": false } });
+    let s = w.call("integrations_set", set);
+    let set = s["proposal"]["id"].as_str().unwrap().to_owned();
+    w.call("apply", json!({ "id": set }));
+    let i = &w.call("integrations_list", json!({}))["integrations"][0];
+    assert_eq!(i["chats"], json!(false));
+
+    // Never refreshed: nothing to show, and it says so without asking anyone.
+    let g = w.call("integrations_gallery", json!({}));
+    assert_eq!((&g["stale"], &g["listings"]), (&json!(true), &json!([])));
+
+    // A second check within 15 minutes answers with the first one.
+    let now = |w: &Ws| w.call("integrations_check", json!({}))["integrations"][0]["update"].clone();
+    assert_eq!(now(&w)["changes"], json!([]));
+    write(
+        &w.up,
+        "skills/new/SKILL.md",
+        "---\nname: new\ndescription: New.\n---\nNew.\n",
+    );
+    assert_eq!(now(&w)["changes"], json!([]));
+
+    let gone = w.call("integrations_remove", json!({ "id": i["id"] }));
+    let gone = gone["proposal"]["id"].as_str().unwrap().to_owned();
+    w.call("apply", json!({ "id": gone }));
+    assert!(!w.root.join("skills/tdd/SKILL.md").exists());
+    w.call("undo", json!({ "id": gone }));
+    assert!(w.root.join("skills/tdd/SKILL.md").exists());
+
+    w.call("undo", json!({ "id": set }));
+    w.call("undo", json!({ "id": id }));
+    assert!(!w.root.join("skills/tdd/SKILL.md").exists());
+    assert!(!w.root.join("sources.lock").exists());
+}
+
+const MIT: &str = "Permission is hereby granted, free of charge, to any person obtaining a copy";
+
+#[test]
+fn a_part_whose_licence_changed_is_paused_and_may_do_nothing() {
+    let w = ws();
+    write(&w.up, "LICENSE", MIT);
+    let a = w.call(
+        "integrations_add",
+        json!({ "location": w.up.to_string_lossy() }),
+    );
+    w.apply(&a);
+    std::fs::remove_file(w.up.join("LICENSE")).unwrap();
+    let i = &w.call("integrations_check", json!({}))["integrations"][0];
+    let part = |v: &Value| {
+        (
+            v["parts"][0]["paused"].clone(),
+            v["parts"][0]["allowed"].clone(),
+        )
+    };
+    assert_eq!(part(i), (json!(true), json!("never")));
+
+    // The routers read the same pause from this device's file, and it clears with the answer.
+    let usable = |w: &Ws| -> Value {
+        let at = w.engine.device.join("usable-parts");
+        let file = at.join(format!("{}.json", w.engine.key()));
+        let v: Value = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+        v["parts"][0].clone()
+    };
+    let said = usable(&w);
+    assert_eq!(
+        (&said["usable"], &said["why"]),
+        (&json!(false), &json!("licence"))
+    );
+    assert_eq!(said["item"], "skills/tdd");
+
+    let keep = json!({ "id": i["id"], "choices": { "skill-tdd": "keep" } });
+    let kept = w.call("integrations_update", keep);
+    w.apply(&kept);
+    let i = &w.call("integrations_list", json!({}))["integrations"][0];
+    assert_eq!(part(i), (json!(false), json!("always")));
+    assert_eq!(usable(&w)["usable"], json!(true));
+
+    let hold = json!({ "id": i["id"], "parts": { "skill-tdd": "quarantined" } });
+    w.apply(&w.call("integrations_hold", hold));
+    let i = &w.call("integrations_copies", json!({}))["integrations"][0];
+    assert_eq!(part(i), (json!(false), json!("never")));
+    assert_eq!(i["parts"][0]["held"], "quarantined");
+    let back = json!({ "id": i["id"], "parts": { "skill-tdd": null } });
+    w.apply(&w.call("integrations_hold", back));
+    let i = &w.call("integrations_list", json!({}))["integrations"][0];
+    assert_eq!(part(i), (json!(false), json!("always")));
+    assert_eq!(i["parts"][0]["copy"], "here");
+}

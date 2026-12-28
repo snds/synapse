@@ -423,6 +423,15 @@ const ALLOWED: &[&str] = &[
     "sources_lock",
     "sources_offered",
     "sources_look",
+    "integrations_gallery",
+    "integrations_list",
+    "integrations_add",
+    "integrations_set",
+    "integrations_check",
+    "integrations_update",
+    "integrations_hold",
+    "integrations_copies",
+    "integrations_remove",
     "sources_drift",
     // The Workspace place (Stage L item L3.10, SY-30 to SY-33): the one index by kind and one
     // item's facts (read-only); summaries (L3.3) and directions (L3.4), whose changes are proposals.

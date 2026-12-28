@@ -383,6 +383,8 @@ fn a_lifecycle_state_turns_an_item_off_whatever_its_switch_says() {
             since: state.map(|_| "2026-12-21".to_owned()),
             archived_to: None,
             detached: None,
+            held: None,
+            copy_hash: None,
         };
     use sy_model::sources::State;
     let lock = SourcesLock {

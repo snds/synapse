@@ -18,15 +18,24 @@
 
 use std::path::{Path, PathBuf};
 
+use chrono::{DateTime, Utc};
 use serde_json::{Value, json};
+use sy_harness::steward::archive_dir;
 use sy_model::layout::Layout;
 use sy_model::node::NodeType;
+use sy_model::sources::integration::{Held, Permission, held};
 use sy_model::sources::{SourceKind, SourcesLock};
 use sy_source::adopt::{self, Adopted, Answer, Ask};
+use sy_source::copies::{Copies, Place};
+use sy_source::gallery::{self, Gallery, Listing};
+use sy_source::integrate::hold::{self, Hold};
+use sy_source::integrate::{self, Add, Added, Settings, update};
 use sy_write::Proposal;
 use sy_write::store::{Fence, Saved, State, Store};
 
+mod checks;
 pub mod mcp;
+mod usable;
 
 /// What a method does to the workspace.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -98,6 +107,125 @@ pub const METHODS: &[Method] = &[
             ),
             ("ref", "string", false, "A branch or tag, for a git source."),
         ],
+    },
+    Method {
+        name: "integrations_gallery",
+        about: "Integrations to suggest, from public lists. Answers from the last refresh. With refresh it asks the lists again, at most every 15 minutes. With text it searches them, and says why a match isn't suggested.",
+        effect: Effect::Reads,
+        params: &[
+            ("refresh", "boolean", false, "Ask the lists again."),
+            ("text", "string", false, "Words to search for."),
+        ],
+    },
+    Method {
+        name: "integrations_list",
+        about: "The repositories added as integrations: their parts, where each is on, and what each part may do.",
+        effect: Effect::Reads,
+        params: &[],
+    },
+    Method {
+        name: "integrations_add",
+        about: "Add a repository as an integration, as one proposal. Licensed parts are copied in; parts with no licence are linked at their commit. Scripts and hooks inside a part come back as asks and need consent first.",
+        effect: Effect::Proposes,
+        params: &[
+            (
+                "location",
+                "string",
+                true,
+                "A URL, owner/repo, or a folder.",
+            ),
+            ("ref", "string", false, "A branch or tag."),
+            (
+                "commit",
+                "string",
+                false,
+                "The commit sources_look showed, so what was seen is what is added.",
+            ),
+            (
+                "parts",
+                "array",
+                false,
+                "The parts to switch on, by id; every part but hooks when left out.",
+            ),
+            (
+                "consent",
+                "array",
+                false,
+                "The asks the person said yes to, by id.",
+            ),
+        ],
+    },
+    Method {
+        name: "integrations_set",
+        about: "Change an integration's settings, as one proposal: on, projects (all, none, or project ids), chats, review, permissions by group, and each part's switch and permission.",
+        effect: Effect::Proposes,
+        params: &[
+            ("id", "string", true, "The integration's id."),
+            (
+                "settings",
+                "object",
+                true,
+                "Only what changes; the rest stays as it is.",
+            ),
+        ],
+    },
+    Method {
+        name: "integrations_check",
+        about: "Look for updates to one integration, or all of them. Within 15 minutes of the last check it answers with that one. Proposes nothing.",
+        effect: Effect::Reads,
+        params: &[("id", "string", false, "One integration; all when left out.")],
+    },
+    Method {
+        name: "integrations_update",
+        about: "Update an integration, as one proposal. A change that needs an answer waits until choices has one: take, keep (a local fork), quarantine (its copy stays, unused), or remove. Also switches on a part whose files aren't here yet, or one that was removed (take).",
+        effect: Effect::Proposes,
+        params: &[
+            ("id", "string", true, "The integration's id."),
+            (
+                "commit",
+                "string",
+                false,
+                "The commit integrations_check found.",
+            ),
+            (
+                "choices",
+                "object",
+                false,
+                "By part id: take, keep, quarantine or remove. For a new part: take or off.",
+            ),
+            (
+                "consent",
+                "array",
+                false,
+                "The asks the person said yes to, by id.",
+            ),
+        ],
+    },
+    Method {
+        name: "integrations_hold",
+        about: "Take parts of an integration out of use, or bring them back, as one proposal. Needs no network. Quarantined keeps the copy unused; removed deletes it. A removed copy comes back with integrations_update instead.",
+        effect: Effect::Proposes,
+        params: &[
+            ("id", "string", true, "The integration's id."),
+            (
+                "parts",
+                "object",
+                true,
+                "By part id: quarantined, removed, or null to restore.",
+            ),
+        ],
+    },
+    Method {
+        name: "integrations_copies",
+        about: "Make this device's own copies of the parts that aren't in the workspace, so they work offline. Says which it couldn't. Nothing in the workspace changes, and nothing downloaded is run.",
+        effect: Effect::Reads,
+        params: &[],
+    },
+    Method {
+        name: "integrations_remove",
+        about: "Remove an integration, as one proposal: its settings, links, and copies. A copy someone edited stays.",
+        effect: Effect::Proposes,
+        params: &[("id", "string", true, "The integration's id.")],
     },
     Method {
         name: "adopt_preview",
@@ -275,6 +403,9 @@ pub struct Engine {
     pub store: Store,
     /// Where the listener keeps its inbox and what it saw last.
     pub state: PathBuf,
+    /// Where this device keeps what the workspace's other tools read too: `usable-parts/` and
+    /// `copies/`. [`Engine::open`] uses the real one.
+    pub device: PathBuf,
     /// How long a file must have been still before applying writes over it.
     pub quiet: std::time::Duration,
 }
@@ -288,12 +419,14 @@ impl Engine {
         let db = sy_index::Index::default_path(&root).ok_or("no data folder on this device")?;
         let cache = sy_source::Context::default_cache().ok_or("no cache folder on this device")?;
         let state = sy_source::listen::state_path(&root).ok_or("no data folder on this device")?;
-        Ok(Engine::with(
+        let mut e = Engine::with(
             &root,
             cache,
             Store::at(&db.with_extension("proposals")),
             state,
-        ))
+        );
+        e.device = sy_source::copies::device_dir().ok_or("no home folder on this device")?;
+        Ok(e)
     }
 
     /// The engine with its folders named, for tests and for a caller that keeps its own.
@@ -302,6 +435,7 @@ impl Engine {
             root: root.to_path_buf(),
             cx: sy_source::Context::new(root, cache),
             store,
+            device: state.with_extension("device"),
             state,
             quiet: sy_write::proposal::QUIET,
         }
@@ -326,6 +460,107 @@ impl Engine {
 
     fn save_or_null(&self, p: Option<&Proposal>) -> Result<Value, String> {
         p.map_or(Ok(Value::Null), |p| self.save(p))
+    }
+
+    /// Where the last check of each integration is kept, beside the listener's state.
+    fn checks_path(&self) -> PathBuf {
+        self.state.with_extension("integrations.json")
+    }
+
+    fn key(&self) -> String {
+        sy_source::copies::key(&self.root)
+    }
+
+    /// This device's own copies of this workspace's integrations.
+    pub fn copies(&self) -> Copies {
+        Copies::at(self.device.join("copies").join(self.key()))
+    }
+
+    /// Brings this device's usable-parts file up to date with the lock and the last check. Called
+    /// after either changes. A failure here doesn't undo what was done, so it is only returned.
+    pub fn note_usable(&self) -> Result<(), String> {
+        let lock = self.lock_or_new()?;
+        let parts = usable::parts(&lock, &checks::read(&self.checks_path()), &self.copies());
+        let at = self.device.join("usable-parts");
+        usable::write(
+            &at.join(format!("{}.json", self.key())),
+            &parts,
+            &ledger_now(),
+        )
+    }
+
+    /// Makes this device's missing copies, and says which it couldn't.
+    fn make_copies(&self, lock: &SourcesLock) -> Result<Value, String> {
+        /// One at a time: two would download the same thing.
+        static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _one = ONE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let failed = self
+            .copies()
+            .sync(lock, &self.cx, &sy_source::copies::Installed);
+        self.copies().mark(lock);
+        self.note_usable()?;
+        Ok(json!(failed))
+    }
+
+    /// The daily look at the integrations: checks each one last tried a day ago, and makes any
+    /// copy this device is missing, then or when the lock has changed. Does nothing on a workspace with none.
+    pub fn daily(&self) -> Result<(), String> {
+        let lock = self.lock_or_new()?;
+        if lock.integrations.is_empty() {
+            return Ok(());
+        }
+        let now = chrono::Utc::now();
+        let day = chrono::Duration::days(1);
+        let seen = checks::read(&self.checks_path());
+        let due: Vec<&str> = lock
+            .integrations
+            .iter()
+            .filter(|i| {
+                let tried = seen.get(&i.id).and_then(|l| l.tried);
+                tried.is_none_or(|t| now - t >= day)
+            })
+            .map(|i| i.id.as_str())
+            .collect();
+        for id in &due {
+            checks::run(&lock, Some(id), &self.cx, &self.checks_path(), now)?;
+        }
+        if !due.is_empty() || !self.copies().marked(&lock) {
+            self.make_copies(&lock)?;
+        }
+        Ok(())
+    }
+
+    /// The gallery, kept beside the listener's state, one for every workspace.
+    fn gallery(&self, refresh: bool, now: DateTime<Utc>) -> Result<Gallery, String> {
+        /// One refresh at a time: a second waits, then finds the first one's answer fresh.
+        static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let path = self.state.with_file_name("gallery.json");
+        if !refresh {
+            return Ok(Gallery::load(&path));
+        }
+        let _one = ONE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut g = Gallery::load(&path);
+        if g.refresh(&*self.cx.http, now) {
+            g.store(&path)?;
+        }
+        Ok(g)
+    }
+
+    /// Saves an add or an update with the fence its adopted parts need.
+    fn save_added(&self, a: &Added, layout: &Layout, now: &str) -> Result<Value, String> {
+        let saved = match &a.proposal {
+            None => Value::Null,
+            Some(p) => {
+                let fence = adopt_fence(&self.root, layout, p, &a.adopted, now)?;
+                fence.check(p.effective().map(|c| c.path.as_str()))?;
+                saved_json(&self.store.save_fenced(p, now, &fence)?)
+            }
+        };
+        Ok(json!({ "proposal": saved, "integration": a.integration, "asks": a.asks }))
     }
 
     /// Runs one method.
@@ -376,6 +611,91 @@ impl Engine {
                 let p = sy_write::sources::propose(root, &new, &title, why)?;
                 Ok(json!({ "proposal": self.save_or_null(p.as_ref())?, "source": source.id }))
             }
+            "integrations_list" => {
+                let lock = self.lock_or_new()?;
+                let seen = checks::read(&self.checks_path());
+                Ok(json!({ "integrations": integrations_json(&lock, &seen, &self.copies()) }))
+            }
+            "integrations_add" => {
+                let layout = self.layout()?;
+                let now = now();
+                let what: Add =
+                    serde_json::from_value(params.clone()).map_err(|e| e.to_string())?;
+                let lock = self.lock_or_new()?;
+                let a = integrate::add(root, &self.cx, &lock, Some(&layout), &what, &day)?;
+                self.save_added(&a, &layout, &now)
+            }
+            "integrations_update" => {
+                let layout = self.layout()?;
+                let what: update::Update =
+                    serde_json::from_value(params.clone()).map_err(|e| e.to_string())?;
+                let lock = self.lock()?;
+                let archive = archive_dir(&layout, root);
+                let a =
+                    update::update(root, &self.cx, &lock, Some(&layout), &what, &archive, &day)?;
+                self.save_added(&a, &layout, &now())
+            }
+            "integrations_gallery" => {
+                let now = chrono::Utc::now();
+                let refresh = params.get("refresh").and_then(Value::as_bool) == Some(true);
+                let g = self.gallery(refresh, now)?;
+                let (listings, failed) = match opt("text") {
+                    Some(t) => g.search(t, &*self.cx.http, now),
+                    None => {
+                        let mut all = g.listings(now);
+                        all.retain(|l| l.out.is_none());
+                        (all, None)
+                    }
+                };
+                let lock = self.lock_or_new()?;
+                Ok(gallery_json(&g, &listings, failed.as_ref(), &lock, now))
+            }
+            "integrations_check" => {
+                let lock = self.lock_or_new()?;
+                let one = opt("id");
+                if let Some(id) = one
+                    && !lock.integrations.iter().any(|i| i.id == id)
+                {
+                    return Err(format!("no integration {id}"));
+                }
+                let now = chrono::Utc::now();
+                let seen = checks::run(&lock, one, &self.cx, &self.checks_path(), now)?;
+                self.note_usable()?;
+                let mut all = integrations_json(&lock, &seen, &self.copies());
+                all.retain(|v| one.is_none_or(|id| v["id"] == id));
+                Ok(json!({ "integrations": all }))
+            }
+            "integrations_remove" => {
+                let archive = archive_dir(&self.layout()?, root);
+                let (p, stays) = update::remove(root, &self.lock()?, s("id")?, &archive, &day)?;
+                Ok(json!({ "proposal": self.save(&p)?, "kept": stays }))
+            }
+            "integrations_hold" => {
+                let what: Hold =
+                    serde_json::from_value(params.clone()).map_err(|e| e.to_string())?;
+                let archive = archive_dir(&self.layout()?, root);
+                let p = hold::hold(root, &self.lock()?, &what, &archive, &day)?;
+                Ok(json!({ "proposal": self.save_or_null(p.as_ref())? }))
+            }
+            "integrations_copies" => {
+                let lock = self.lock_or_new()?;
+                let failed = self.make_copies(&lock)?;
+                let seen = checks::read(&self.checks_path());
+                let all = integrations_json(&lock, &seen, &self.copies());
+                Ok(json!({ "integrations": all, "failed": failed }))
+            }
+            "integrations_set" => {
+                let to: Settings = serde_json::from_value(
+                    params
+                        .get("settings")
+                        .cloned()
+                        .ok_or("missing parameter settings")?,
+                )
+                .map_err(|e| format!("settings: {e}"))?;
+                let e = integrate::set(&self.lock()?, s("id")?, &to)?;
+                let p = sy_write::sources::propose(root, &e.lock, &e.title, &e.why)?;
+                Ok(json!({ "proposal": self.save_or_null(p.as_ref())? }))
+            }
             "adopt_preview" => {
                 let g = adopt::preview(
                     root,
@@ -398,7 +718,8 @@ impl Engine {
                     &answer_of(params)?,
                     &day,
                 )?;
-                let fence = adopt_fence(root, &layout, &a, &now)?;
+                let fence =
+                    adopt_fence(root, &layout, &a.proposal, std::slice::from_ref(&a), &now)?;
                 fence.check(a.proposal.effective().map(|c| c.path.as_str()))?;
                 let saved = self.store.save_fenced(&a.proposal, &now, &fence)?;
                 Ok(json!({ "proposal": saved_json(&saved), "entry": a.entry }))
@@ -473,6 +794,7 @@ impl Engine {
                     chrono::Utc::now(),
                     all,
                 )?;
+                self.daily()?;
                 serde_json::to_value(pass).map_err(|e| e.to_string())
             }
             "sources_drift" => {
@@ -539,6 +861,7 @@ impl Engine {
                 self.store
                     .update(&saved)
                     .map_err(|e| format!("applied, but the record wasn't saved: {e}"))?;
+                let _ = self.note_usable();
                 Ok(json!({ "proposal": saved_json(&saved) }))
             }
             "undo" => {
@@ -553,6 +876,7 @@ impl Engine {
                 self.store
                     .update(&saved)
                     .map_err(|e| format!("undone, but the record wasn't saved: {e}"))?;
+                let _ = self.note_usable();
                 Ok(json!({ "proposal": saved_json(&saved) }))
             }
             other => Err(format!("no method {other}")),
@@ -560,9 +884,113 @@ impl Engine {
     }
 }
 
-/// The fence an adoption is saved with: Synapse's own, less what the gate grants. Synapse's
-/// service saves its adoptions with the same one.
-pub fn adopt_fence(root: &Path, layout: &Layout, a: &Adopted, now: &str) -> Result<Fence, String> {
+/// The gallery for a screen: `added` marks what this workspace already has, and `stale` says it's
+/// time to refresh without being asked.
+fn gallery_json(
+    g: &Gallery,
+    listings: &[Listing],
+    search_failed: Option<&gallery::Failed>,
+    lock: &SourcesLock,
+    now: DateTime<Utc>,
+) -> Value {
+    let has: Vec<String> = lock
+        .integrations
+        .iter()
+        .filter_map(|i| lock.source(&i.id))
+        .map(|s| s.location.trim_end_matches(".git").to_lowercase())
+        .collect();
+    let listings: Vec<Value> = listings
+        .iter()
+        .map(|l| {
+            let mut v = json!(l);
+            let at = l.location.to_lowercase();
+            v["added"] = json!(has.iter().any(|h| *h == at || *h == l.id));
+            v
+        })
+        .collect();
+    let sources: Vec<Value> = g
+        .sources
+        .iter()
+        .map(|(id, a)| json!({ "id": id, "updated": a.updated, "failed": a.failed }))
+        .collect();
+    json!({
+        "listings": listings,
+        "sources": sources,
+        "updated": g.updated(),
+        "stale": g.stale(now),
+        "search_failed": search_failed,
+    })
+}
+
+/// The integrations as `integrations_list` answers them: each part with the permission that holds
+/// for it, its group, and whether its files are copied or linked. `update` is its last check, with
+/// the changes still open. A part whose licence changed, or that its source dropped, is `paused`
+/// until the person answers; one they took out of use is `held`. `copy` is where it works from:
+/// `here`, `missing` or `online`; none for a part that was never taken.
+fn integrations_json(lock: &SourcesLock, seen: &checks::Checks, copies: &Copies) -> Vec<Value> {
+    let one = |i: &sy_model::sources::integration::Integration| {
+        let mut v = json!(i);
+        let last = seen.get(&i.id);
+        let open = last.and_then(|l| l.found.as_ref());
+        let open = open.map_or_else(Vec::new, |c| update::pending(lock, i, c));
+        for (p, out) in i
+            .parts
+            .iter()
+            .zip(v["parts"].as_array_mut().into_iter().flatten())
+        {
+            out["group"] = json!(p.kind.group());
+            let paused = open.iter().any(|c| c.part == p.id && c.decide.is_some());
+            out["paused"] = json!(paused);
+            let held = held(lock, p);
+            out["held"] = json!(held);
+            // Whatever runs the part reads this, so a pause holds even for one set to always.
+            let allowed = if paused || held.is_some() {
+                Permission::Never
+            } else {
+                i.permission(p)
+            };
+            out["allowed"] = json!(allowed);
+            let entry = lock
+                .entries
+                .iter()
+                .find(|e| e.item.source == p.source && e.item.path == p.path);
+            if let Some(e) = entry.filter(|_| p.kind.item().is_some()) {
+                out["mode"] = json!(e.mode);
+            }
+            let there = |yes: bool| Some(if yes { "here" } else { "missing" });
+            let copy = match copies.place(lock, i, p) {
+                _ if held == Some(Held::Removed) => None,
+                Place::Unpicked => None,
+                Place::Online => Some("online"),
+                Place::Workspace(_) => there(true),
+                Place::Device(at) => there(at.is_dir()),
+                Place::Npm { have, .. } => there(have.is_file()),
+            };
+            out["copy"] = json!(copy);
+        }
+        if let Some(l) = last {
+            v["update"] = json!({
+                "checked": l.checked,
+                "commit": l.found.as_ref().and_then(|c| c.commit.as_deref()),
+                "changes": open,
+                "failed": l.failed,
+            });
+        }
+        v["location"] = json!(lock.source(&i.id).map(|s| s.location.as_str()));
+        v
+    };
+    lock.integrations.iter().map(one).collect()
+}
+
+/// The fence a proposal that adopts items is saved with: Synapse's own, less what the gate grants
+/// each of them. Synapse's service saves its adoptions with the same one.
+pub fn adopt_fence(
+    root: &Path,
+    layout: &Layout,
+    proposal: &Proposal,
+    adopted: &[Adopted],
+    now: &str,
+) -> Result<Fence, String> {
     let mut f = sy_harness::steward::Steward::open(root, layout.clone(), None, &[], now)?.fence();
     // Code files typed by the routing map are project work, unless they sit inside the item the
     // person adopts: those are its scripts, each listed at the gate.
@@ -572,9 +1000,12 @@ pub fn adopt_fence(root: &Path, layout: &Layout, a: &Adopted, now: &str) -> Resu
         .filter(|r| r.node_type == NodeType::Code)
         .map(|r| r.pattern.as_str())
         .collect();
-    let place = a.gate.place.as_deref();
-    let inside = |p: &str| place.is_some_and(|pl| p == pl || p.starts_with(&format!("{pl}/")));
-    let changed: Vec<&str> = a.proposal.effective().map(|c| c.path.as_str()).collect();
+    let inside = |p: &str| {
+        let mut places = adopted.iter().filter_map(|a| a.gate.place.as_deref());
+        places.any(|pl| p == pl || p.starts_with(&format!("{pl}/")))
+    };
+    let consents: Vec<&String> = adopted.iter().flat_map(|a| &a.consented).collect();
+    let changed: Vec<&str> = proposal.effective().map(|c| c.path.as_str()).collect();
     f.refuse.retain(|fenced| {
         let only_inside_item = code.contains(&fenced.glob.as_str())
             && changed
@@ -582,14 +1013,13 @@ pub fn adopt_fence(root: &Path, layout: &Layout, a: &Adopted, now: &str) -> Resu
                 .filter(|p| sy_model::layout::full_match(p, &fenced.glob))
                 .all(|p| inside(p));
         // An agent config changes through this gate's consent (L1.4's floor says so).
-        let consented = a
-            .consented
+        let consented = consents
             .iter()
             .any(|p| sy_model::layout::full_match(p, &fenced.glob))
             && changed
                 .iter()
                 .filter(|p| sy_model::layout::full_match(p, &fenced.glob))
-                .all(|p| a.consented.iter().any(|c| c == p));
+                .all(|p| consents.iter().any(|c| c == p));
         !(only_inside_item || consented)
     });
     f.by = "The adopt gate".to_owned();

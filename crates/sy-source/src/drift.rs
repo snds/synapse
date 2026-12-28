@@ -152,7 +152,7 @@ pub fn audit(root: &Path, lock: &SourcesLock, state: Option<&State>) -> Vec<Drif
     for e in &lock.entries {
         // An archived item's files moved and a tombstone's are gone, both on purpose: neither has
         // a copy to compare.
-        if matches!(e.state, Some(LifeState::Archived | LifeState::Deleted)) {
+        if e.held.is_some() || matches!(e.state, Some(LifeState::Archived | LifeState::Deleted)) {
             continue;
         }
         let base = |kind: Kind, summary: String| Drift {
@@ -508,6 +508,16 @@ pub fn keep(
     let before = std::fs::read(root.join(&path)).unwrap_or_default();
     let mut after = serde_json::to_string_pretty(&record).map_err(|err| err.to_string())?;
     after.push('\n');
+    let mut changes = vec![Change::new(&path, before, after.into_bytes())];
+    if e.copy_hash.is_some() {
+        // The edited copy is the approved one now.
+        let mut new = lock.clone();
+        for x in new.entries.iter_mut().filter(|x| x.item == e.item) {
+            x.copy_hash = Some(found.clone());
+        }
+        let l = sy_write::sources::propose(root, &new, "", "")?;
+        changes.extend(l.map(|p| p.changes).unwrap_or_default());
+    }
     Ok(Proposal {
         title: format!("Keep your edits to {rel}"),
         why: format!(
@@ -515,7 +525,7 @@ pub fn keep(
             short(&found),
             short(&e.hash)
         ),
-        changes: vec![Change::new(&path, before, after.into_bytes())],
+        changes,
     })
 }
 
