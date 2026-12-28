@@ -249,6 +249,11 @@ pub fn head_commit(dir: &Path) -> Option<String> {
     git(dir, &["rev-parse", "HEAD"]).ok()
 }
 
+/// The address a local repository was cloned from, if it has one.
+pub fn origin(dir: &Path) -> Option<String> {
+    git(dir, &["remote", "get-url", "origin"]).ok()
+}
+
 /// A `/`-separated path inside a tree, as a relative path with plain parts only, or `.` for the
 /// root. Anything that could climb out (`..`, an absolute path, a drive) is refused.
 pub fn safe_rel(rel: &str) -> Option<PathBuf> {

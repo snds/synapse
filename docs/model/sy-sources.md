@@ -10,12 +10,19 @@
 - **No new tokens.** Git uses the device's own git and credential helper. Marketplace and MCP registry reads are public HTTPS.
 - **The adopt gate is the same.** An adoption is fenced exactly as the service fences it (`sy_sources::adopt_fence`, which the service now calls).
 
+## Looking inside
+
+`look` says what a repository holds before anything is connected: skills, command-line tools, packages (npm and PyPI), MCP servers, docs and examples. Each part names its permission group (`reads`, `changes`, `runs`, `sends`) and its own licence. When the README installs its skill from another repository of the same owner, that one is read too. A repository of another owner is only named.
+
+It also returns what the checks found. Each check is `ok`, `warn`, `stop` or `unknown`, with the files behind it. Hidden text in a skill, or nothing usable, is a `stop`. What the files can't answer is `unknown`, never a pass. Nothing in the repository runs.
+
 ## Commands
 
 | Command | Method | Effect |
 |---|---|---|
 | `list <ws>` | `sources_lock` | reads |
 | `items <ws> <source>` | `sources_offered` | reads |
+| `look <ws> <location> [--ref R]` | `sources_look` | reads |
 | `connect <ws> <location> [--kind K] [--ref R]` | `sources_connect` | proposes |
 | `adopt <ws> <source> <item> [--link] [--place P]` | `adopt_preview` | reads (the gate) |
 | `adopt … --hash H [--consent A,B]` | `adopt_propose` | proposes |

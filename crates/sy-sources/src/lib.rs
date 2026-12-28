@@ -66,6 +66,20 @@ pub const METHODS: &[Method] = &[
         params: &[SOURCE],
     },
     Method {
+        name: "sources_look",
+        about: "What is inside a repository or folder, before connecting it: its skills, tools, packages, connections and docs, and what the checks found. Nothing in it runs.",
+        effect: Effect::Reads,
+        params: &[
+            (
+                "location",
+                "string",
+                true,
+                "A URL, owner/repo, or a folder.",
+            ),
+            ("ref", "string", false, "A branch or tag."),
+        ],
+    },
+    Method {
         name: "sources_connect",
         about: "Connect a source (a git repository, a marketplace, a skills or APM lock, an MCP registry, or a folder). It starts muted.",
         effect: Effect::Proposes,
@@ -343,6 +357,10 @@ impl Engine {
                     .ok_or_else(|| format!("{id} isn't connected"))?;
                 let l = sy_source::list(source, &self.cx).map_err(|e| e.to_string())?;
                 Ok(json!({ "items": l.items, "notes": l.notes, "commit": l.commit }))
+            }
+            "sources_look" => {
+                let l = sy_source::look::look(s("location")?.trim(), opt("ref"), &self.cx)?;
+                Ok(json!({ "look": l }))
             }
             "sources_connect" => {
                 let location = s("location")?.trim();
