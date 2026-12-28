@@ -49,6 +49,59 @@ pub fn with_id(text: &str, id: &str) -> String {
     format!("---\nid: {id}\n---\n\n{text}")
 }
 
+/// The tier a copied skill gets when it names none: the one allowed for a skill that is no hub's
+/// spoke and names no triggers of its own.
+const COPY_TIER: &str = "  tier: cross-cutting\n";
+
+/// A copied markdown file with its permanent ID, as Create writes one. The rule is [`with_id`]'s,
+/// but for a skill (frontmatter with a `name`):
+/// - with no `metadata` block, `id` at its top would break the Agent Skills spec, so it gets a
+///   `metadata` block at the end of its frontmatter;
+/// - the workspace's skill schema needs `metadata.tier`, so a skill without one gets
+///   `tier: cross-cutting`.
+pub fn with_id_for_copy(text: &str, id: &str) -> String {
+    let skill = text.strip_prefix("---\n").and_then(|rest| {
+        let end = rest.find("\n---\n")?;
+        rest[..end]
+            .lines()
+            .any(|l| l.starts_with("name:"))
+            .then_some((rest, end))
+    });
+    let Some((rest, end)) = skill else {
+        return with_id(text, id);
+    };
+    let front = &rest[..end];
+    let has_meta = front.starts_with("metadata:") || front.contains("\nmetadata:\n");
+    let has_tier = front.lines().any(|l| l.starts_with("  tier:"));
+    if !has_meta {
+        let (head, tail) = rest.split_at(end + 1);
+        return format!("---\n{head}metadata:\n  id: {id}\n{COPY_TIER}{tail}");
+    }
+    let with = with_id(text, id);
+    if has_tier {
+        return with;
+    }
+    let line = format!("  id: {id}\n");
+    with.replacen(&line, &format!("{line}{COPY_TIER}"), 1)
+}
+
+/// The text before [`with_id_for_copy`] added more than an ID line: its `tier` too, or a whole
+/// `metadata` block. None when it added neither. Proved by adding them back, as
+/// [`undo_with_id`]'s guesses are.
+pub fn without_copy_fields(text: &str) -> Option<String> {
+    let block = 4 + text.strip_prefix("---\n")?.find("\nmetadata:\n  id: ")? + 1;
+    let fields = block + "metadata:\n".len();
+    let id = text[fields..].strip_prefix("  id: ")?.get(..10)?;
+    let after = text[fields..]
+        .strip_prefix(&format!("  id: {id}\n"))?
+        .strip_prefix(COPY_TIER)?;
+    // The whole block first: it's the likelier of the two when nothing else is in it.
+    [block, fields]
+        .into_iter()
+        .map(|to| format!("{}{after}", &text[..to]))
+        .find(|before| is_valid(id) && with_id_for_copy(before, id) == text)
+}
+
 /// The text before [`with_id`] added its ID line, and that ID: what an adopted copy's bytes were
 /// before Create gave it a permanent ID (L2.5). None when the text has no such line. Each guess is
 /// proved by adding the ID back, so only an exact undo of [`with_id`] counts.
@@ -114,6 +167,37 @@ mod tests {
         assert_eq!(without_id("---\nname: x\n---\n"), None);
         assert_eq!(without_id("---\nid: not-an-id\n---\n"), None);
         assert_eq!(without_id("# no frontmatter\n"), None);
+    }
+
+    #[test]
+    fn what_a_copied_skill_gains_comes_off_exactly() {
+        let id = "n-7f3k9q2m";
+        for (text, gains) in [
+            ("---\nname: x\ndescription: y\n---\n\n# X\n", true),
+            ("---\nname: x\nmetadata:\n  author: a\n---\nBody\n", true),
+            (
+                "---\nname: x\nmetadata:\n  author: a\nlicense: MIT\n---\nB\n",
+                true,
+            ),
+            // These gain only the ID line, which `without_id` takes off.
+            ("---\nname: x\nmetadata:\n  tier: hub\n---\nBody\n", false),
+            ("---\ntitle: no skill\n---\nBody\n", false),
+            ("# Plain\n", false),
+        ] {
+            let added = with_id_for_copy(text, id);
+            let got = without_copy_fields(&added);
+            assert_eq!(got.as_deref(), gains.then_some(text), "{text:?}");
+            if !gains {
+                assert_eq!(without_id(&added).unwrap().0, text);
+            }
+            // An edit to what was added is an edit.
+            let edited = added.replace("cross-cutting", "hub");
+            assert_eq!(without_copy_fields(&edited), None);
+        }
+        assert_eq!(
+            without_copy_fields("---\nname: x\nmetadata:\n  id: é\n---\n"),
+            None
+        );
     }
 
     #[test]
