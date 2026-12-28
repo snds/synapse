@@ -65,7 +65,7 @@ _Legend: cylinders are read-only inputs. Rectangles are steps. Diamonds are deci
 | Fill | When | What the plan holds |
 |---|---|---|
 | **Wire** | An existing node already does the job but isn't labeled for it: knowledge on the words that lacks the selector's domain tag; a foundation on the area's words the hub doesn't load | A field edit: file, field, values to add, why. Nothing new is written |
-| **Pull** (item 23) | A trusted registry has a skill that fits | Pinned to a hash, kept read-only, with any changes in an overlay beside it (`wsx`'s rules) |
+| **Pull** (item 23) | A trusted registry has a skill that fits | Pinned to a hash, kept read-only, with any changes in a note beside it ([skill-notes.md](../model/skill-notes.md), [D291](decisions.md#d291)) |
 | **Compose** | A skill (hub, foundation, spoke) or framework is missing | A draft in the workspace's conventions, at the role's level, plus a research brief |
 | **Source** | Knowledge or a reference is missing | A draft note whose content must come from dated, cited sources, plus a research brief |
 

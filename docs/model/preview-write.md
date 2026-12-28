@@ -13,9 +13,11 @@ For the interview, the plan previewed is `interview_plan` with the research find
 
 1. **Fetch.** The app reads each catalog item to copy, one at a time, with `start_fetch {item}`.
    It shows "Getting 3 of 17" and each failure.
-2. **Preview.** `start_preview {spec, keep}` gives every file, grouped, and the Create gate on a trial copy.
+2. **Preview.** `start_preview {spec, keep, fits}` gives every file, grouped, and the Create gate on a trial copy.
    `keep` is the catalog items the person kept. Unticking an item drops it; "Put back" returns it.
-3. **Write.** `start_write {spec, keep, dest, git}` writes the same plan into a new, empty folder.
+   When the person said what they do and an agent app is connected, `skills_fit` also drafts how some copied skills should work for them ([skill-notes.md](skill-notes.md)).
+   Each is a file at the top of the Skills group, and can be left out and put back like an item. They go in as `fits`.
+3. **Write.** `start_write {spec, keep, fits, dest, git}` writes the same plan into a new, empty folder.
    Then it makes the first commit (unless `git` is false) and runs the gate.
    The folder starts filled in: `create_dest` gives the first free folder named for the app in the home folder (`/Users/<name>/Synapse` on a Mac, then `Synapse-2`…).
    A click on the field opens the system's folder picker in the home folder, where a new folder can be made (the app's `pick_folder` command).

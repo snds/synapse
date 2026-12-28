@@ -32,7 +32,8 @@ import type { Spec } from "@/lib/create";
 import { FolderField } from "@/components/FolderField";
 import { api } from "@/lib/engine";
 import { openWorkspace } from "@/lib/new-workspace";
-import { GROUP_TITLE, badgeOf, copiesOf, fetchLine, files, fromOf, isFullPath, keyId, keyOf, kept, paneLabel, summary, writtenLine } from "@/lib/preview";
+import { GROUP_TITLE, badgeOf, copiesOf, fetchLine, files, fromOf, isFullPath, keptFits, keyId, keyOf, kept, notedSkill, paneLabel, summary, writtenLine } from "@/lib/preview";
+import { useSkillFits } from "@/lib/skill-fit";
 import { isPick, stepOverline, type FlowStep } from "@/lib/start";
 import { PATH as DEVICES_PATH } from "@/places/devices/route";
 import { mmss } from "@/places/devices/pair-words";
@@ -92,6 +93,7 @@ export function Preview({ pick }: { pick: string }) {
   const plan = (interview ? tailored : picked) as { data?: Planned; isPending: boolean; isError: boolean; error: unknown; refetch: () => unknown };
   const fetches = useFetches(plan.data?.placements);
   const [dropped, setDropped] = useState<ReadonlySet<string>>(new Set());
+  const [unfit, setUnfit] = useState<ReadonlySet<string>>(new Set());
   const [dest, setDest] = useState("");
   const [git, setGit] = useState(true);
   const [chosen, setChosen] = useState<string | null>(null);
@@ -99,9 +101,13 @@ export function Preview({ pick }: { pick: string }) {
 
   const spec = plan.data?.spec;
   const keep = useMemo(() => kept(plan.data?.placements ?? [], dropped), [plan.data, dropped]);
+  // Asked for once, for every skill offered: dropping an item later doesn't ask again.
+  const offered = useMemo(() => (plan.data?.placements ?? []).map(keyOf), [plan.data]);
+  const fitted = useSkillFits(spec, offered, fetches.ready);
+  const fits = useMemo(() => keptFits(fitted.fits ?? [], unfit), [fitted.fits, unfit]);
   const preview = useQuery({
-    queryKey: ["start_preview", JSON.stringify(spec), keep.map(keyId)],
-    queryFn: () => api<Previewed>("start_preview", { spec, keep }),
+    queryKey: ["start_preview", JSON.stringify(spec), keep.map(keyId), fits.map((f) => f.skill)],
+    queryFn: () => api<Previewed>("start_preview", { spec, keep, fits }),
     enabled: !!spec && fetches.ready,
     placeholderData: keepPreviousData,
     staleTime: Infinity,
@@ -110,7 +116,7 @@ export function Preview({ pick }: { pick: string }) {
   // Written, then opened: the new workspace is in the menu and selected before the last step.
   const write = useMutation({
     mutationFn: async () => {
-      const w = await api<Written>("start_write", { spec, keep, dest: dest.trim(), git });
+      const w = await api<Written>("start_write", { spec, keep, fits, dest: dest.trim(), git });
       // Written either way: a workspace that doesn't open now is still in the menu.
       await openWorkspace(queries, w.dest).catch(() => undefined);
       return w;
@@ -128,7 +134,18 @@ export function Preview({ pick }: { pick: string }) {
     else n.add(id);
     return n;
   });
+  const fit = (skill: string, on: boolean) => setUnfit((s) => {
+    const n = new Set(s);
+    if (on) n.delete(skill);
+    else n.add(skill);
+    return n;
+  });
   const failed = fetches.done.filter((f) => f.state === "failed");
+  const dropOf = (r: PreviewRow) => {
+    const skill = notedSkill(r);
+    if (skill) return () => fit(skill, false);
+    return r.key ? () => toggle(keyId(r.key!), false) : undefined;
+  };
   const persona = options.data?.personas.find((x) => x.id === pick);
   // Two parts: the name for the contract, then the files and where they go.
   const step: FlowStep = { ...(interview ? { current: 4, total: 4 } : { current: 2, total: 2 }), title: "Preview", sub: { current: given ? 2 : 1, total: 2 } };
@@ -179,7 +196,7 @@ export function Preview({ pick }: { pick: string }) {
       ) : p ? (
         <div className="flex flex-col gap-10 lg:flex-row lg:items-start">
           <div className="flex min-w-0 flex-1 flex-col gap-3">
-            {fetches.total > 0 && <p role="status" className="type-caption text-text-secondary">{fetchLine(fetches.done, fetches.total)}</p>}
+            {fetches.total > 0 && <p role="status" className="type-caption text-text-secondary">{fitted.fitting ? "Fitting the skills to you…" : fetchLine(fetches.done, fetches.total)}</p>}
             {p.groups.map((g) => {
               const long = g.rows.length > 5 && !open.has(g.id);
               const shown = long ? g.rows.slice(0, 4) : g.rows;
@@ -189,7 +206,7 @@ export function Preview({ pick }: { pick: string }) {
                   <Table label={GROUP_TITLE[g.id] ?? g.id} selectable>
                     <TableBody>
                       {shown.map((r) => (
-                        <FileRow key={r.path} r={r} selected={r.path === row?.path} onChoose={() => setChosen(r.path)} onDrop={r.key ? () => toggle(keyId(r.key!), false) : undefined} />
+                        <FileRow key={r.path} r={r} selected={r.path === row?.path} onChoose={() => setChosen(r.path)} onDrop={dropOf(r)} />
                       ))}
                       {long && (
                         <TableRow onClick={() => setOpen((o) => new Set(o).add(g.id))}>
@@ -203,14 +220,20 @@ export function Preview({ pick }: { pick: string }) {
                 </section>
               );
             })}
-            {leftOut.length > 0 && (
+            {leftOut.length + unfit.size > 0 && (
               <section aria-label="Left out" className="flex flex-col">
-                <SectionHeader title="Left out" count={leftOut.length} />
+                <SectionHeader title="Left out" count={leftOut.length + unfit.size} />
                 <ul className="flex flex-col">
                   {leftOut.map((x) => (
                     <ListRow
                       key={keyId(keyOf(x))} render={<li />} size="compact" title={x.name} meta={`${x.mode === "copy" ? x.place : "linked"} · ${x.licence}`} metaStyle="plain"
                       action={<Button variant="secondary" onClick={() => toggle(keyId(keyOf(x)), true)}>Put back</Button>}
+                    />
+                  ))}
+                  {[...unfit].map((skill) => (
+                    <ListRow
+                      key={skill} render={<li />} size="compact" title={skill} meta="How it fits you" metaStyle="plain"
+                      action={<Button variant="secondary" onClick={() => fit(skill, true)}>Put back</Button>}
                     />
                   ))}
                 </ul>

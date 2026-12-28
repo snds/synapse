@@ -334,3 +334,28 @@ fn an_instance_gets_its_own_folder_its_persona_in_the_block_and_only_its_skills(
     assert!(r.kept.is_empty(), "{r:?}");
     assert!(!rules.exists());
 }
+
+#[test]
+fn a_pointer_names_the_persons_note_on_the_skill_when_there_is_one() {
+    let (home, ws, _data) = setup();
+    let text = || {
+        let cat = crate::catalog().unwrap();
+        let p = plan(
+            &cat,
+            "claude-code",
+            &env(home.path()),
+            ws.path(),
+            &[skill("research")],
+            &[],
+        )
+        .unwrap();
+        let w = p.writes.iter().find(|w| w.mode == "generated-file");
+        w.unwrap().shown.clone()
+    };
+    assert!(!text().contains("04-preferences"));
+    write(
+        &ws.path().join("04-preferences/skills/research.md"),
+        "# How I use research\n",
+    );
+    assert!(text().contains("04-preferences/skills/research.md`: where the two differ"));
+}

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Placement } from "../generated/Placement.ts";
 import type { PreviewRow } from "../generated/PreviewRow.ts";
-import { badgeOf, copiesOf, fetchLine, fromOf, isFullPath, keyId, kept, paneLabel, summary, writtenLine } from "./preview.ts";
+import { badgeOf, copiesOf, fetchLine, fromOf, isFullPath, keptFits, keyId, kept, notedSkill, paneLabel, summary, writtenLine } from "./preview.ts";
 
 const placement = (over: Partial<Placement>): Placement => ({
   name: "pdf", kind: "skill", place: "03-skills/pdf", mode: "copy", source: "anthropics-skills", path: "skills/pdf", commit: "e4bb5d960d87126ff3b3a8af1a104b7db67560ba", licence: "Apache-2.0", base: true, ...over,
@@ -18,6 +18,14 @@ test("The kept items are every placement but the dropped ones; only copies are f
   assert.deepEqual(kept(ps, new Set()).map(keyId), ["anthropics-skills/skills/pdf", "modelcontextprotocol-servers/src/fetch"]);
   assert.deepEqual(kept(ps, new Set(["anthropics-skills/skills/pdf"])).map(keyId), ["modelcontextprotocol-servers/src/fetch"]);
   assert.deepEqual(copiesOf(ps).map((p) => p.name), ["pdf"]);
+});
+
+test("A note on how a skill fits the person can be left out by its skill", () => {
+  assert.equal(notedSkill(row({ path: "04-preferences/skills/pdf.md" })), "pdf");
+  assert.equal(notedSkill(row({ path: "03-skills/pdf/" })), null);
+  assert.equal(notedSkill(row({ path: "04-preferences/user-preferences.md" })), null);
+  const fits = [{ skill: "pdf", changes: ["Skip the basics."] }, { skill: "docx", changes: ["Lead with the answer."] }];
+  assert.deepEqual(keptFits(fits, new Set(["pdf"])).map((f) => f.skill), ["docx"]);
 });
 
 test("A row's badge is its licence from the catalog, else Yours", () => {
