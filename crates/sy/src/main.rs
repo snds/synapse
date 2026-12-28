@@ -126,7 +126,7 @@ Commands:
                         misplaced files, oversized batons and broken links, each with its rule
                         and proposal; [x] marks what is safe to remove in one step
 
-  create write-skills <workspace> [--yes] [--only <skill>] [--budget-usd <n>] [--total-usd <n>]
+  create write-skills <workspace> [--sources] [--yes] [--only <skill>] [--budget-usd <n>] [--total-usd <n>]
                         Stage 3 item 10: an agent with no tools writes each outline skill at the
                         person's level; the cost first, --yes to run, one proposal (sy undo)
   create <spec.json> --out <new folder> [--only <id>] [--no-git] [--json]
@@ -6179,8 +6179,10 @@ fn create_spec(
 }
 
 /// `sy create write-skills <workspace> [--yes] [--only <skill>] …` (Stage 3 item 10): an agent
-/// writes each outline skill at the person's level; the cost first, then one proposal.
+/// writes each outline skill at the person's level; the cost first, then one proposal. With
+/// `--sources`, each is written from sources found on the web and cites them (D129).
 fn write_skills(args: &[String]) -> (u8, String) {
+    use sy_harness::research;
     use sy_plan::author;
     let pos = positionals(
         args,
@@ -6195,9 +6197,10 @@ fn write_skills(args: &[String]) -> (u8, String) {
         ],
     );
     let [root] = pos.as_slice() else {
-        return (2, "usage: sy create write-skills <workspace> [--yes] [--only <skill>] [--budget-usd <n>] [--total-usd <n>] [--parallel <n>]".to_owned());
+        return (2, "usage: sy create write-skills <workspace> [--sources] [--yes] [--only <skill>] [--budget-usd <n>] [--total-usd <n>] [--parallel <n>]".to_owned());
     };
     let root = std::path::Path::new(root);
+    let sources = args.iter().any(|a| a == "--sources");
     let mut which = author::outlines(root);
     if let Some(only) = flag(args, "--only") {
         which.retain(|p| p == &format!("03-skills/{only}/SKILL.md"));
@@ -6213,29 +6216,52 @@ fn write_skills(args: &[String]) -> (u8, String) {
             .and_then(|v| v.parse::<f64>().ok())
             .unwrap_or(d)
     };
-    let budget = num("--budget-usd", 1.0);
+    let budget = num("--budget-usd", if sources { 1.5 } else { 1.0 });
     let total = flag(args, "--total-usd").and_then(|v| v.parse::<f64>().ok());
     if !args.iter().any(|a| a == "--yes") {
         return (
             3,
             format!(
-                "{} outline skills to write, about {} tokens of agent use. Each stops at ${budget}{}. The agent has no tools: it sees only the outline and the profile.\nNothing has run. Run again with --yes to start.",
+                "{} outline skills to write, about {} tokens of agent use. Each stops at ${budget}{}. {}\nNothing has run. Run again with --yes to start.",
                 which.len(),
-                which.len() as u64 * author::TOKENS_PER_SKILL,
+                which.len() as u64
+                    * if sources {
+                        research::TOKENS_PER_DRAFT
+                    } else {
+                        author::TOKENS_PER_SKILL
+                    },
                 total
                     .map(|t| format!("; the run stops starting skills at ${t}"))
-                    .unwrap_or_default()
+                    .unwrap_or_default(),
+                if sources {
+                    "Each is written from sources found on the web, and cites them. The agent has web search and fetch only: it sees the outline, never the profile."
+                } else {
+                    "The agent has no tools: it sees only the outline and the profile. Add --sources to have each written from sources and cite them."
+                }
             ),
         );
     }
-    let mut w = author::Writer::new();
-    w.budget_usd = Some(budget);
-    w.model = flag(args, "--model").map(str::to_owned);
-    if let Some(p) = flag(args, "--agent-program") {
-        w.program = p.into();
-    }
+    let model = flag(args, "--model").map(str::to_owned);
+    let program = flag(args, "--agent-program");
     let parallel = num("--parallel", 3.0) as usize;
-    let outcomes = author::run(root, &which, &author::claude(&w), parallel, total);
+    let outcomes = if sources {
+        let mut r = research::Researcher::new();
+        r.budget_usd = Some(budget);
+        r.model = model;
+        if let Some(p) = program {
+            r.program = p.into();
+        }
+        let date = chrono::Local::now().format("%Y-%m-%d").to_string();
+        research::outline_skills(root, &which, &research::claude(&r), parallel, total, &date)
+    } else {
+        let mut w = author::Writer::new();
+        w.budget_usd = Some(budget);
+        w.model = model;
+        if let Some(p) = program {
+            w.program = p.into();
+        }
+        author::run(root, &which, &author::claude(&w), parallel, total)
+    };
     let changes: Vec<sy_write::Change> = outcomes
         .iter()
         .filter_map(|o| {
@@ -6264,7 +6290,12 @@ fn write_skills(args: &[String]) -> (u8, String) {
     }
     let proposal = sy_write::Proposal {
         title: format!("{} {} written by an agent", changes.len(), if changes.len() == 1 { "skill" } else { "skills" }),
-        why: "Outline skills written at the person's level (Stage 3 item 10), each checked before use".to_owned(),
+        why: if sources {
+            "Outline skills written at the person's level from cited sources (D129), each checked before use"
+        } else {
+            "Outline skills written at the person's level (Stage 3 item 10), each checked before use"
+        }
+        .to_owned(),
         changes,
     };
     let mut store_args = vec![root.display().to_string()];

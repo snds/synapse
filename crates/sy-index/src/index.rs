@@ -400,7 +400,7 @@ impl Index {
         let parts: Vec<_> = path.components().collect();
         for (i, part) in parts.iter().enumerate() {
             let next = dir.join(part);
-            let yielded = lister.yields(&dir, &next);
+            let yielded = lister.yields(&self.root, &dir, &next);
             let last = i + 1 == parts.len();
             if !yielded || part.as_os_str() == ".git" || (!last && next.join(".git").exists()) {
                 return false;
@@ -964,10 +964,10 @@ pub(crate) fn walk_from(root: &Path, rel: &str) -> (Vec<Stat>, Vec<String>) {
     };
     let nested = Arc::new(std::sync::Mutex::new(Vec::new()));
     let found = nested.clone();
-    let walker = ignore::WalkBuilder::new(&start)
-        .hidden(false)
+    let above = Above::new(root, &start);
+    let walker = walker(root, &start)
         .filter_entry(move |e| {
-            if e.file_name() == ".git" {
+            if e.file_name() == ".git" || above.ignores(e) {
                 return false;
             }
             let is_dir = e.file_type().is_some_and(|t| t.is_dir());
@@ -992,6 +992,63 @@ pub(crate) fn walk_from(root: &Path, rel: &str) -> (Vec<Stat>, Vec<String>) {
     (stats, nested)
 }
 
+/// The walker every read of a workspace starts from, at `start` inside `root`.
+///
+/// In a git repository the usual ignore rules hold. A workspace without git keeps its own
+/// `.gitignore` files all the same: Create's wall around `06-context/personal.md` is one of them,
+/// and without this the file would be indexed and reach an agent. Only the workspace's rules count
+/// then, nothing above its folder. Starting below `root`, pair it with [`Above`].
+pub fn walker(root: &Path, start: &Path) -> ignore::WalkBuilder {
+    let mut b = ignore::WalkBuilder::new(start);
+    b.hidden(false);
+    if !in_git(root) {
+        b.require_git(false).parents(false);
+    }
+    b
+}
+
+/// True when `root` is in a git repository, its own or one around it.
+fn in_git(root: &Path) -> bool {
+    root.ancestors().any(|d| d.join(".git").exists())
+}
+
+/// The ignore files between a workspace without git and the folder a walk starts in, deepest
+/// first. Empty in a git repository, where the walker reads them itself.
+struct Above(Vec<ignore::gitignore::Gitignore>);
+
+impl Above {
+    fn new(root: &Path, start: &Path) -> Above {
+        if start == root || in_git(root) {
+            return Above(Vec::new());
+        }
+        Above(
+            start
+                .ancestors()
+                .skip(1)
+                .take_while(|d| d.starts_with(root))
+                .map(|d| {
+                    let mut b = ignore::gitignore::GitignoreBuilder::new(d);
+                    // The last match wins, and `.ignore` outranks `.gitignore`. A missing file
+                    // adds no rule.
+                    b.add(d.join(".gitignore"));
+                    b.add(d.join(".ignore"));
+                    b.build()
+                        .unwrap_or_else(|_| ignore::gitignore::Gitignore::empty())
+                })
+                .collect(),
+        )
+    }
+
+    fn ignores(&self, e: &ignore::DirEntry) -> bool {
+        let is_dir = e.file_type().is_some_and(|t| t.is_dir());
+        self.0
+            .iter()
+            .map(|g| g.matched(e.path(), is_dir))
+            .find(|m| !m.is_none())
+            .is_some_and(|m| m.is_ignore())
+    }
+}
+
 /// Folder listings as the walker yields them, each read once.
 #[derive(Default)]
 struct Lister {
@@ -1000,16 +1057,16 @@ struct Lister {
 
 impl Lister {
     /// True when the walker, listing `dir`, yields `child`.
-    fn yields(&mut self, dir: &Path, child: &Path) -> bool {
+    fn yields(&mut self, root: &Path, dir: &Path, child: &Path) -> bool {
         self.seen
             .entry(dir.to_path_buf())
             .or_insert_with(|| {
-                ignore::WalkBuilder::new(dir)
-                    .hidden(false)
+                let above = Above::new(root, dir);
+                walker(root, dir)
                     .max_depth(Some(1))
                     .build()
                     .flatten()
-                    .filter(|e| e.depth() == 1)
+                    .filter(|e| e.depth() == 1 && !above.ignores(e))
                     .map(|e| e.path().to_path_buf())
                     .collect()
             })

@@ -27,7 +27,7 @@ pub mod sources;
 pub use claim::{FoundBy, ItemMatch};
 pub use delta::{Delta, FileRef, Move, MovedBy};
 pub use dialect::{DataDialect, Detected, Dialect, Dialects};
-pub use index::{Coverage, EdgeRow, FileRow, Index, NodeInfo, Report, Run};
+pub use index::{Coverage, EdgeRow, FileRow, Index, NodeInfo, Report, Run, walker};
 pub use items::{
     IndexItem, IndexSource, ItemQuery, ItemState, ItemsChange, KindCount, ListedItem, SourceListing,
 };

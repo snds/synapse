@@ -124,6 +124,40 @@ fn a_new_folder_reads_like_the_full_walk() {
 }
 
 #[test]
+fn a_workspace_without_git_keeps_its_own_ignore_rules() {
+    // Create's `--no-git`: the walled personal file stays out, on a full walk and on an update.
+    let ws = workspace();
+    fs::remove_dir(ws.path().join(".git")).unwrap();
+    write(
+        ws.path(),
+        ".gitignore",
+        "build/\n*.tmp\n/06-context/personal.md\n",
+    );
+    write(ws.path(), "06-context/personal.md", "# Personal\n");
+    write(ws.path(), "06-context/profile.md", "# Profile\n");
+    write(ws.path(), "a/.ignore", "!keep.tmp\n");
+    let mut ix = open(ws.path());
+    let held = ix.paths().unwrap();
+    assert!(held.iter().any(|p| p == "06-context/profile.md"));
+    assert!(!held.iter().any(|p| p == "06-context/personal.md"));
+    assert!(!ix.walkable("06-context/personal.md"));
+
+    // A changed file, and a folder read as one update, follow the rules from the folders above.
+    write(ws.path(), "06-context/personal.md", "# Personal, again\n");
+    write(ws.path(), "a/new/deep/d.md", "# D\n");
+    write(ws.path(), "a/new/skip.tmp", "x");
+    write(ws.path(), "a/new/keep.tmp", "x");
+    write(ws.path(), "a/new/build/out.md", "# built\n");
+    let (_, delta) = ix
+        .update_delta(&["06-context/personal.md", "a/new"])
+        .unwrap();
+    let mut added: Vec<&str> = delta.added.iter().map(|f| f.path.as_str()).collect();
+    added.sort();
+    assert_eq!(added, ["a/new/deep/d.md", "a/new/keep.tmp"]);
+    assert_eq!(ix.paths().unwrap(), open(ws.path()).paths().unwrap());
+}
+
+#[test]
 fn a_deleted_folder_removes_what_it_held() {
     let ws = workspace();
     let mut ix = open(ws.path());
