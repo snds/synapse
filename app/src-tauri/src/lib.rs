@@ -423,6 +423,7 @@ const ALLOWED: &[&str] = &[
     "sources_lock",
     "sources_offered",
     "sources_look",
+    "integrations_gallery",
     "integrations_list",
     "integrations_add",
     "integrations_set",

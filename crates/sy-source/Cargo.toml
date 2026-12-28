@@ -10,7 +10,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "serde"] }
 directories = "6.0.0"
 ignore = "0.4.33"
 serde = { version = "1.0.229", features = ["derive"] }

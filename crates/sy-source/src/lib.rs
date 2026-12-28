@@ -44,6 +44,7 @@ pub mod disconnect;
 pub mod drift;
 pub mod export;
 pub mod folder;
+pub mod gallery;
 pub mod git;
 pub mod holding;
 pub mod http;

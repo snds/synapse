@@ -18,11 +18,14 @@
 
 use std::path::{Path, PathBuf};
 
+use chrono::{DateTime, Utc};
 use serde_json::{Value, json};
 use sy_model::layout::Layout;
 use sy_model::node::NodeType;
+use sy_model::sources::integration::Permission;
 use sy_model::sources::{SourceKind, SourcesLock};
 use sy_source::adopt::{self, Adopted, Answer, Ask};
+use sy_source::gallery::{self, Gallery, Listing};
 use sy_source::integrate::{self, Add, Added, Settings, update};
 use sy_write::Proposal;
 use sy_write::store::{Fence, Saved, State, Store};
@@ -99,6 +102,15 @@ pub const METHODS: &[Method] = &[
                 "The kind of source; found from the location when left out.",
             ),
             ("ref", "string", false, "A branch or tag, for a git source."),
+        ],
+    },
+    Method {
+        name: "integrations_gallery",
+        about: "Integrations to suggest, from public lists. Answers from the last refresh. With refresh it asks the lists again, at most every 15 minutes. With text it searches them, and says why a match isn't suggested.",
+        effect: Effect::Reads,
+        params: &[
+            ("refresh", "boolean", false, "Ask the lists again."),
+            ("text", "string", false, "Words to search for."),
         ],
     },
     Method {
@@ -420,6 +432,24 @@ impl Engine {
         self.state.with_extension("integrations.json")
     }
 
+    /// The gallery, kept beside the listener's state, one for every workspace.
+    fn gallery(&self, refresh: bool, now: DateTime<Utc>) -> Result<Gallery, String> {
+        /// One refresh at a time: a second waits, then finds the first one's answer fresh.
+        static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let path = self.state.with_file_name("gallery.json");
+        if !refresh {
+            return Ok(Gallery::load(&path));
+        }
+        let _one = ONE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut g = Gallery::load(&path);
+        if g.refresh(&*self.cx.http, now) {
+            g.store(&path)?;
+        }
+        Ok(g)
+    }
+
     /// Saves an add or an update with the fence its adopted parts need.
     fn save_added(&self, a: &Added, layout: &Layout, now: &str) -> Result<Value, String> {
         let saved = match &a.proposal {
@@ -502,6 +532,21 @@ impl Engine {
                 let lock = self.lock()?;
                 let a = update::update(root, &self.cx, &lock, Some(&layout), &what, &day)?;
                 self.save_added(&a, &layout, &now())
+            }
+            "integrations_gallery" => {
+                let now = chrono::Utc::now();
+                let refresh = params.get("refresh").and_then(Value::as_bool) == Some(true);
+                let g = self.gallery(refresh, now)?;
+                let (listings, failed) = match opt("text") {
+                    Some(t) => g.search(t, &*self.cx.http, now),
+                    None => {
+                        let mut all = g.listings(now);
+                        all.retain(|l| l.out.is_none());
+                        (all, None)
+                    }
+                };
+                let lock = self.lock_or_new()?;
+                Ok(gallery_json(&g, &listings, failed.as_ref(), &lock, now))
             }
             "integrations_check" => {
                 let lock = self.lock_or_new()?;
@@ -718,6 +763,44 @@ impl Engine {
     }
 }
 
+/// The gallery for a screen: `added` marks what this workspace already has, and `stale` says it's
+/// time to refresh without being asked.
+fn gallery_json(
+    g: &Gallery,
+    listings: &[Listing],
+    search_failed: Option<&gallery::Failed>,
+    lock: &SourcesLock,
+    now: DateTime<Utc>,
+) -> Value {
+    let has: Vec<String> = lock
+        .integrations
+        .iter()
+        .filter_map(|i| lock.source(&i.id))
+        .map(|s| s.location.trim_end_matches(".git").to_lowercase())
+        .collect();
+    let listings: Vec<Value> = listings
+        .iter()
+        .map(|l| {
+            let mut v = json!(l);
+            let at = l.location.to_lowercase();
+            v["added"] = json!(has.iter().any(|h| *h == at || *h == l.id));
+            v
+        })
+        .collect();
+    let sources: Vec<Value> = g
+        .sources
+        .iter()
+        .map(|(id, a)| json!({ "id": id, "updated": a.updated, "failed": a.failed }))
+        .collect();
+    json!({
+        "listings": listings,
+        "sources": sources,
+        "updated": g.updated(),
+        "stale": g.stale(now),
+        "search_failed": search_failed,
+    })
+}
+
 /// The integrations as `integrations_list` answers them: each part with the permission that holds
 /// for it, its group, and whether its files are copied or linked. `update` is its last check, with
 /// the changes still open. A part whose licence changed is `paused` until the person answers.
@@ -733,11 +816,18 @@ fn integrations_json(lock: &SourcesLock, seen: &checks::Checks) -> Vec<Value> {
             .zip(v["parts"].as_array_mut().into_iter().flatten())
         {
             out["group"] = json!(p.kind.group());
-            out["allowed"] = json!(i.permission(p));
             let licence = |c: &update::PartChange| {
                 c.part == p.id && c.decide == Some(update::Decide::Licence)
             };
-            out["paused"] = json!(open.iter().any(licence));
+            let paused = open.iter().any(licence);
+            out["paused"] = json!(paused);
+            // Whatever runs the part reads this, so a pause holds even for one set to always.
+            let allowed = if paused {
+                Permission::Never
+            } else {
+                i.permission(p)
+            };
+            out["allowed"] = json!(allowed);
             let entry = lock
                 .entries
                 .iter()

@@ -224,6 +224,10 @@ fn an_integration_is_added_set_listed_and_undone() {
     let i = &w.call("integrations_list", json!({}))["integrations"][0];
     assert_eq!(i["chats"], json!(false));
 
+    // Never refreshed: nothing to show, and it says so without asking anyone.
+    let g = w.call("integrations_gallery", json!({}));
+    assert_eq!((&g["stale"], &g["listings"]), (&json!(true), &json!([])));
+
     // A second check within 15 minutes answers with the first one.
     let now = |w: &Ws| w.call("integrations_check", json!({}))["integrations"][0]["update"].clone();
     assert_eq!(now(&w)["changes"], json!([]));
@@ -248,3 +252,29 @@ fn an_integration_is_added_set_listed_and_undone() {
 }
 
 const MIT: &str = "Permission is hereby granted, free of charge, to any person obtaining a copy";
+
+#[test]
+fn a_part_whose_licence_changed_is_paused_and_may_do_nothing() {
+    let w = ws();
+    write(&w.up, "LICENSE", MIT);
+    let a = w.call(
+        "integrations_add",
+        json!({ "location": w.up.to_string_lossy() }),
+    );
+    w.apply(&a);
+    std::fs::remove_file(w.up.join("LICENSE")).unwrap();
+    let i = &w.call("integrations_check", json!({}))["integrations"][0];
+    let part = |v: &Value| {
+        (
+            v["parts"][0]["paused"].clone(),
+            v["parts"][0]["allowed"].clone(),
+        )
+    };
+    assert_eq!(part(i), (json!(true), json!("never")));
+
+    let keep = json!({ "id": i["id"], "choices": { "skill-tdd": "keep" } });
+    let kept = w.call("integrations_update", keep);
+    w.apply(&kept);
+    let i = &w.call("integrations_list", json!({}))["integrations"][0];
+    assert_eq!(part(i), (json!(false), json!("always")));
+}
