@@ -149,8 +149,8 @@ pub fn everyday(name: &str) -> bool {
     matches!((all.next(), all.next()), (Some(w), None) if first(w) && plain(w))
 }
 
-/// Phrases found in the repository's own words, for the person to approve: what its packages'
-/// keywords say, and what its skills' descriptions quote.
+/// Phrases found in the repository's own words, for the person to approve: its skills' names when
+/// it has several, what their descriptions quote, and what its packages' keywords say.
 pub fn offered(seen: &Look, requests: &Requests) -> Vec<Phrase> {
     let named = main_parts(seen.parts.iter().map(|p| (p.id.as_str(), p.kind)));
     let name = Name {
@@ -158,11 +158,19 @@ pub fn offered(seen: &Look, requests: &Requests) -> Vec<Phrase> {
         parts: named.clone(),
     };
     let mut out: Vec<Phrase> = Vec::new();
-    let mut add = |text: &str, parts: &[String]| {
+    let skills: Vec<_> = seen
+        .parts
+        .iter()
+        .filter(|p| p.kind == PartKind::Skill)
+        .collect();
+    // A repository of many skills is asked for by the one that's needed, and its own name says
+    // little. A one-word name, such as `pdf`, is offered weak, so it starts switched off.
+    let several = if skills.len() > 1 { skills.len() } else { 0 };
+    let mut add = |text: &str, parts: &[String], shortest: usize, most: usize| {
         let text = text.trim().replace(['-', '_'], " ").to_lowercase();
         let p = forms(&text);
         let known = p == forms(&name.text) || out.iter().any(|x| forms(&x.text) == p);
-        if !(2..=4).contains(&p.len()) || known || out.len() == OFFERED {
+        if !(shortest..=4).contains(&p.len()) || known || out.len() >= most {
             return;
         }
         if let Some(strength) = requests.strength(&text, std::slice::from_ref(&name)) {
@@ -175,15 +183,20 @@ pub fn offered(seen: &Look, requests: &Requests) -> Vec<Phrase> {
             });
         }
     };
-    for p in seen.parts.iter().filter(|p| p.kind == PartKind::Skill) {
+    if several > 0 {
+        for p in &skills {
+            add(&p.name, std::slice::from_ref(&p.id), 1, several);
+        }
+    }
+    for p in &skills {
         let about = p.description.as_deref().unwrap_or("");
         let about = about.replace(['\u{201c}', '\u{201d}'], "\"");
         for quoted in about.split('"').skip(1).step_by(2) {
-            add(quoted, std::slice::from_ref(&p.id));
+            add(quoted, std::slice::from_ref(&p.id), 2, several + OFFERED);
         }
     }
     for k in &seen.keywords {
-        add(k, &named);
+        add(k, &named, 2, several + OFFERED);
     }
     out
 }

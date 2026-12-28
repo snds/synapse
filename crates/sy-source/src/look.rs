@@ -150,6 +150,21 @@ pub struct Look {
     pub can_add: bool,
 }
 
+/// Repository names that say what is inside and not whose it is.
+const PLAIN: &[&str] = &[
+    "agents", "commands", "hooks", "mcp", "plugins", "prompts", "rules", "skills", "tools",
+];
+
+/// What a repository is called: its own name, with its maker's when that alone says little.
+fn titled(owner: &str, repo: &str) -> String {
+    if !PLAIN.contains(&repo.to_ascii_lowercase().as_str()) {
+        return repo.to_owned();
+    }
+    let mut c = owner.chars();
+    let first = c.next().map(|x| x.to_uppercase().to_string());
+    format!("{}{} {repo}", first.unwrap_or_default(), c.as_str())
+}
+
 /// Looks inside the repository or folder at `location`.
 pub fn look(location: &str, git_ref: Option<&str>, cx: &Context) -> Result<Look, String> {
     let at = Where::of(location, cx)?;
@@ -171,9 +186,8 @@ pub fn look(location: &str, git_ref: Option<&str>, cx: &Context) -> Result<Look,
         .title
         .clone()
         .or_else(|| {
-            home.as_deref()
-                .and_then(|h| h.split('/').nth(1))
-                .map(str::to_owned)
+            let (owner, repo) = home.as_deref()?.split_once('/')?;
+            Some(titled(owner, repo))
         })
         .unwrap_or_else(|| leaf(location.trim_end_matches('/')).to_owned());
     let own = licence::detect(&root, ".").spdx;

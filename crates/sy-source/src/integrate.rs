@@ -332,12 +332,13 @@ fn take(
             },
         );
     }
-    let mut gate = adopt::preview(root, cx, lock, layout, &ask)?;
+    let at = pinned(lock, part);
+    let mut gate = adopt::preview(root, cx, &at, layout, &ask)?;
     if !ask.link && held.is_none() && gate.files.iter().any(|f| f.binary) {
         // A copy holds only text, so one with a picture or a font is read in place.
         ask.link = true;
         ask.place = None;
-        gate = adopt::preview(root, cx, lock, layout, &ask)?;
+        gate = adopt::preview(root, cx, &at, layout, &ask)?;
     }
     if gate.commit != part.commit {
         return Err(format!(
@@ -360,12 +361,24 @@ fn take(
         hash: gate.hash.clone(),
         consent: yes.into_iter().map(|t| t.id.clone()).collect(),
     };
-    let mut a = adopt::propose(root, cx, lock, layout, &ask, &answer, today)?;
+    let mut a = adopt::propose(root, cx, &at, layout, &ask, &answer, today)?;
     a.entry.copy_hash = copy_hash(&a);
     lock.entries.retain(|e| !here(e));
     lock.entries.push(a.entry.clone());
     adopted.push(a);
     Ok(())
+}
+
+/// The lock with the part's source at the commit it was looked at. A commit never changes, so each
+/// part is read from the one checkout, not fetched again.
+fn pinned(lock: &SourcesLock, part: &Part) -> SourcesLock {
+    let mut at = lock.clone();
+    if let Some(s) = at.sources.iter_mut().find(|s| s.id == part.source)
+        && part.commit.is_some()
+    {
+        s.git_ref.clone_from(&part.commit);
+    }
+    at
 }
 
 /// The content hash of the copy a proposal writes, as it will be on disk.

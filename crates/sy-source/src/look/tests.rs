@@ -324,3 +324,9 @@ fn an_archived_quiet_or_retired_project_is_told() {
     let retired = r#"{"version":"1.2.0","deprecated":"Use @o/new"}"#;
     assert_eq!(asked(vec![(CLI, retired), (HUB, LIVE)])[2], State::Warn);
 }
+
+#[test]
+fn a_repository_called_only_skills_takes_its_makers_name() {
+    assert_eq!(super::titled("anthropics", "skills"), "Anthropics skills");
+    assert_eq!(super::titled("thesysdev", "openui"), "openui");
+}
