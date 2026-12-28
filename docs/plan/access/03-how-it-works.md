@@ -103,7 +103,6 @@ handouts_per_minute_alert = 30
 refuse_scopes = ["delete_repo", "admin:org", "admin:enterprise"]
 
 [thresholds."gh-employer"]
-presence = "8h"                       # Touch ID or Hello, then good for 8 hours
 surfaces = ["terminal", "claude-code", "cursor"]
 
 [thresholds."jira-employer"]

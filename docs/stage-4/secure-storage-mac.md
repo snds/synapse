@@ -75,8 +75,7 @@ Secure Enclave key"`.
    `kept_classes` is empty again.
 5. **Paste** the outputs of steps 2–4, and anything unexpected, into the PR or the baton.
 
-**Not tried yet:** the employer class. Its Secure Enclave key asks for Touch ID or your password
-before it opens, then stays open for 8 hours. D110 refuses employer identities before any token is
+**Not tried yet:** the employer class. It opens with your session like the personal one (D288). D110 refuses employer identities before any token is
 read, so this path waits for the signature check (SP2) and your word.
 
 ## What keeps a sign-in, and what loses it
@@ -95,6 +94,25 @@ in the vault.
 | The access process runs as a bare program (for example `target/release/sy-access serve`) | No | The keychain refuses it (`-34018`). Using an identity then fails with "kept token can't be opened". A new sign-in only lasts in memory. Run it from the bundle instead. |
 | The bundle's profile runs out (free team: about a week) | Kept, but maybe unusable | The vault isn't touched. If macOS won't start the bundle, the process isn't running at all until the bundle is made again (step 1, then 2 and 3). On 2026-12-21 the installed bundle's profile had run out on 2026-11-24, yet its program still started for `status`. Whether a fresh `serve` still opens the keychain hasn't been tested. |
 | The service revokes the refresh token, or it runs out | No | This is the one real reason to sign in again: `sy-access signin <identity> --mcp`. |
+
+**From before D288:** a class other than the personal one (`app`, for the Linear app sign-in) had its
+key behind Touch ID. Sign in to it once more and confirm the prompt; the key then moves to the new
+way and nothing asks again. Until you do, that sign-in reads as not connected.
+
+## The lock (D289)
+
+Access locks when the Mac sleeps, by default; Settings, Device and security changes it. Each request
+looks at the screen's lock itself. To see it work, choose "When the screen locks", then run this and
+lock the screen before the 20 seconds are up. The second answer should be a refusal that says access
+is locked:
+
+```bash
+sy=~/"Applications/Synapse.app/Contents/Library/LoginItems/Synapse Service.app/Contents/MacOS/sy"
+"$sy" linear-mirror status </dev/null; sleep 20; "$sy" linear-mirror status </dev/null
+```
+
+It rests on `CGSSessionScreenIsLocked`, which Apple doesn't document, so check it on each new macOS.
+It is as strong as the Mac's own lock: a Mac that asks for nothing on waking never locks access.
 
 ## Renewing by itself
 

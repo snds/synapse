@@ -17,8 +17,8 @@ export type Attempt =
 /** One identity on this device: whether a token and an SSH key are here, never their values. */
 export type IdentityState = {
   id: string;
-  /** `kept` in the vault, `held` in memory only, `locked` (its class needs you present), or `none`. */
-  token: "kept" | "held" | "locked" | "none";
+  /** `kept` in the vault, `held` in memory only, or `none`. */
+  token: "kept" | "held" | "none";
   expires_at: number | null;
   renews: boolean;
   /** `kept` in the vault, `agent` (only its public key here; the key is in your own agent), or `none`. */
@@ -73,8 +73,6 @@ export function tokenWords(i: Pick<IdentityState, "token" | "expires_at" | "rene
   switch (i.token) {
     case "none":
       return "Not connected on this device";
-    case "locked":
-      return "Kept, locked until you confirm it's you";
     case "held":
       return "Connected until the access process stops";
     case "kept": {

@@ -86,6 +86,12 @@ elif [ -n "$sy_new" ]; then
   echo "no sy-access at $access, so nothing was carried forward" >&2
 fi
 
+# The app too (D202): without its new hash, "ask first", connecting an identity and the access lock
+# are refused after a rebuild until you register the app again.
+if [ -x "$access" ]; then
+  "$access" register ui "$installed/Contents/MacOS/sy-app" --next "$app/Contents/MacOS/sy-app" 2>&1
+fi
+
 step "install $name to $installed"
 mkdir -p "$HOME/Applications" || stop
 rm -rf "$installed.new-$$" "$installed.old-$$"

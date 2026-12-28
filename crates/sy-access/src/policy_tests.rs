@@ -413,7 +413,7 @@ fn services_follow_the_repo_they_are_used_in() {
 }
 
 #[test]
-fn surface_limits_and_presence_apply() {
+fn surface_limits_apply_and_only_an_override_asks_for_presence() {
     let p = example();
     let mut r = req(
         repo("https://github.com/acme-employer/app.git"),
@@ -425,8 +425,8 @@ fn surface_limits_and_presence_apply() {
         matches!(
             d.outcome,
             Outcome::Release {
-                presence: true,
-                presence_window_minutes: Some(480),
+                presence: false,
+                presence_window_minutes: None,
                 overridden: false,
                 ..
             }

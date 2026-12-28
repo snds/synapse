@@ -700,7 +700,7 @@ impl crate::vault::KeyStore for Presence {
     fn describe(&self) -> &'static str {
         "test presence"
     }
-    fn class_key(&self, _class: &str, _reason: &str) -> Result<crate::vault::Key, String> {
+    fn class_key(&self, _class: &str) -> Result<crate::vault::Key, String> {
         crate::vault::Key::random()
     }
     fn confirm_presence(&self, _reason: &str) -> Result<(), String> {
@@ -734,7 +734,6 @@ fn as_ctx(
             asked: asked.clone(),
             refuse,
         }),
-        crate::vault::PRESENCE_DEFAULT,
     )));
     (d, ctx, asked)
 }

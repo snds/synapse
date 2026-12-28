@@ -12,7 +12,6 @@ test("says where a token stands, never what it is", () => {
     assert.equal(tokenWords({ token: "kept", expires_at: null, renews: true }), "Connected, renews itself");
     assert.equal(tokenWords({ token: "kept", expires_at: NOW / 1000 + 3 * 86_400 + 60, renews: false }, NOW), "Connected, expires in 3 days");
     assert.equal(tokenWords({ token: "kept", expires_at: NOW / 1000 - 60, renews: false }, NOW), "Expired: reconnect it");
-    assert.match(tokenWords({ token: "locked", expires_at: null, renews: false }), /confirm it's you/);
     assert.equal(sshWords("kept"), "SSH key kept here");
     assert.equal(sshWords("none"), null);
   });

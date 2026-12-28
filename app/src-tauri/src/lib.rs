@@ -2,6 +2,7 @@
 //! API (D91, D96). The service holds the index and runs the checks; the app holds no index of its
 //! own, and no secrets.
 
+mod access_lock;
 mod approvals;
 mod guard;
 mod identities;
@@ -688,6 +689,24 @@ fn follow_guard(app: tauri::AppHandle) {
     });
 }
 
+/// When access locks on this computer (D289, `app/src/lib/access-lock.ts`).
+#[tauri::command]
+async fn access_lock_state() -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        Ok::<_, String>(access_lock::state(&access_data()?, &this_program()))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Changes when access locks: `sleep`, `screen` or `never`.
+#[tauri::command]
+async fn access_lock_set(when: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || access_lock::set(&access_data()?, &when))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 /// Each identity's token and SSH key on this device, never their values (D210,
 /// `app/src/lib/identities.ts`).
 #[tauri::command]
@@ -1111,6 +1130,8 @@ pub fn run() {
             approvals_answer,
             guard_answer,
             guard_view,
+            access_lock_state,
+            access_lock_set,
             identities_state,
             identity_connect,
             identity_forget,
