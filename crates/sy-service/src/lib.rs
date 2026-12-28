@@ -55,6 +55,7 @@ pub mod directions;
 pub mod externals;
 /// Scheduled lint, live alerts and the weekly digest (Stage L item L7.2, D267).
 pub mod findings;
+pub mod fits;
 pub mod gather;
 pub mod glance;
 // The editor guard: what editors and their plugins changed on their own, and your answer.

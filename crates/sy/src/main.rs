@@ -129,6 +129,9 @@ Commands:
   create write-skills <workspace> [--yes] [--only <skill>] [--budget-usd <n>] [--total-usd <n>]
                         Stage 3 item 10: an agent with no tools writes each outline skill at the
                         person's level; the cost first, --yes to run, one proposal (sy undo)
+  create fit-skills <workspace> [--yes] [--only <skill>] [--budget-usd <n>] [--model <name>]
+                        notes on how skills copied from a library should work for you, from your
+                        profile; the cost first, --yes to run, one proposal to review
   create <spec.json> --out <new folder> [--only <id>] [--no-git] [--json]
                         Create (Stage 3): a new workspace from a profile (a spec, or one of a
                         {\"profiles\": […]} file such as corpus/t2/profiles.json), written into a
@@ -6000,6 +6003,9 @@ fn create(args: &[String]) -> (u8, String) {
     if args.first().map(String::as_str) == Some("write-skills") {
         return write_skills(&args[1..]);
     }
+    if args.first().map(String::as_str) == Some("fit-skills") {
+        return fit_skills(&args[1..]);
+    }
     let json = args.iter().any(|a| a == "--json");
     let pos = positionals(
         args,
@@ -6327,6 +6333,126 @@ fn write_skills(args: &[String]) -> (u8, String) {
             ),
         ),
     }
+}
+
+/// `sy create fit-skills <workspace> [--yes] [--only <skill>]` (D291): one agent run with no tools
+/// says how the skills copied from a library should work for this person; the cost first, then one
+/// proposal of notes to review. The skills themselves never change.
+fn fit_skills(args: &[String]) -> (u8, String) {
+    use sy_plan::{author, fit};
+    let pos = positionals(
+        args,
+        &[
+            "--only",
+            "--budget-usd",
+            "--model",
+            "--agent-program",
+            "--db",
+        ],
+    );
+    let [root] = pos.as_slice() else {
+        return (2, "usage: sy create fit-skills <workspace> [--yes] [--only <skill>] [--budget-usd <n>] [--model <name>]".to_owned());
+    };
+    let root = std::path::Path::new(root);
+    let mut skills = match fit::unfitted(root) {
+        Ok(s) => s,
+        Err(e) => return (1, format!("sy create: {e}")),
+    };
+    if let Some(only) = flag(args, "--only") {
+        skills.retain(|(name, _)| name == only);
+    }
+    if skills.is_empty() {
+        return (
+            0,
+            "No skills to fit: none here came from a library without a note already.".to_owned(),
+        );
+    }
+    let profile = std::fs::read_to_string(root.join("06-context/profile.yaml")).unwrap_or_default();
+    let Some(about) = fit::about(&fit::profile_fields(&profile)) else {
+        return (
+            1,
+            "Nothing to fit them to: 06-context/profile.yaml doesn't say what you do. Add contexts.work.role or contexts.work.summary.".to_owned(),
+        );
+    };
+    let left = skills.len().saturating_sub(fit::MAX_SKILLS);
+    skills.truncate(fit::MAX_SKILLS);
+    let names: Vec<String> = skills.iter().map(|(n, _)| n.clone()).collect();
+    let prompt = format!(
+        "{}\n\n{}\n",
+        fit::context(&about, &skills, &fit::fence),
+        fit::request()
+    );
+    let budget = flag(args, "--budget-usd")
+        .and_then(|v| v.parse::<f64>().ok())
+        .unwrap_or(1.0);
+    let more = if left > 0 {
+        format!(" {left} more wait for the next run.")
+    } else {
+        String::new()
+    };
+    if !args.iter().any(|a| a == "--yes") {
+        return (
+            3,
+            format!(
+                "{} to fit: {}. About {} tokens of agent use, and it stops at ${budget}.{more} The agent has no tools: it sees only the start of each skill and what your profile says about your work.\nNothing has run. Run again with --yes to start.",
+                format_args!(
+                    "{} {}",
+                    names.len(),
+                    if names.len() == 1 { "skill" } else { "skills" }
+                ),
+                names.join(", "),
+                prompt.len().div_ceil(4),
+            ),
+        );
+    }
+    let mut w = author::Writer::new();
+    w.budget_usd = Some(budget);
+    w.model = flag(args, "--model").map(str::to_owned);
+    if let Some(p) = flag(args, "--agent-program") {
+        w.program = p.into();
+    }
+    let dir = match tempfile::tempdir() {
+        Ok(d) => d,
+        Err(e) => return (1, format!("sy create: {e}")),
+    };
+    let (body, cost) = match author::answer(&author::claude(&w)(&prompt, dir.path())) {
+        Ok(a) => a,
+        Err(e) => return (1, format!("Nothing written: {e}.")),
+    };
+    let cost = cost.map(|c| format!(" (${c:.2})")).unwrap_or_default();
+    let Some(proposal) = fit::propose(root, &fit::parse(&body, &names)) else {
+        return (
+            0,
+            format!("Nothing to change{cost}: the skills fit as they are.{more}"),
+        );
+    };
+    let mut store_args = vec![root.display().to_string()];
+    if let Some(db) = flag(args, "--db") {
+        store_args.extend(["--db".to_owned(), db.to_owned()]);
+    }
+    let (_, store) = match open_store("create", &store_args) {
+        Ok(x) => x,
+        Err(e) => return e,
+    };
+    let saved = match store.save(&proposal, &now()) {
+        Ok(s) => s,
+        Err(e) => return (1, format!("sy create: {e}")),
+    };
+    let files: String = proposal
+        .changes
+        .iter()
+        .map(|c| format!("  {}\n", c.path))
+        .collect();
+    (
+        0,
+        format!(
+            "{}{cost}, saved as proposal {}:\n{files}Nothing is written yet. `sy apply {} {}` writes it.{more}",
+            proposal.title,
+            saved.id,
+            root.display(),
+            saved.id
+        ),
+    )
 }
 
 /// `sy score` (Stage 3 item 7): the scorecard for an output against its source.

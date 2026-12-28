@@ -21,6 +21,7 @@ pub mod create;
 pub mod defaults;
 pub mod dialect;
 pub mod draft;
+pub mod fit;
 pub mod fixback;
 pub mod fixer;
 pub mod handoff;

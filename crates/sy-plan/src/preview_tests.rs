@@ -376,19 +376,19 @@ fn nothing_kept_is_create_alone_and_a_taken_place_is_refused() {
 fn a_copied_skill_gets_its_id_and_a_tier_where_the_schema_wants_them() {
     let bare = "---\nname: a\ndescription: d\n---\n\n# A\n";
     assert_eq!(
-        id_for_copy(bare, "ID"),
+        sy_model::id::with_id_for_copy(bare, "ID"),
         "---\nname: a\ndescription: d\nmetadata:\n  id: ID\n  tier: cross-cutting\n---\n\n# A\n"
     );
     let meta = "---\nname: a\ndescription: d\nmetadata:\n  author: x\n---\n";
     assert_eq!(
-        id_for_copy(meta, "ID"),
+        sy_model::id::with_id_for_copy(meta, "ID"),
         "---\nname: a\ndescription: d\nmetadata:\n  id: ID\n  tier: cross-cutting\n  author: x\n---\n"
     );
     let tiered = "---\nname: a\ndescription: d\nmetadata:\n  tier: hub\n---\n";
-    assert!(!id_for_copy(tiered, "ID").contains("cross-cutting"));
+    assert!(!sy_model::id::with_id_for_copy(tiered, "ID").contains("cross-cutting"));
     // Not a skill: the model's own rule.
     assert_eq!(
-        id_for_copy("# Notes\n", "ID"),
+        sy_model::id::with_id_for_copy("# Notes\n", "ID"),
         sy_model::id::with_id("# Notes\n", "ID")
     );
 }
@@ -516,4 +516,63 @@ fn real_catalog_items_are_read_at_their_pins_and_pass_the_create_gate() {
         failing.extend(issues);
     }
     assert_eq!(failing, Vec::<String>::new());
+}
+
+/// D291: a fitted skill's note is written beside it, the skill and its pin stay as they came, and
+/// an existing workspace finds only the skills with no note.
+#[test]
+fn a_fitted_skill_keeps_its_pin_and_its_note_passes_the_create_gate() {
+    use crate::fit::{self, Fit};
+    let f = fixture();
+    let s = started(&f);
+    let (copies, _) = super::copies(&f.catalog, &[key("skills/pdf")], &f.cx, DATE).unwrap();
+    let only: Vec<Copy> = copies.iter().map(|(_, c)| c.clone()).collect();
+    let plain = build(&s.spec, &only, DATE).unwrap();
+    let fits = ["pdf", "brand"].map(|n| Fit {
+        skill: n.to_owned(),
+        changes: vec!["Work at an expert's level: skip the basics.".to_owned()],
+    });
+    let plan = fit::place(plain.clone(), &fits, &s.spec.id).unwrap();
+    let added: Vec<&str> = plan
+        .files
+        .iter()
+        .filter(|x| !plain.files.iter().any(|y| y == *x))
+        .map(|x| x.path.as_str())
+        .collect();
+    // Only the note: nothing for a skill that wasn't copied, and no other file changed.
+    assert_eq!(added, ["04-preferences/skills/pdf.md"]);
+    assert_eq!(gate(&plan), Vec::<String>::new());
+
+    let shown = preview(&plan, &copies, Vec::new());
+    let skills = shown.groups.iter().find(|g| g.id == "skills").unwrap();
+    let row = skills.rows.iter().find(|r| r.path == added[0]).unwrap();
+    assert_eq!(
+        (row.origin.as_str(), row.from.as_str()),
+        ("yours", "How a skill fits you")
+    );
+
+    let out = tempfile::tempdir().unwrap();
+    let write = |plan: &Plan, name: &str| {
+        let dest = out.path().join(name);
+        crate::write(plan, None, &dest).unwrap();
+        dest
+    };
+    let dest = write(&plan, "fitted");
+    let bare = write(&plain, "plain");
+    let pin = |root: &Path| {
+        let lock = std::fs::read_to_string(root.join("sources.lock")).unwrap();
+        let lock = sy_model::sources::parse(&lock).unwrap();
+        let entry = lock
+            .entries
+            .into_iter()
+            .find(|e| e.item.path == "skills/pdf");
+        entry.unwrap().check(root).unwrap()
+    };
+    // The skill has no `metadata` of its own, so Create adds a block: that isn't a hand edit.
+    assert_eq!(pin(&bare), sy_model::sources::HashCheck::Matches);
+    assert_eq!(pin(&dest), sy_model::sources::HashCheck::Matches);
+    assert_eq!(fit::unfitted(&dest).unwrap(), vec![]);
+    let bare = fit::unfitted(&bare).unwrap();
+    assert_eq!(bare.len(), 1);
+    assert_eq!(bare[0].0, "pdf");
 }

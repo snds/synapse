@@ -202,7 +202,7 @@ fn drafts() -> &'static Mutex<std::collections::BTreeSet<String>> {
 }
 
 /// A draft is a quick pass: the smallest Claude model, and two minutes at most.
-const DRAFT: crate::bridge::RunOptions = crate::bridge::RunOptions {
+pub(crate) const DRAFT: crate::bridge::RunOptions = crate::bridge::RunOptions {
     claude_model: Some("haiku"),
     timeout: Some(std::time::Duration::from_secs(120)),
 };

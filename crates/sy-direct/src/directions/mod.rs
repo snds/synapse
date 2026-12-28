@@ -322,6 +322,15 @@ impl<'a> Directory<'a> {
         })
     }
 
+    /// The person's note on a skill, read right after its `SKILL.md` (SEA-155, D291); none when
+    /// they have none.
+    fn note(&self, skill_file: &str) -> Option<Step> {
+        self.full(
+            &sy_model::skill_note::of(skill_file)?,
+            "how that skill should work here: it wins where the two differ",
+        )
+    }
+
     /// A step read only for context: the cheaper of the item's L1 (when its summary is fresh) and
     /// its file in full. A file no larger than its summary as read (the text under the item's
     /// path) is read whole, since the summary would cost more and say less. The text an L1 step
@@ -387,6 +396,7 @@ impl<'a> Directory<'a> {
             Some(s) => out.push(s),
             None => missing.push(self.skill_file(item)),
         }
+        out.extend(self.note(&self.skill_file(item)));
     }
 
     /// The direction for one target, made at `now`.
@@ -532,6 +542,11 @@ pub fn for_request(inputs: Inputs, request: &str, now: &str) -> Result<ItemDirec
         match step {
             Some(s) => steps.push(s),
             None => missing.push(path.clone()),
+        }
+        // A skill that only loads before it may be read as a summary; its note is for doing the
+        // work, so it comes with the skills the request matched.
+        if matched {
+            steps.extend(d.note(path));
         }
     }
     dedup(&mut steps);
