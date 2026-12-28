@@ -15,7 +15,7 @@
 //!   taking it isn't one of the choices.
 
 use super::*;
-use sy_model::sources::integration::{Held, held};
+use sy_model::sources::integration::{Held, held, leave_stack};
 use sy_model::sources::{HashCheck, LockEntry, Mode};
 use sy_write::Change as FileChange;
 
@@ -390,6 +390,7 @@ pub fn update(
         return Err(format!("{} has no part {ghost}", i.name));
     }
     unmute(&mut new, &i);
+    super::wording::tidy(&mut i);
     new.integrations.retain(|x| x.id != i.id);
     new.integrations.push(i.clone());
     let mut out = Added {
@@ -418,6 +419,7 @@ pub fn remove(
     let i = find(lock, id)?.clone();
     let mut new = lock.clone();
     new.integrations.retain(|x| x.id != id);
+    leave_stack(&mut new, id);
     let shared = |source: &str, path: &str| {
         new.integrations.iter().any(|o| {
             let mut parts = o.parts.iter();

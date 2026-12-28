@@ -17,6 +17,7 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 
 use super::{ItemKind, SourcesLock};
+use crate::words::forms;
 
 /// What an agent would use a part as.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -201,6 +202,64 @@ pub struct Part {
     pub held: Option<Held>,
 }
 
+/// A name a request can call an integration by, and the parts it loads.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Name {
+    pub text: String,
+    pub parts: Vec<String>,
+}
+
+/// Whether a phrase is enough for an integration to lead, or only to be suggested.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Strength {
+    Strong,
+    Weak,
+}
+
+/// Where a phrase came from. Nothing learned ever changes a person's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Origin {
+    /// The repository's own words.
+    Source,
+    /// Drafted by a model and approved by the person.
+    Suggested,
+    /// Typed or changed by the person.
+    Person,
+    /// Shared from this device's learned list.
+    Learned,
+}
+
+/// Words in a request that make an integration fit.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Phrase {
+    pub text: String,
+    pub strength: Strength,
+    pub origin: Origin,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<String>,
+    /// The phrase this is another wording of. It has that phrase's parts and none of its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stands_for: Option<String>,
+}
+
+fn yes() -> bool {
+    true
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde passes a reference.
+fn is_yes(v: &bool) -> bool {
+    *v
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde passes a reference.
+fn is_no(v: &bool) -> bool {
+    !*v
+}
+
 /// One repository a person added.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -216,6 +275,22 @@ pub struct Integration {
     pub projects: Projects,
     /// On in chats outside projects.
     pub chats: bool,
+    /// "Prefer when it fits": it leads, and the workspace skill for the same job backs it up.
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub lead_when_fits: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub names: Vec<Name>,
+    /// Its names count only after "use", "using", "with" or "via", as for one called Motion.
+    #[serde(default, skip_serializing_if = "is_no")]
+    pub name_is_everyday_word: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub phrases: Vec<Phrase>,
+    /// Phrases that say a request isn't for it, unless the request names it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub not_for: Vec<String>,
+    /// Workspace skills that do the same job, by name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub covers: Vec<String>,
     pub review: Review,
     pub permissions: Permissions,
     pub parts: Vec<Part>,
@@ -276,17 +351,113 @@ pub fn item_on(lock: &SourcesLock, source: &str, path: &str) -> Option<bool> {
     (picked || (holds && !adopted())).then_some(false)
 }
 
+/// What an integration's names and phrases get wrong. `parts` holds its parts' ids.
+fn wording<'a>(i: &'a Integration, parts: &BTreeSet<&str>) -> impl Iterator<Item = String> + 'a {
+    let mut out = Vec::new();
+    let mut listed = |what: &str, text: &str, ids: &[String]| {
+        if ids.is_empty() {
+            out.push(format!("{what} {text} loads no part"));
+        }
+        let gone = ids.iter().filter(|p| !parts.contains(p.as_str()));
+        out.extend(gone.map(|p| format!("{what} {text} loads {p}, which isn't one of its parts")));
+    };
+    for n in &i.names {
+        listed("the name", &n.text, &n.parts);
+    }
+    for p in i.phrases.iter().filter(|p| p.stands_for.is_none()) {
+        listed("the phrase", &p.text, &p.parts);
+    }
+    let mut seen = BTreeSet::new();
+    for p in &i.phrases {
+        if !seen.insert(forms(&p.text)) {
+            out.push(format!("the phrase {} is listed twice", p.text));
+        }
+        let Some(of) = &p.stands_for else { continue };
+        if !p.parts.is_empty() {
+            out.push(format!(
+                "the phrase {} stands for {of}, so it lists no parts",
+                p.text
+            ));
+        }
+        let same = |x: &&Phrase| x.stands_for.is_none() && forms(&x.text) == forms(of);
+        if !i.phrases.iter().any(|x| same(&x)) {
+            out.push(format!(
+                "the phrase {} stands for {of}, which isn't one of its phrases",
+                p.text
+            ));
+        }
+    }
+    out.into_iter()
+}
+
+/// The id that stands for the workspace's own skills in the stack.
+pub const WORKSPACE: &str = "workspace";
+
+/// What the stack gets wrong: an id twice, one that is no integration's, or no `workspace`.
+fn stack_problems(lock: &SourcesLock) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut seen = BTreeSet::new();
+    for id in lock.stack.iter().flatten() {
+        if !seen.insert(id.as_str()) {
+            out.push(format!("the stack: {id} is in it twice"));
+        }
+        if id != WORKSPACE && !lock.integrations.iter().any(|i| i.id == *id) {
+            out.push(format!("the stack: {id} isn't an integration"));
+        }
+    }
+    if !lock.stack.is_empty() && !seen.contains(WORKSPACE) {
+        out.push("the stack: workspace is missing".to_owned());
+    }
+    out
+}
+
+/// Puts a new integration in the stack: right below the lowest integration, so it never takes the
+/// lead from one the person already ordered. The first one goes right above the workspace.
+pub fn join_stack(lock: &mut SourcesLock, id: &str) {
+    if lock.stack.iter().flatten().any(|x| x == id) {
+        return;
+    }
+    if lock.stack.is_empty() {
+        lock.stack.push(vec![WORKSPACE.to_owned()]);
+        let mut ids: Vec<String> = lock.integrations.iter().map(|i| i.id.clone()).collect();
+        ids.sort();
+        for (n, x) in ids.into_iter().filter(|x| x != id).enumerate() {
+            lock.stack.insert(n, vec![x]);
+        }
+    }
+    let lowest = |e: &Vec<String>| e.iter().any(|x| x != WORKSPACE);
+    let at = lock.stack.iter().rposition(lowest).map(|n| n + 1);
+    let above = || {
+        lock.stack
+            .iter()
+            .position(|e| e.iter().any(|x| x == WORKSPACE))
+    };
+    let at = at.or_else(above).unwrap_or(0);
+    lock.stack.insert(at, vec![id.to_owned()]);
+}
+
+/// Takes an integration out of the stack. With none left, there is no stack.
+pub fn leave_stack(lock: &mut SourcesLock, id: &str) {
+    for e in &mut lock.stack {
+        e.retain(|x| x != id);
+    }
+    lock.stack.retain(|e| !e.is_empty());
+    if lock.stack.iter().flatten().all(|x| x == WORKSPACE) {
+        lock.stack.clear();
+    }
+}
+
 /// What a lock's integrations get wrong: two with one id, two parts with one id, or a source the
 /// lock doesn't have.
 pub(super) fn problems(lock: &SourcesLock) -> Vec<String> {
-    let mut out = Vec::new();
+    let mut out = stack_problems(lock);
     let mut seen = BTreeSet::new();
     for (n, i) in lock.integrations.iter().enumerate() {
         let at = format!("integration {} ({})", n + 1, i.id);
         if !seen.insert(i.id.as_str()) {
             out.push(format!("{at}: another integration already has this id"));
         }
-        if i.id == "workspace" {
+        if i.id == WORKSPACE {
             out.push(format!("{at}: that id stands for the workspace itself"));
         }
         for s in i.sources() {
@@ -300,6 +471,7 @@ pub(super) fn problems(lock: &SourcesLock) -> Vec<String> {
                 out.push(format!("{at}: two parts are named {}", p.id));
             }
         }
+        out.extend(wording(i, &parts).map(|p| format!("{at}: {p}")));
     }
     out
 }

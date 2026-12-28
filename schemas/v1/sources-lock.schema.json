@@ -52,6 +52,18 @@
         }
       }
     },
+    "stack": {
+      "type": "array",
+      "description": "What leads when several fit a request, top first. Each entry holds ids that load together: an integration's, or workspace for the workspace's own skills. Every id is in it once.",
+      "items": {
+        "type": "array",
+        "minItems": 1,
+        "uniqueItems": true,
+        "items": {
+          "$ref": "urn:sy:schema:v1:common#/$defs/slug"
+        }
+      }
+    },
     "integrations": {
       "type": "array",
       "description": "The repositories a person added, sorted by id: which parts, where each is on, and what it may do. An item in an integration's source is on only when it is one of its parts that's on.",
@@ -117,6 +129,119 @@
           "chats": {
             "type": "boolean",
             "description": "On in chats outside projects."
+          },
+          "lead_when_fits": {
+            "type": "boolean",
+            "default": true,
+            "description": "It leads when it fits a request, and the workspace skill for the same job backs it up."
+          },
+          "names": {
+            "type": "array",
+            "description": "What a request can call it by.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "text",
+                "parts"
+              ],
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200,
+                  "description": "The name."
+                },
+                "parts": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": {
+                    "$ref": "urn:sy:schema:v1:common#/$defs/slug"
+                  },
+                  "description": "The parts it loads, by id."
+                }
+              }
+            }
+          },
+          "name_is_everyday_word": {
+            "type": "boolean",
+            "default": false,
+            "description": "Its names count only after use, using, with or via."
+          },
+          "phrases": {
+            "type": "array",
+            "description": "Words in a request that make it fit.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "text",
+                "strength",
+                "origin"
+              ],
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200,
+                  "description": "The phrase, as written."
+                },
+                "strength": {
+                  "enum": [
+                    "strong",
+                    "weak"
+                  ],
+                  "description": "A strong phrase lets it lead. A weak one only suggests it."
+                },
+                "origin": {
+                  "enum": [
+                    "source",
+                    "suggested",
+                    "person",
+                    "learned"
+                  ],
+                  "description": "The repository's own words, a model's draft the person approved, the person's, or shared from a device's learned list. Nothing learned changes a person's."
+                },
+                "parts": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": {
+                    "$ref": "urn:sy:schema:v1:common#/$defs/slug"
+                  },
+                  "description": "The parts it loads, by id."
+                },
+                "stands_for": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200,
+                  "description": "The phrase this is another wording of. It has that phrase's parts and lists none."
+                }
+              }
+            }
+          },
+          "not_for": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A phrase that says a request isn't for it."
+            },
+            "description": "Phrases that make it step back, unless the request names it."
+          },
+          "covers": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A workspace skill's name."
+            },
+            "description": "Workspace skills that do the same job."
           },
           "review": {
             "enum": [

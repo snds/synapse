@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use sy_index::sources::{Listed, SourceIndex};
 use sy_model::sources::Mode;
-use sy_model::sources::integration::{Group, Held};
+use sy_model::sources::integration::{Group, Held, Origin, Strength};
 
 use super::*;
 
@@ -140,7 +140,7 @@ fn only_picked_parts_reach_an_agent_and_a_new_one_upstream_does_not() {
         on: Some(false),
         ..Settings::default()
     };
-    let off = set(&lock, &id, &off).unwrap().lock;
+    let off = set(&lock, &id, &off, &Requests::default()).unwrap().lock;
     assert_eq!(live(&off, &paths), [false; 3]);
 
     // Its files were never taken, so it goes through the gate first.
@@ -148,7 +148,11 @@ fn only_picked_parts_reach_an_agent_and_a_new_one_upstream_does_not() {
         "parts": {"skill-tdd": {"on": true}}
     }))
     .unwrap();
-    assert!(set(&lock, &id, &on).unwrap_err().starts_with(NEEDS_FILES));
+    assert!(
+        set(&lock, &id, &on, &Requests::default())
+            .unwrap_err()
+            .starts_with(NEEDS_FILES)
+    );
 }
 
 #[test]
@@ -207,9 +211,14 @@ fn a_group_permission_covers_its_parts_and_null_follows_the_group_again() {
     let lock = lock_of(&w.add(&SourcesLock::default(), &w.what()).unwrap());
     let id = lock.integrations[0].id.clone();
     let change = |lock: &SourcesLock, v: serde_json::Value| {
-        set(lock, &id, &serde_json::from_value(v).unwrap())
-            .unwrap()
-            .lock
+        set(
+            lock,
+            &id,
+            &serde_json::from_value(v).unwrap(),
+            &Requests::default(),
+        )
+        .unwrap()
+        .lock
     };
     let tool = |lock: &SourcesLock| {
         let i = &lock.integrations[0];
@@ -238,7 +247,7 @@ fn a_group_permission_covers_its_parts_and_null_follows_the_group_again() {
     assert_eq!((i.chats, i.review), (false, Review::Off));
     // A project's title isn't an id: the lock can be public.
     let titled = serde_json::from_value(serde_json::json!({"projects": ["Secret plan"]})).unwrap();
-    assert!(set(&lock, &id, &titled).is_err());
+    assert!(set(&lock, &id, &titled, &Requests::default()).is_err());
 }
 
 /// Adds everything, then writes the proposal's files as applying it would.
@@ -449,7 +458,13 @@ fn a_quarantined_copy_moves_aside_and_comes_back_as_a_kept_version() {
     write(&w.d.path().join("up"), "skills/tdd/SKILL.md", TDD2);
     assert_eq!(found(&w, &q), []);
     let on = serde_json::from_value(serde_json::json!({"parts": {"skill-tdd": {"on": true}}}));
-    let e = set(&q, &q.integrations[0].id, &on.unwrap()).unwrap_err();
+    let e = set(
+        &q,
+        &q.integrations[0].id,
+        &on.unwrap(),
+        &Requests::default(),
+    )
+    .unwrap_err();
     assert!(e.contains("Restore"), "{e}");
 
     let back = held(&w, &q, "skill-tdd", None).unwrap();
@@ -506,4 +521,114 @@ fn removing_an_integration_takes_what_was_quarantined_too() {
     assert!(after.entries.is_empty());
     let aside = w.root().join("_archive/quarantined/skills/tdd/SKILL.md");
     assert!(!aside.exists());
+}
+
+#[test]
+fn a_new_integration_takes_a_name_and_goes_below_the_ones_already_ordered() {
+    let w = ws(&[("skills/tdd/SKILL.md", TDD), ("skills/tdd/LICENSE", MIT)]);
+    let lock = added(&w);
+    let i = &lock.integrations[0];
+    assert_eq!(lock.stack, [vec![i.id.clone()], vec!["workspace".into()]]);
+    assert_eq!(i.names[0].parts, ["skill-tdd"]);
+    assert!(i.phrases.is_empty(), "none without a yes");
+
+    let mut two = lock.clone();
+    let mut other = two.integrations[0].clone();
+    other.id = "other".into();
+    two.integrations.push(other);
+    two.stack = vec![vec!["workspace".into()], vec![i.id.clone()]];
+    join_stack(&mut two, "other");
+    assert_eq!(two.stack[2], ["other"]);
+
+    let what = wording::arrange(&lock, &[vec!["workspace".into()]]);
+    assert!(what.unwrap_err().contains("leaves out"));
+    let below = [vec!["workspace".to_owned()], vec![i.id.clone()]];
+    assert_eq!(wording::arrange(&lock, &below).unwrap().lock.stack, below);
+
+    let (p, _) = update::remove(&w.root(), &lock, &i.id, "_archive", "2026-12-28").unwrap();
+    let left = p.changes.iter().find(|c| c.path == FILE).unwrap();
+    assert!(!String::from_utf8_lossy(&left.after).contains("stack"));
+}
+
+#[test]
+fn a_phrase_is_tested_once_and_a_changed_one_is_the_persons() {
+    let w = ws(&[("skills/tdd/SKILL.md", TDD), ("skills/tdd/LICENSE", MIT)]);
+    let lock = added(&w);
+    let id = lock.integrations[0].id.clone();
+    write(
+        &w.root(),
+        "02-shared-references/skill-routing-cases.jsonl",
+        "{\"utterance\": \"fix the failing tests\"}\n{\"utterance\": \"make a chart\"}\n",
+    );
+    let requests = Requests::read(&w.root());
+    let change = |lock: &SourcesLock, v: serde_json::Value| {
+        let to = serde_json::from_value(serde_json::json!({ "phrases": v })).unwrap();
+        set(lock, &id, &to, &requests).map(|e| e.lock)
+    };
+    let one = serde_json::json!([
+        {"text": "test first", "parts": ["skill-tdd"], "origin": "suggested"},
+        {"text": "failing test", "parts": ["skill-tdd"], "origin": "suggested"},
+        {"text": "testing", "parts": ["skill-tdd"]},
+        {"text": "red green refactor", "stands_for": "Test First"}
+    ]);
+    let lock = change(&lock, one).unwrap();
+    let kept = |l: &SourcesLock| {
+        let all = l.integrations[0].phrases.iter();
+        all.map(|p| (p.strength, p.origin)).collect::<Vec<_>>()
+    };
+    assert_eq!(
+        kept(&lock),
+        [
+            (Strength::Strong, Origin::Suggested),
+            (Strength::Weak, Origin::Suggested),
+            (Strength::Weak, Origin::Person),
+            (Strength::Strong, Origin::Person)
+        ],
+        "a common phrase and a single word are weak"
+    );
+    let by_hand = serde_json::json!([
+        {"text": "test first", "parts": ["skill-tdd"]},
+        {"text": "failing test", "parts": ["skill-tdd"], "strength": "strong"}
+    ]);
+    assert_eq!(
+        kept(&change(&lock, by_hand).unwrap()),
+        [
+            (Strength::Strong, Origin::Suggested),
+            (Strength::Strong, Origin::Person)
+        ]
+    );
+    for bad in [
+        serde_json::json!([{"text": "for the", "parts": ["skill-tdd"]}]),
+        serde_json::json!([{"text": "test first", "parts": []}]),
+        serde_json::json!([{"text": "test first", "parts": ["ghost"]}]),
+        serde_json::json!([{"text": "red green", "stands_for": "test first"}]),
+    ] {
+        assert!(change(&lock, bad.clone()).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn a_plain_word_is_a_careful_name() {
+    for (name, everyday) in [
+        ("Motion", true),
+        ("linear", true),
+        ("OpenUI", false),
+        ("Three.js", false),
+        ("Leeward Tools", false),
+    ] {
+        assert_eq!(wording::everyday(name), everyday, "{name}");
+    }
+}
+
+#[test]
+fn the_repositorys_own_words_are_offered() {
+    let skill =
+        "---\nname: tdd\ndescription: Use for \"test first\" work, or \"tests\".\n---\nGo.\n";
+    let pack =
+        r#"{"name":"up","version":"1.0.0","keywords":["red-green-refactor","tdd","Test-First"]}"#;
+    let w = ws(&[("skills/tdd/SKILL.md", skill), ("package.json", pack)]);
+    let seen = look::look(&w.what().location, None, &w.cx).unwrap();
+    let got = wording::offered(&seen, &Requests::default());
+    let got: Vec<&str> = got.iter().map(|p| p.text.as_str()).collect();
+    assert_eq!(got, ["test first", "red green refactor"]);
 }
