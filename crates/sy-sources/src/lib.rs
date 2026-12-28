@@ -801,7 +801,11 @@ impl Engine {
                     let before: teach::Before =
                         serde_json::from_value(before.clone()).map_err(|e| e.to_string())?;
                     let said = router.said(request, &project, &caller);
-                    let aside = now.corrected(request, &before, &said);
+                    let earlier = teach::Earlier {
+                        said: router.said(&before.request, &project, &caller),
+                        held: router.held(&before.request, &project, &caller),
+                    };
+                    let aside = now.corrected(request, &before, &earlier, &said);
                     caller.set_aside.extend(aside);
                 }
                 let aside = caller.set_aside.clone();

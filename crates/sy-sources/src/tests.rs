@@ -423,6 +423,49 @@ fn corrections_and_answers_are_kept_on_this_device_without_the_request() {
 }
 
 #[test]
+fn asking_for_a_held_back_integration_says_which_phrase_held_it_back() {
+    let w = ws();
+    write(&w.up, "LICENSE", MIT);
+    let add = json!({
+        "location": w.up.to_string_lossy(),
+        "phrases": [{ "text": "Generative kits", "origin": "source", "parts": ["skill-tdd"] }],
+    });
+    w.apply(&w.call("integrations_add", add));
+    let i = w.call("integrations_list", json!({}))["integrations"][0].clone();
+    let (id, name) = (i["id"].as_str().unwrap(), i["name"].as_str().unwrap());
+    let ask = |chat: &str, request: &str, before: Value| {
+        w.call(
+            "integrations_fit",
+            json!({ "request": request, "project": "outside", "chat": chat, "before": before }),
+        )
+    };
+    let first = ask("a", "Make generative kits", json!(null));
+    let led = first["fit"]["leads"][0]["phrase"].clone();
+
+    // The learned step back holds the phrase as the led event wrote it.
+    let dir = w.engine.device.join("routing-learned");
+    let key = sy_model::device::key(&w.engine.root);
+    let back = json!({ "version": 1, "changes": [
+        { "item": id, "phrase": led, "change": "step-back", "state": "confirmed", "chats": 3 },
+    ] });
+    std::fs::write(dir.join(format!("{key}.json")), back.to_string()).unwrap();
+    let held = ask("b", "Make generative kits", json!(null));
+    assert!(held["fit"]["leads"].as_array().is_none_or(Vec::is_empty));
+
+    let before = json!({ "request": "Make generative kits", "led": [] });
+    ask("b", &format!("Use {name}"), before);
+    // Asking again after turning it down teaches nothing about the words of that request.
+    let no = json!({ "request": format!("Don't use {name}"), "led": [] });
+    ask("c", &format!("Use {name}"), no);
+
+    let all = events(&w);
+    let missed: Vec<&Value> = all.iter().filter(|e| e["kind"] == "named-missed").collect();
+    assert_eq!(missed[0]["phrase"], led);
+    assert_eq!(missed[1]["phrase"], json!(null));
+    assert!(missed.iter().all(|e| e.get("runs").is_none()));
+}
+
+#[test]
 fn an_employers_work_leaves_no_word_codes() {
     let w = ws();
     write(&w.up, "LICENSE", MIT);
