@@ -5,6 +5,7 @@ import type { Fetched } from "../generated/Fetched.ts";
 import type { ItemKey } from "../generated/ItemKey.ts";
 import type { Placement } from "../generated/Placement.ts";
 import type { PreviewRow } from "../generated/PreviewRow.ts";
+import type { SkillFit } from "../generated/SkillFit.ts";
 
 /** One catalog item as the service names it. */
 export const keyOf = (p: { source: string; path: string }): ItemKey => ({ source: p.source, path: p.path });
@@ -19,6 +20,14 @@ export function kept(placements: Placement[], dropped: ReadonlySet<string>): Ite
 
 /** The placements whose files have to be fetched (copies); links are read in place. */
 export const copiesOf = (placements: Placement[]): Placement[] => placements.filter((p) => p.mode === "copy");
+
+const NOTE = /^04-preferences\/skills\/([^/]+)\.md$/;
+
+/** The skill a row's note is for (D291), or null for any other row. */
+export const notedSkill = (r: PreviewRow): string | null => NOTE.exec(r.path)?.[1] ?? null;
+
+/** The fits to write: all but the ones left out. */
+export const keptFits = (fits: SkillFit[], without: ReadonlySet<string>): SkillFit[] => fits.filter((f) => !without.has(f.skill));
 
 /** Each group's heading (SY-87). */
 export const GROUP_TITLE: Record<string, string> = {

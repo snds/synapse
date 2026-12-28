@@ -6,6 +6,7 @@
 /// The model version this crate implements.
 pub const MODEL_VERSION: &str = "1.0";
 
+pub mod device;
 pub mod dialect;
 pub mod id;
 pub mod layout;
@@ -15,7 +16,9 @@ pub mod node;
 pub mod notice;
 pub mod schema;
 pub mod seed;
+pub mod skill_note;
 pub mod sources;
 pub mod text;
 pub mod validity;
 pub mod values;
+pub mod words;

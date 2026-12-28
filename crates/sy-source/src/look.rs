@@ -138,6 +138,9 @@ pub struct Look {
     pub description: Option<String>,
     pub licence: String,
     pub parts: Vec<Part>,
+    /// What its packages say they are about, the most common first.
+    #[serde(skip)]
+    pub keywords: Vec<String>,
     pub companions: Vec<Companion>,
     pub checks: Vec<Check>,
     /// Whether it can be added: no check says stop.
@@ -203,10 +206,24 @@ pub fn look(location: &str, git_ref: Option<&str>, cx: &Context) -> Result<Look,
         description: f.about,
         licence: own,
         parts: f.parts,
+        keywords: common(&f.keywords),
         companions,
         checks,
         can_add,
     })
+}
+
+/// Each keyword once, the most common first.
+fn common(all: &[String]) -> Vec<String> {
+    let mut seen: Vec<(&String, usize)> = Vec::new();
+    for k in all {
+        match seen.iter_mut().find(|(x, _)| *x == k) {
+            Some((_, n)) => *n += 1,
+            None => seen.push((k, 1)),
+        }
+    }
+    seen.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+    seen.into_iter().map(|(k, _)| k.clone()).collect()
 }
 
 type Opened = (std::path::PathBuf, Option<String>, Option<tree::Held>);
@@ -228,6 +245,7 @@ struct Found {
     about: Option<String>,
     readme: String,
     parts: Vec<Part>,
+    keywords: Vec<String>,
     /// The home each package names for itself: its name, then the address.
     homes: Vec<(String, String)>,
     /// What a package's own `os` list says: `name: darwin, linux`.
@@ -437,6 +455,9 @@ fn npm(root: &Path, dir: &str, path: &str, f: &mut Found) {
     if let Some(h) = home {
         f.homes.push((name.clone(), h));
     }
+    let words = v.get("keywords").and_then(Value::as_array);
+    let words = words.into_iter().flatten().filter_map(Value::as_str);
+    f.keywords.extend(words.map(str::to_owned));
     if let Some(os) = v.get("os").and_then(Value::as_array) {
         let os = os
             .iter()

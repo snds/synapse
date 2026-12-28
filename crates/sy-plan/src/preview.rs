@@ -354,7 +354,7 @@ fn group_of(path: &str) -> (&'static str, String) {
             row,
         );
     }
-    let g = if path.starts_with("03-skills/") {
+    let g = if path.starts_with("03-skills/") || path.starts_with(crate::fit::DIR) {
         "skills"
     } else if path == sy_model::sources::FILE
         || path == "06-context/change-ledger.jsonl"
@@ -488,7 +488,11 @@ pub fn preview(plan: &Plan, copies: &[(BundleItem, Copy)], fallbacks: Vec<Fallba
                 .map(|(_, r)| r.clone())
                 .collect();
             // The contract first, then the person's files, then the hidden ones (an app's pointer).
-            rows.sort_by_key(|r| (r.path != "AGENTS.md", r.path.starts_with('.')));
+            rows.sort_by_key(|r| {
+                // The notes on how skills fit the person lead their group: they're new to them.
+                let note = r.path.starts_with(&format!("{}/", crate::fit::DIR));
+                (r.path != "AGENTS.md", !note, r.path.starts_with('.'))
+            });
             PreviewGroup {
                 id: (*g).to_owned(),
                 files: rows.iter().map(|r| r.files.len() as u32).sum(),

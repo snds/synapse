@@ -430,6 +430,7 @@ const ALLOWED: &[&str] = &[
     "integrations_list",
     "integrations_add",
     "integrations_set",
+    "integrations_order",
     "integrations_check",
     "integrations_update",
     "integrations_hold",

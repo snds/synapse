@@ -569,3 +569,30 @@ fn a_route_file_that_doesnt_read_fails_the_check() {
     apply(root, &p);
     assert!(!routes::verify(root, &parse(root).paths).fails());
 }
+
+/// D291: a note on a skill is read right after it, by name or by request, and only when it exists.
+#[test]
+fn a_persons_note_on_a_skill_is_read_right_after_it() {
+    let ws = workspace();
+    let root = ws.path();
+    let steps = |by: &dyn Fn(Inputs) -> Result<directions::ItemDirections, String>| -> Vec<String> {
+        let r = parse(root);
+        let d = by(r.inputs(root)).unwrap();
+        d.direction.steps.into_iter().map(|s| s.path).collect()
+    };
+    let named = |i: Inputs| directions::for_item(i, "color", NOW);
+    let asked = |i: Inputs| directions::for_request(i, "a dark-mode palette please", NOW);
+    let before = steps(&named);
+    assert_eq!(before.last().unwrap(), "03-skills/color/SKILL.md");
+    write(
+        root,
+        "04-preferences/skills/color.md",
+        "# How I use color\n",
+    );
+    // A note on a skill that only loads before this one stays out of a request for this one.
+    write(root, "04-preferences/skills/base.md", "# How I use base\n");
+    let mut want = before;
+    want.push("04-preferences/skills/color.md".to_owned());
+    assert_eq!(steps(&named), want);
+    assert_eq!(steps(&asked), want);
+}
