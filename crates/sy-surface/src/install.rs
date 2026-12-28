@@ -219,8 +219,18 @@ fn generated_skill(workspace: &Path, s: &SkillRef) -> String {
         "\"{}\"",
         description.replace('\\', "\\\\").replace('"', "\\\"")
     );
+    // The person's note on it, when they have one (D291).
+    let note = sy_model::skill_note::of(&s.path)
+        .filter(|n| workspace.join(n).is_file())
+        .map(|n| {
+            format!(
+                " Then read `{}/{n}`: where the two differ, follow that.",
+                workspace.display()
+            )
+        })
+        .unwrap_or_default();
     format!(
-        "---\nname: {}\ndescription: {quoted}\n---\n\n{GENERATED}\nThis skill lives in your workspace. Read `{}/{}` and follow it.\n",
+        "---\nname: {}\ndescription: {quoted}\n---\n\n{GENERATED}\nThis skill lives in your workspace. Read `{}/{}` and follow it.{note}\n",
         s.name,
         workspace.display(),
         s.path

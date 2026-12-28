@@ -7,6 +7,7 @@ import type { ItemKey } from "@/generated/ItemKey";
 import type { Placement } from "@/generated/Placement";
 import type { Preview } from "@/generated/Preview";
 import type { PreviewRow } from "@/generated/PreviewRow";
+import type { SkillFit } from "@/generated/SkillFit";
 import { startApi } from "@/mock/start";
 import { rememberWorkspace } from "@/mock/settings";
 
@@ -28,18 +29,24 @@ const all = (): Placement[] => (startApi("start_plan", { start: "designer", name
 const find = (k: ItemKey): Placement | undefined => all().find((p) => p.source === k.source && p.path === k.path);
 
 /** As the engine orders a group: the contract, then the person's files, then the hidden ones. */
-const rank = (p: string): number => (p === "AGENTS.md" ? 0 : p.startsWith(".") ? 2 : 1);
+const rank = (p: string): number => (p === "AGENTS.md" ? 0 : p.startsWith("04-preferences/skills/") ? 1 : p.startsWith(".") ? 3 : 2);
+
+const fitted = new Map<string, SkillFit[]>();
+const FITS = [
+  ["Work at an expert's level: skip the basics.", "Use design terms, not developer ones."],
+  ["Lead with the answer, then the trade-offs."],
+];
 
 const CHECKS = ["done-gate", "close-out", "plan-ahead", "self-improve"];
 function groupOf(path: string): [string, string] {
   const m = /^03-skills\/([^/]+)\//.exec(path);
   if (m) return [CHECKS.includes(m[1]) ? "connectors" : "skills", `03-skills/${m[1]}/`];
-  if (path.startsWith("03-skills/")) return ["skills", path];
+  if (path.startsWith("03-skills/") || path.startsWith("04-preferences/skills/")) return ["skills", path];
   if (["sources.lock", "06-context/change-ledger.jsonl", "workspace.json", ".gitignore"].includes(path)) return ["connectors", path];
   return ["contract", path];
 }
 
-function preview(spec: { defaults?: string[]; name?: string }, keep: ItemKey[]): Preview {
+function preview(spec: { defaults?: string[]; name?: string }, keep: ItemKey[], fits: SkillFit[] = []): Preview {
   const persona = (spec.defaults ?? []).includes("design-tokens") ? "designer" : "blank";
   const plan = startApi("start_plan", { start: persona, name: spec.name ?? "You" }) as Plan;
   const rows = new Map<string, PreviewRow & { group: string }>();
@@ -74,6 +81,13 @@ function preview(spec: { defaults?: string[]; name?: string }, keep: ItemKey[]):
       rows.set(`~${p.name}`, { group: "connectors", path: p.name, origin: "link", from, licence: p.licence, key: { source: p.source, path: p.path }, commit: p.commit, files: [], bytes: 0, lead: "", text: "", tokens: 0 });
     }
   }
+  for (const f of fits) {
+    if (!kept.some((p) => p.mode === "copy" && p.name === f.skill && p.name !== FAILS)) continue;
+    const text = `# How I use ${f.skill}\n\n${f.changes.map((c) => `- ${c}`).join("\n")}\n`;
+    const at = `04-preferences/skills/${f.skill}.md`;
+    add(at, "yours", "How a skill fits you", text.length);
+    rows.get(at)!.text = text;
+  }
   if (kept.length) add("sources.lock", "yours", "Where the catalog items came from", 400);
   const groups = ["contract", "skills", "connectors"]
     .map((id) => {
@@ -97,14 +111,25 @@ export function previewApi(method: string, p: Record<string, unknown>): unknown 
       return r;
     }
     case "start_preview":
-      return { ...preview((p.spec ?? {}) as { defaults?: string[] }, (p.keep ?? []) as ItemKey[]), errors: [] };
+      return { ...preview((p.spec ?? {}) as { defaults?: string[] }, (p.keep ?? []) as ItemKey[], (p.fits ?? []) as SkillFit[]), errors: [] };
     case "start_write": {
       const dest = String(p.dest ?? "");
       if (!/^\//.test(dest)) throw new Error("pick a full path for the new workspace");
-      const shown = preview((p.spec ?? {}) as { defaults?: string[] }, (p.keep ?? []) as ItemKey[]);
+      const shown = preview((p.spec ?? {}) as { defaults?: string[] }, (p.keep ?? []) as ItemKey[], (p.fits ?? []) as SkillFit[]);
       rememberWorkspace(dest);
       return { dest, files: shown.files, errors: [], git: p.git === false ? null : { commit: "3f9c2e1b7d0a4e6f8c2b1a9d7e5f3c1b0a2d4e6f" }, fallbacks: shown.fallbacks };
     }
+    // How the first copied skills fit the person (D291): done at once in the sample.
+    case "skills_fit": {
+      const copies = ((p.keep ?? []) as ItemKey[]).map(find).filter((x): x is Placement => !!x && x.mode === "copy" && x.name !== FAILS);
+      if (!copies.length) return { run: null };
+      const id = `fit-${fitted.size + 1}`;
+      fitted.set(id, copies.slice(0, 2).map((x, i) => ({ skill: x.name, changes: FITS[i] })));
+      const now = new Date().toISOString();
+      return { run: { id, account: "claude-code@usual", kind: "claude-code", scope: { item: null, label: "how your skills fit you" }, state: "done", started: now, ended: now, events: [], answer: null } };
+    }
+    case "skills_fitted":
+      return { fits: fitted.get(String(p.run)) ?? [] };
     default:
       return undefined;
   }

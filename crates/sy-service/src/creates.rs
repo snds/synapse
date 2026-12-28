@@ -83,6 +83,58 @@ fn kept(params: &Value) -> Result<Vec<sy_plan::preview::ItemKey>, String> {
     }
 }
 
+/// The notes on skills to write (`fits`), made safe again here: the app sends them back, so they
+/// are read as any agent's answer is (D291). Only a skill being copied can have one.
+fn fits(params: &Value, copies: &[sy_plan::start::Copy]) -> Result<Vec<sy_plan::fit::Fit>, String> {
+    match params.get("fits") {
+        None | Some(Value::Null) => Ok(Vec::new()),
+        Some(v) if v.is_array() => Ok(sy_plan::fit::parse(
+            &v.to_string(),
+            &skills(copies)
+                .into_iter()
+                .map(|(n, _)| n)
+                .collect::<Vec<_>>(),
+        )),
+        Some(_) => Err("fits: a list of skills and their changes".to_owned()),
+    }
+}
+
+/// Each copied skill's name and its `SKILL.md`.
+fn skills(copies: &[sy_plan::start::Copy]) -> Vec<(String, String)> {
+    copies
+        .iter()
+        .filter_map(|c| {
+            let name = c.place.as_deref()?.strip_prefix("03-skills/")?;
+            let main = c.files.iter().find(|f| f.path == "SKILL.md")?;
+            Some((name.trim_end_matches('/').to_owned(), main.text.clone()))
+        })
+        .collect()
+}
+
+/// What a fit reads for a setup: what the person said, and each skill it copies. None when they
+/// said nothing about their work (a starter kit picked with only a name) or nothing is copied.
+pub fn to_fit(params: &Value) -> Result<Option<ToFit>, String> {
+    to_fit_in(params, &catalog_context()?)
+}
+
+/// What the person said, and each skill's name with its `SKILL.md`.
+pub type ToFit = (
+    std::collections::BTreeMap<String, String>,
+    Vec<(String, String)>,
+);
+
+pub(crate) fn to_fit_in(params: &Value, cx: &sy_source::Context) -> Result<Option<ToFit>, String> {
+    let Some(about) = sy_plan::fit::about(&spec(params)?.set) else {
+        return Ok(None);
+    };
+    let catalog = sy_source::catalog::Catalog::builtin().map_err(|e| e.join("; "))?;
+    let date = chrono::Local::now().format("%Y-%m-%d").to_string();
+    let (copies, _) = sy_plan::preview::copies(&catalog, &kept(params)?, cx, &date)?;
+    let only: Vec<_> = copies.into_iter().map(|(_, c)| c).collect();
+    let skills = skills(&only);
+    Ok((!skills.is_empty()).then_some((about, skills)))
+}
+
 /// The spec's plan with the kept catalog items, and those that fell back to links.
 fn planned(
     params: &Value,
@@ -95,6 +147,7 @@ fn planned(
     let (copies, fallbacks) = preview::copies(&catalog, &kept(params)?, cx, &date)?;
     let only: Vec<_> = copies.iter().map(|(_, c)| c.clone()).collect();
     let plan = preview::build(&spec, &only, &date)?;
+    let plan = sy_plan::fit::place(plan, &fits(params, &only)?, &spec.id)?;
     let shown = preview::preview(&plan, &copies, fallbacks);
     Ok((plan, shown))
 }
@@ -102,9 +155,9 @@ fn planned(
 /// Preview and write (L6.7; SY-87, SY-88), after a pick, a tailored setup or blank:
 /// - `start_fetch {item}`: reads one catalog item at its pin into the cache (the network, once),
 ///   and says how it went, so the app shows progress and failures item by item.
-/// - `start_preview {spec, keep}`: every file the write makes, grouped, with origins and licences,
+/// - `start_preview {spec, keep, fits?}`: every file the write makes, grouped, with origins and licences,
 ///   the items that fell back to links, and the Create gate on a trial copy.
-/// - `start_write {spec, keep, dest, git}`: the same plan written in one step through Create's
+/// - `start_write {spec, keep, fits?, dest, git}`: the same plan written in one step through Create's
 ///   writer into a new empty folder, then a first commit and the gate.
 pub fn preview(method: &str, params: &Value) -> Result<Value, String> {
     preview_in(method, params, &catalog_context()?)

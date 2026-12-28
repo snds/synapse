@@ -11,7 +11,7 @@ This folder is {{whose}}: notes, skills, projects and what's been learned, in pl
 
 ## Finding the right skill
 
-Each skill is a folder in `03-skills/` with a `SKILL.md`. Its `metadata.triggers` say which requests it's for. Load a skill only when one of its triggers is in the request; load its hub first (`metadata.hub`), then the skill. Never read every skill, or `03-skills/skills.registry.json` whole.
+Each skill is a folder in `03-skills/` with a `SKILL.md`. Its `metadata.triggers` say which requests it's for. Load a skill only when one of its triggers is in the request; load its hub first (`metadata.hub`), then the skill. Never read every skill, or `03-skills/skills.registry.json` whole. Some skills have a note in `04-preferences/skills/<skill>.md`: how that skill should work here. Read it right after the skill; where the two differ, follow the note.
 
 If the `sy` command is installed, `sy route . "<the request>"` lists the skills to load, in order. For a chat that can't read files, paste `.agents/context-pack.md` instead.
 

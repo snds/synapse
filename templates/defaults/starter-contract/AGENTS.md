@@ -18,7 +18,7 @@ Answer first. One idea per sentence. Ordinary words; explain a term the first ti
 |---|---|
 | `01-frameworks/` | How things are done here: the rules for writing skills, and other methods |
 | `03-skills/` | Skills, one folder each, with a `SKILL.md` |
-| `04-preferences/` | How I like to work |
+| `04-preferences/` | How I like to work. A note in `04-preferences/skills/<skill>.md` says how that skill should work for me: read it right after the skill, and follow it where the two differ |
 | `06-context/` | The facts that matter every session, memory, decisions and the session log |
 | `07-projects/` | One folder per project, each with its handoff file |
 | `08-knowledge/` | What's been learned and stays true |

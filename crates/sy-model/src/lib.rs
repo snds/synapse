@@ -16,6 +16,7 @@ pub mod node;
 pub mod notice;
 pub mod schema;
 pub mod seed;
+pub mod skill_note;
 pub mod sources;
 pub mod text;
 pub mod validity;
