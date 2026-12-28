@@ -48,6 +48,7 @@ APP="$HOME/Applications/$(python3 -c 'import json;print(json.load(open("brand/br
 ditto "target/release/bundle/access/$(basename "$APP")" "$APP"
 "$APP/Contents/MacOS/sy-access" autostart on
 "$APP/Contents/MacOS/sy-access" register admin "$APP/Contents/MacOS/sy-access"
+sleep 5   # the first start of a newly signed program takes a moment
 "$APP/Contents/MacOS/sy-access" status
 ```
 

@@ -53,11 +53,13 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 LABEL = "design.snds.sy.access-renew"
 DEFAULT_DAYS = 3
+START_SECONDS = 15
 CARRIED = "is accepted there too"
 NOT_REGISTERED = "isn't registered as"
 
@@ -202,8 +204,13 @@ def started(app: Path) -> bool:
     """Restart the access process from app, then check it opened the keychain."""
     if run([str(program(app)), "autostart", "on"]).returncode:
         return False
-    s = run([str(program(app)), "status"])
-    return s.returncode == 0 and "keychain" in s.stdout
+    # launchd returns before the program listens, and macOS checks a newly signed one first.
+    for _ in range(START_SECONDS):
+        s = run([str(program(app)), "status"])
+        if s.returncode == 0:
+            return "keychain" in s.stdout
+        time.sleep(1)
+    return False
 
 
 def notify(text: str) -> None:
@@ -307,6 +314,23 @@ def self_test() -> int:
     ok("the timer runs hourly and at login, and notifies on failure",
        p["Label"] == LABEL and p["RunAtLoad"] is True and p["StartInterval"] == 3600
        and p["ProgramArguments"][-1] == "--notify" and "/x/Access.xcodeproj" in p["ProgramArguments"])
+    global run
+    real_run, real_sleep, answers = run, time.sleep, []
+
+    def fake(cmd, **kw):
+        code, said = (0, "") if cmd[1] == "autostart" else answers.pop(0) if len(answers) > 1 else answers[0]
+        return subprocess.CompletedProcess(cmd, code, said, "")
+
+    run, time.sleep = fake, lambda s: None
+    try:
+        answers[:] = [(1, ""), (1, ""), (0, "the data protection keychain")]
+        ok("a slow start is waited for", started(Path("/x/A.app")))
+        answers[:] = [(1, "")]
+        ok("a program that never answers didn't start", not started(Path("/x/A.app")))
+        answers[:] = [(0, "memory only")]
+        ok("one that can't open the keychain didn't start", not started(Path("/x/A.app")))
+    finally:
+        run, time.sleep = real_run, real_sleep
     print("all passed" if not fails else f"{fails} failed")
     return 1 if fails else 0
 
