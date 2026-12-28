@@ -615,6 +615,21 @@ impl Router {
         )
     }
 
+    /// The integration and phrase pairs in a request that would lead on their own.
+    pub fn held(
+        &self,
+        utterance: &str,
+        project: &Project,
+        caller: &Caller,
+    ) -> Vec<(String, String)> {
+        let Some(known) = &self.known else {
+            return Vec::new();
+        };
+        let (learned, caller) = known.learned(caller);
+        let here = known.here(utterance, project, &caller, &learned);
+        order::held(utterance, &here, &caller)
+    }
+
     /// The plain answers, changed to follow an order.
     fn integrated(&self, plain: Route, known: &Known, order: Order) -> Route {
         let parts = known.loaded(&order);

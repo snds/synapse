@@ -569,6 +569,23 @@ pub fn said<'a>(
     out
 }
 
+/// The integration and phrase pairs in a request that would lead on their own, even when a learned
+/// step back, an earlier correction or a higher integration kept them from it.
+pub fn held(request: &str, integrations: &[Integration], caller: &Caller) -> Vec<(String, String)> {
+    let r = Request::read(request);
+    let mut out = Vec::new();
+    for i in integrations {
+        for p in phrases(i, caller).iter().filter(|p| p.strong) {
+            let pair = (i.id.clone(), p.main());
+            let there = !find(&forms(&p.text), &r.words).is_empty();
+            if there && !out.contains(&pair) {
+                out.push(pair);
+            }
+        }
+    }
+    out
+}
+
 /// The order for a request. `integrations` holds only the ones that are on here.
 pub fn order(
     request: &str,

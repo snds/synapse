@@ -57,6 +57,14 @@ pub struct Before {
     pub led: Vec<(String, String)>,
 }
 
+/// What the router says about the request before.
+pub struct Earlier {
+    /// The integrations and skills it named.
+    pub said: Vec<Named>,
+    /// The integration and phrase pairs in it that would lead on their own.
+    pub held: Vec<(String, String)>,
+}
+
 /// One request's notes, saved together.
 pub struct Now<'a> {
     pub device: &'a Path,
@@ -89,6 +97,7 @@ impl Now<'_> {
         &mut self,
         request: &str,
         before: &Before,
+        earlier: &Earlier,
         said: &[Named],
     ) -> Vec<(String, String)> {
         let standing = STANDING.iter().any(|p| has(request, p));
@@ -113,15 +122,25 @@ impl Now<'_> {
         }
         for s in wanted.iter().filter(|s| s.integration) {
             if before.led.iter().all(|(item, _)| *item != s.item) {
-                let mut e = self.note("named-missed", &s.item, None);
-                e.standing = standing;
-                // Nobody's work words are kept from an employer's repo, not even as codes.
-                let runs = if self.employer {
+                // It had the phrase and still didn't lead, so this speaks against what held it back.
+                let had = earlier.held.iter().filter(|(item, _)| *item == s.item);
+                let mut had: Vec<Option<&str>> = had.map(|(_, p)| Some(p.as_str())).collect();
+                let known = !had.is_empty() || earlier.said.iter().any(|e| e.item == s.item);
+                if had.is_empty() {
+                    had.push(None);
+                }
+                // Only words no phrase covers can teach one. Nobody's work words are kept from an
+                // employer's repo, not even as codes.
+                let runs = if self.employer || known {
                     Vec::new()
                 } else {
                     runs(&before.request)
                 };
-                self.events.push((e, runs));
+                for phrase in had {
+                    let mut e = self.note("named-missed", &s.item, phrase);
+                    e.standing = standing;
+                    self.events.push((e, runs.clone()));
+                }
             }
         }
         aside
