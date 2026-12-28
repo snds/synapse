@@ -304,3 +304,52 @@ fn a_part_whose_licence_changed_is_paused_and_may_do_nothing() {
     assert_eq!(part(i), (json!(false), json!("always")));
     assert_eq!(i["parts"][0]["copy"], "here");
 }
+
+#[test]
+fn a_chat_is_told_what_fits_and_can_read_its_files() {
+    let w = ws();
+    write(&w.up, "LICENSE", MIT);
+    write(
+        &w.up,
+        "skills/tdd/references/red.md",
+        "Write it red first.\n",
+    );
+    let add = json!({
+        "location": w.up.to_string_lossy(),
+        "phrases": [{ "text": "failing test first", "parts": ["skill-tdd"] }],
+    });
+    w.apply(&w.call("integrations_add", add));
+    let id = w.call("integrations_list", json!({}))["integrations"][0]["id"].clone();
+    let fit = |request: &str, project: &str| {
+        let ask = json!({ "request": request, "project": project, "can_ask": "card" });
+        w.call("integrations_fit", ask)["fit"].clone()
+    };
+    let one = fit("Write a failing test first", "outside");
+    assert_eq!(one["leads"][0]["lead"], id);
+    let text = one["parts"][0]["text"].as_str().unwrap();
+    assert!(text.contains("name: tdd"), "{text}");
+    let none = fit("Water the plants", "p1");
+    assert_eq!((&none["leads"], &none["parts"]), (&json!([]), &json!([])));
+
+    let read = |file: Option<&str>| {
+        let ask = json!({ "id": id, "part": "skill-tdd", "file": file });
+        w.engine.call("integrations_part", &ask)
+    };
+    let main = read(None).unwrap();
+    assert_eq!(main["file"], "SKILL.md");
+    assert_eq!(main["files"], json!(["SKILL.md", "references/red.md"]));
+    let red = read(Some("references/red.md")).unwrap();
+    assert_eq!(red["text"], "Write it red first.\n");
+    assert_eq!(red["hash"], main["hash"]);
+    assert!(read(Some("../../sources.lock")).is_err());
+
+    let hold = json!({ "id": id, "parts": { "skill-tdd": "quarantined" } });
+    w.apply(&w.call("integrations_hold", hold));
+    assert!(read(None).is_err());
+    assert_eq!(
+        fit("Write a failing test first", "outside")["parts"]
+            .as_array()
+            .map_or(0, Vec::len),
+        0
+    );
+}

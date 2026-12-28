@@ -240,6 +240,59 @@ pub const METHODS: &[Method] = &[
         params: &[],
     },
     Method {
+        name: "integrations_fit",
+        about: "Which integration fits a request, by fixed rules: what leads, what backs it up, and each skill to follow with its text. ask is a term that was probably meant and wasn't close enough; ask the person. leads is empty when none does, and fit is null when none is on there.",
+        effect: Effect::Reads,
+        params: &[
+            (
+                "request",
+                "string",
+                true,
+                "What the person asked, word for word.",
+            ),
+            (
+                "project",
+                "string",
+                false,
+                "The project's id, or outside for a chat in none.",
+            ),
+            ("chat", "string", false, "The chat's id."),
+            (
+                "can_ask",
+                "string",
+                false,
+                "How a question can be shown: card, line or none.",
+            ),
+            (
+                "set_aside",
+                "array",
+                false,
+                "Integration and phrase pairs this chat turned down.",
+            ),
+            (
+                "employer",
+                "boolean",
+                false,
+                "The work is in an employer's repository, or one nobody could identify.",
+            ),
+        ],
+    },
+    Method {
+        name: "integrations_part",
+        about: "What one part holds, from this device's copy: its text files and its hash, and one file's text. Works offline. A part that is paused, held or set to never isn't read.",
+        effect: Effect::Reads,
+        params: &[
+            ("id", "string", true, "The integration's id."),
+            ("part", "string", true, "The part's id."),
+            (
+                "file",
+                "string",
+                false,
+                "A file in it; its own first page when left out.",
+            ),
+        ],
+    },
+    Method {
         name: "integrations_remove",
         about: "Remove an integration, as one proposal: its settings, links, and copies. A copy someone edited stays.",
         effect: Effect::Proposes,
@@ -705,6 +758,46 @@ impl Engine {
                 let all = integrations_json(&lock, &seen, &self.copies());
                 Ok(json!({ "integrations": all, "failed": failed }))
             }
+            "integrations_fit" => {
+                let asking: sy_route::integrations::Asking =
+                    serde_json::from_value(params.clone()).map_err(|e| e.to_string())?;
+                let (project, caller) = asking.split();
+                let router = sy_route::Router::load_on(root, &self.device);
+                let route = router.route_for(s("request")?, &project, &caller);
+                Ok(json!({ "fit": route.integrated.map(|i| fit_json(root, &i)) }))
+            }
+            "integrations_part" => {
+                let lock = self.lock_or_new()?;
+                let i = lock
+                    .integrations
+                    .iter()
+                    .find(|i| Some(i.id.as_str()) == opt("id"))
+                    .ok_or("no such integration")?;
+                let p = i
+                    .parts
+                    .iter()
+                    .find(|p| Some(p.id.as_str()) == opt("part"))
+                    .ok_or("no such part")?;
+                let seen = checks::read(&self.checks_path());
+                let all = integrations_json(&lock, &seen, &self.copies());
+                let mut here = all.iter().filter(|v| v["id"] == json!(i.id));
+                let mut parts = here
+                    .next()
+                    .and_then(|v| v["parts"].as_array())
+                    .into_iter()
+                    .flatten();
+                let now = parts.find(|v| v["id"] == json!(p.id));
+                if !p.on || now.is_none_or(|v| v["allowed"] == json!(Permission::Never)) {
+                    return Err(format!("{} isn't in use", p.name));
+                }
+                let copies = self.copies();
+                let at = match copies.place(&lock, i, p) {
+                    Place::Workspace(at) => Some(root.join(at)),
+                    _ => copies.found(&lock, i, p),
+                };
+                let at = at.ok_or("its copy isn't on this device yet")?;
+                read_part(&at, opt("file"))
+            }
             "integrations_set" => {
                 let to: Settings = serde_json::from_value(
                     params
@@ -1010,6 +1103,85 @@ fn integrations_json(lock: &SourcesLock, seen: &checks::Checks, copies: &Copies)
     };
     lock.integrations.iter().map(one).collect()
 }
+
+/// The most text one answer carries for a file: enough for any skill, and little enough to send.
+const MAX_TEXT: u64 = 200_000;
+
+/// A file's text, when it is text and not too big.
+fn text_of(at: &Path) -> Option<String> {
+    let small = std::fs::metadata(at).is_ok_and(|m| m.is_file() && m.len() <= MAX_TEXT);
+    small.then(|| std::fs::read_to_string(at).ok()).flatten()
+}
+
+/// What `integrations_fit` answers: the order, and each part with a skill's text.
+fn fit_json(root: &Path, i: &sy_route::integrations::Integrated) -> Value {
+    let part = |p: &sy_route::integrations::Loaded| {
+        let mut v = json!(p);
+        let skill = p.path.as_deref().filter(|_| p.kind == "skill");
+        v["text"] = json!(skill.and_then(|at| text_of(&root.join(at))));
+        v
+    };
+    json!({
+        "leads": i.order.leads,
+        "load": i.order.load,
+        "suggest": i.order.suggest,
+        "ask": i.order.ask,
+        "lines": i.lines,
+        "parts": i.parts.iter().map(part).collect::<Vec<_>>(),
+    })
+}
+
+/// The text files under a folder, by path inside it.
+fn text_files(dir: &Path, under: &str, out: &mut Vec<String>) {
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let rel = format!("{under}{}", e.file_name().to_string_lossy());
+        let path = e.path();
+        // The entry's own type, which doesn't follow a link.
+        match e.file_type() {
+            Ok(t) if t.is_dir() => text_files(&path, &format!("{rel}/"), out),
+            Ok(t) if t.is_file() => {
+                let kind = path.extension().and_then(|x| x.to_str());
+                if kind.is_some_and(|x| TEXT_FILES.contains(&x)) {
+                    out.push(rel);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// A part's text files, its hash, and one of the files. Links are left out: what they lead to isn't
+/// the part's.
+fn read_part(at: &Path, file: Option<&str>) -> Result<Value, String> {
+    let hash = sy_model::sources::content_hash(at).map_err(|e| e.to_string())?;
+    let mut files = Vec::new();
+    if at.is_file() {
+        files.extend(at.file_name().map(|n| n.to_string_lossy().into_owned()));
+    } else {
+        text_files(at, "", &mut files);
+        files.sort();
+    }
+    let first = ["SKILL.md", "README.md", "index.md"];
+    let named = first.iter().find(|n| files.iter().any(|f| f == *n));
+    let file = match file {
+        // Only a file the walk listed is read, so no path leads out of the part.
+        Some(f) if !files.iter().any(|x| x == f) => return Err(format!("it has no file {f}")),
+        Some(f) => Some(f.to_owned()),
+        None => named.map(|n| (*n).to_owned()).or(files.first().cloned()),
+    };
+    let text = file.as_ref().and_then(|f| {
+        let one = if at.is_file() {
+            at.to_path_buf()
+        } else {
+            at.join(f)
+        };
+        text_of(&one)
+    });
+    Ok(json!({ "hash": hash, "files": files, "file": file, "text": text }))
+}
+
+/// Files a chat can read as words.
+const TEXT_FILES: [&str; 8] = ["md", "mdx", "mdc", "txt", "json", "yaml", "yml", "toml"];
 
 /// The fence a proposal that adopts items is saved with: Synapse's own, less what the gate grants
 /// each of them. Synapse's service saves its adoptions with the same one.

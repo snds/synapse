@@ -122,13 +122,7 @@ pub struct Known {
 }
 
 impl Known {
-    /// Reads the lock. None when it has no integration.
-    pub fn load(root: &Path, warnings: &mut Vec<String>) -> Option<Known> {
-        let device = sy_model::device::device_dir().unwrap_or_default();
-        Known::on_device(root, &device, warnings)
-    }
-
-    /// [`Known::load`], with the device's folder given.
+    /// Reads the lock, with this device's folder given. None when it has no integration.
     pub fn on_device(root: &Path, device: &Path, warnings: &mut Vec<String>) -> Option<Known> {
         let text = std::fs::read_to_string(root.join(FILE)).ok()?;
         let lock = match sy_model::sources::parse(&text) {

@@ -22,6 +22,7 @@ sy-harness = { path = "../sy-harness" }
 sy-index = { path = "../sy-index" }
 sy-model = { path = "../sy-model" }
 sy-plan = { path = "../sy-plan" }
+sy-route = { path = "../sy-route" }
 sy-source = { path = "../sy-source" }
 sy-write = { path = "../sy-write" }
 
