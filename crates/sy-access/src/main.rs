@@ -371,11 +371,7 @@ fn serve(args: &[String]) -> Result<(u8, String), String> {
     let data = data(args)?;
     // Item 6: tokens are kept in the vault, its class keys in the platform's own store.
     let tokens = match sy_access::vault::platform(&data) {
-        Ok(keys) => daemon::TokenStore::with_vault(sy_access::vault::Vault::new(
-            &data,
-            keys,
-            sy_access::vault::PRESENCE_DEFAULT,
-        )),
+        Ok(keys) => daemon::TokenStore::with_vault(sy_access::vault::Vault::new(&data, keys)),
         Err(e) => {
             eprintln!("sy-access: tokens are held in memory only: {e}");
             daemon::TokenStore::default()

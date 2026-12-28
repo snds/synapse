@@ -250,7 +250,7 @@ The two-week run on all three devices (A1) starts once this is on the Macs.
 
 ### 6. Secure storage
 
-- **Mac:** Keychain items in Synapse's access group, this device only; two class keys wrapped by a Secure Enclave key. The personal class unlocks with your session; the employer class needs Touch ID, held for the presence interval (8 hours by default), then wiped.
+- **Mac:** Keychain items in Synapse's access group, this device only; two class keys wrapped by a Secure Enclave key. Every class unlocks with your session (D288).
 - **Windows:** an encrypted vault file, not Credential Manager (any program running as you can read that); its keys behind a non-exportable TPM key; the employer class unlocks through the Hello passkey D93 already uses. The Windows PC holds personal identities only.
 - **Builds on D93:** the device data key Stage 2 made stays; class keys are added beside it.
 - **Memory hygiene:** locked pages, wiped on drop, types that can't be printed; no crash dumps. **Leak tests (A6).**
@@ -259,8 +259,8 @@ The two-week run on all three devices (A1) starts once this is on the Macs.
 
 - **The vault:** one sealed file per identity class (`access/vault/<class>.sealed`), XChaCha20-Poly1305 under that class's key. The class is in the associated data. Identities' names are sealed too. Each write goes to a temporary file first, then a rename.
 - **What it keeps:** each identity's token and, after an MCP sign-in, what renews it. `sy-access token set` and the MCP sign-in keep a token when the policy names the identity, in that identity's class. A renewed token goes back where the old one was. `token clear` removes it from memory and the vault. A token is read back only from the class the policy names now.
-- **Mac:** each class key is 32 random bytes, wrapped by a Secure Enclave key (ECIES, P-256). The wrapped key is a data protection keychain item in the access process's own default group, this device only. The personal class's Secure Enclave key opens with your session. Every other class's key needs presence (Touch ID or your password), and stays open for the presence interval (8 hours), then its key and its tokens are wiped from memory. This needs the signed bundle with its profile (`scripts/bundle-access.py`, bundle id `design.snds.sy.access`). A bare program gets `-34018`, and `status` names the fix.
-- **Linux:** a key file per class in the access folder, readable only by you. Any program running as you can read it too, so it keeps the personal class only and refuses any class that needs presence.
+- **Mac:** each class key is 32 random bytes, wrapped by a Secure Enclave key (ECIES, P-256). The wrapped key is a data protection keychain item in the access process's own default group, this device only. Every class's Secure Enclave key opens with your session ([D288](../plan/decisions.md#d288), 2026-12-27; before that, every class but the personal one asked for Touch ID every 8 hours). A key kept the old way moves over the next time you sign in to that class, asking for Touch ID that one time; until then, reading it fails with why and never prompts. This needs the signed bundle with its profile (`scripts/bundle-access.py`, bundle id `design.snds.sy.access`). A bare program gets `-34018`, and `status` names the fix.
+- **Linux:** a key file per class in the access folder, readable only by you. Any program running as you can read it too, so it keeps the personal class only and refuses every other.
 - **Windows:** with item 17 (the TPM key and Hello, above). Until then tokens stay in memory there, as before.
 - **Fails closed:** a file that doesn't open with this device's key is an error with a fix, never an empty vault. Without secure storage the process says that tokens are held in memory only.
 - **Still to do:** locked pages and no crash dumps (they need `mlock` and `setrlimit`, which the workspace's no-`unsafe` rule keeps out for now), A6's leak tests on a running process, and the Windows half.
@@ -474,7 +474,7 @@ The access plan's screens, in the app's place for them (D84): **Identities** (pr
 
 - **Who asks:** the app's shell, as the access process's `ui` role, as for "ask first" (D199). An agent's `sy` is a helper and can't see or change any of it. The background service never relays it. The access process runs every sign-in itself, so no token reaches the app. Its answers say only whether a token and an SSH key are on this device.
 - **Each identity's row** adds what's on this device:
-  - the token: kept and renewing, kept with its expiry, held until the process stops, locked until you confirm it's you (a presence class isn't opened just to show this), or not connected;
+  - the token: kept and renewing, kept with its expiry, held until the process stops, or not connected;
   - the SSH key: kept here, in your own agent, or none.
 - **Connect** (or **Reconnect**, when something is already here):
   - **GitHub:** for an identity with `github_app = "<client id>"` in the policy, it starts the device flow. The row shows the code to type and the page to type it at. When you've typed it, the access process checks the token belongs to the identity's account and is within its limits (S11), then keeps it with its refresh token (D209). A sign-in to another account is refused, and nothing is kept.

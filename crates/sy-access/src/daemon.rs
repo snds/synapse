@@ -305,8 +305,7 @@ pub type Tokens = std::sync::Arc<TokenStore>;
 #[derive(Default)]
 pub struct TokenStore {
     held: std::sync::Mutex<std::collections::BTreeMap<String, Held>>,
-    /// Each held identity's class, so a renewed token is kept in the same one and a class that
-    /// closes (its presence interval over) takes its tokens out of memory.
+    /// Each held identity's class, so a renewed token is kept in the same one.
     class_of: std::sync::Mutex<std::collections::BTreeMap<String, String>>,
     vault: Option<crate::vault::Vault>,
 }
@@ -336,34 +335,13 @@ impl TokenStore {
         self.held.lock()
     }
 
-    /// Takes the tokens of every class whose presence interval is over out of memory.
-    fn close_expired(&self, now: std::time::Instant) {
-        let Some(v) = &self.vault else { return };
-        let closed = v.close_expired(now);
-        if closed.is_empty() {
-            return;
-        }
-        let (Ok(mut held), Ok(mut class_of)) = (self.held.lock(), self.class_of.lock()) else {
-            return;
-        };
-        class_of.retain(|id, c| {
-            let keep = !closed.contains(c);
-            if !keep {
-                held.remove(id);
-            }
-            keep
-        });
-    }
-
     /// Puts `identity`'s kept token in memory if it isn't there: from the vault, in `class`.
     pub fn load(&self, identity: &str, class: &str) -> Result<(), String> {
-        let now = std::time::Instant::now();
-        self.close_expired(now);
         if self.held.lock().is_ok_and(|h| h.contains_key(identity)) {
             return Ok(());
         }
         let Some(v) = &self.vault else { return Ok(()) };
-        if let Some(h) = v.get(identity, class, now)? {
+        if let Some(h) = v.get(identity, class)? {
             self.remember(identity, Some(class), h);
         }
         Ok(())
@@ -382,9 +360,7 @@ impl TokenStore {
     /// is a vault. Returns whether it was kept; an Err says why it wasn't (it is still held).
     pub fn keep(&self, identity: &str, class: Option<&str>, held: Held) -> Result<bool, String> {
         let kept = match (&self.vault, class) {
-            (Some(v), Some(c)) => v
-                .put(identity, c, &held, std::time::Instant::now())
-                .map(|()| true),
+            (Some(v), Some(c)) => v.put(identity, c, &held).map(|()| true),
             _ => Ok(false),
         };
         self.remember(identity, class, held);
@@ -402,7 +378,7 @@ impl TokenStore {
             m.remove(identity);
         }
         if let Some(v) = &self.vault {
-            any |= v.remove(identity, std::time::Instant::now())?;
+            any |= v.remove(identity)?;
         }
         Ok(any)
     }
@@ -1014,10 +990,9 @@ fn ssh_keep(ctx: &Ctx, method: &str, params: &mut Value) -> Result<Value, String
         .map(|i| i.class.clone())
         .ok_or_else(|| format!("no identity {identity} in the policy"))?;
     let name = crate::ssh::vault_name(&identity);
-    let now = std::time::Instant::now();
     if method == "ssh.forget" {
         let kept = match ctx.tokens.vault() {
-            Some(v) => v.remove(&name, now)?,
+            Some(v) => v.remove(&name)?,
             None => false,
         };
         let p = crate::ssh::key_path(&ctx.data, &identity);
@@ -1057,13 +1032,12 @@ fn ssh_keep(ctx: &Ctx, method: &str, params: &mut Value) -> Result<Value, String
                 expires_at: None,
                 renewal: None,
             },
-            now,
         )?;
     }
     let kept = ctx
         .tokens
         .vault()
-        .and_then(|v| v.get(&name, &class, now).ok().flatten())
+        .and_then(|v| v.get(&name, &class).ok().flatten())
         .is_some();
     let p = crate::ssh::write_public(&ctx.data, &identity, &public)?;
     Ok(json!({"identity": identity, "public_key": p.display().to_string(), "private_kept": kept}))
@@ -1138,7 +1112,7 @@ fn ssh_session(ctx: &Ctx, s: &Session, p: SshSession) -> Value {
     }
     let name = crate::ssh::vault_name(&id);
     let kept = match ctx.tokens.vault() {
-        Some(v) => match v.get(&name, &identity.class, std::time::Instant::now()) {
+        Some(v) => match v.get(&name, &identity.class) {
             Ok(k) => k,
             Err(e) => {
                 return refused(

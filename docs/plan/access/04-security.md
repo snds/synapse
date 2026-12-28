@@ -93,8 +93,7 @@ Callers are never trusted. Synapse's own helper programs are trusted code, but t
 - **Keychain items in Synapse's access group.** Only programs signed with Synapse's developer team ID can read them.
 - **Marked "this device only."** They never sync to iCloud Keychain and never restore to another Mac from a backup.
 - **Two vault keys, one per class, wrapped by a Secure Enclave key.**
-  - **Personal class key:** unlocks with your login session.
-  - **Employer class key:** needs Touch ID or your password. It stays in memory for the presence interval (8 hours by default), then it is wiped.
+  - Both unlock with your login session ([D288](../decisions.md#d288)).
 
 **Windows:**
 
@@ -129,7 +128,6 @@ Callers are never trusted. Synapse's own helper programs are trusted code, but t
   - Rules can limit identities by surface, for example "Cursor may use personal identities only."
   - The log records the surface for every decision.
 - **Presence checks** (Touch ID, Windows Hello or password) are required for:
-  - the first use of an employer identity in each interval
   - every `sy as` override
   - adding or removing identities, devices or rules
   - accepting a policy change that came from another device

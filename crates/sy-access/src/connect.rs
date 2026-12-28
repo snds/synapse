@@ -226,7 +226,7 @@ fn browser(data: &Path, tokens: &Tokens, identity: &Identity, now: i64) -> Attem
 pub fn forget(data: &Path, tokens: &Tokens, id: &str) -> Result<Value, String> {
     let token = tokens.forget(id)?;
     let ssh = match tokens.vault() {
-        Some(v) => v.remove(&crate::ssh::vault_name(id), std::time::Instant::now())?,
+        Some(v) => v.remove(&crate::ssh::vault_name(id))?,
         None => false,
     };
     let public = crate::ssh::key_path(data, id);
@@ -241,37 +241,26 @@ pub fn forget(data: &Path, tokens: &Tokens, id: &str) -> Result<Value, String> {
 }
 
 /// What the app shows per identity: whether a token and an SSH key are here, never their values.
-/// A class that needs presence isn't opened for this; its token shows as `locked`.
 pub fn view(data: &Path, tokens: &Tokens, identity: &Identity) -> Value {
-    let now = std::time::Instant::now();
     let held = tokens.lock().ok().and_then(|t| {
         t.get(&identity.id)
             .map(|h| (h.expires_at, h.renewal.is_some()))
     });
-    let open = tokens
+    let kept = tokens
         .vault()
-        .is_none_or(|v| v.is_open(&identity.class, now));
-    let kept = if open {
-        tokens
-            .vault()
-            .and_then(|v| v.get(&identity.id, &identity.class, now).ok().flatten())
-            .map(|h| (h.expires_at, h.renewal.is_some()))
-    } else {
-        None
-    };
+        .and_then(|v| v.get(&identity.id, &identity.class).ok().flatten())
+        .map(|h| (h.expires_at, h.renewal.is_some()));
     let (token, (expires_at, renews)) = match (kept, held) {
         (Some(k), _) => ("kept", k),
         (None, Some(h)) => ("held", h),
-        (None, None) if !open => ("locked", (None, false)),
-        _ => ("none", (None, false)),
+        (None, None) => ("none", (None, false)),
     };
-    let ssh_kept = open
-        && tokens.vault().is_some_and(|v| {
-            v.get(&crate::ssh::vault_name(&identity.id), &identity.class, now)
-                .ok()
-                .flatten()
-                .is_some()
-        });
+    let ssh_kept = tokens.vault().is_some_and(|v| {
+        v.get(&crate::ssh::vault_name(&identity.id), &identity.class)
+            .ok()
+            .flatten()
+            .is_some()
+    });
     let ssh = if ssh_kept {
         "kept"
     } else if crate::ssh::key_path(data, &identity.id).is_file() {
