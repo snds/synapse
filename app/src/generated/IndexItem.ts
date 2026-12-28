@@ -21,7 +21,7 @@ dir: string | null, state: ItemState,
  * Which switch decided it: the whole source, its plugin, its own switch, its category, or a
  * marketplace plugin nobody turned on, or its lifecycle state (parked, archived, deleted).
  */
-by: "source" | "plugin" | "item" | "category" | "not-turned-on" | "parked" | "archived" | "deleted", 
+by: "source" | "plugin" | "item" | "category" | "not-turned-on" | "integration" | "parked" | "archived" | "deleted", 
 /**
  * True only when `state` is `on`.
  */

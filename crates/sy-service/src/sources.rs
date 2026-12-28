@@ -1187,6 +1187,22 @@ pub fn call(
             )
             .call(method, params)
         }
+        // Adding and changing an integration are the standalone engine's too, saved as proposals
+        // in this service's own store.
+        "integrations_list" | "integrations_add" | "integrations_set" => {
+            let store = store.ok_or("this service keeps no proposals")?;
+            let mut answer = sy_sources::Engine::with(
+                &root,
+                paths.cache.clone(),
+                Store::at(store.dir()),
+                paths.state.clone(),
+            )
+            .call(method, params)?;
+            if let Some(id) = answer["proposal"]["id"].as_str() {
+                answer["proposal"] = crate::api::saved_json(&store.load(id)?, true);
+            }
+            Ok(answer)
+        }
         "sources_scan" => scan(&root, &cx, store, params),
         "sources_drift_keep" | "sources_drift_put_back" => {
             drift_act(&root, &cx, store, method, params)

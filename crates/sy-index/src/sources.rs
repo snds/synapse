@@ -8,6 +8,8 @@
 //!
 //! 0. Its lock entry has a lifecycle state (parked, archived or deleted): off. A step back from
 //!    active beats every switch, so Remove can't be undone by turning a category on.
+//!    An integration holds its source and the item isn't one of its parts that's on: off
+//!    ([`sy_model::sources::integration`]). An update can't bring in something nobody picked.
 //! 1. Its source is switched off: off. A source holds its items, so its switch gates them all.
 //! 2. It ships in a plugin that is off: off. A plugin holds its parts the same way.
 //! 3. It has its own switch: that.
@@ -33,7 +35,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde::{Deserialize, Serialize};
-use sy_model::sources::{ItemKind, ItemRef, Source, SourceKind, SourcesLock, State};
+use sy_model::sources::{ItemKind, ItemRef, Source, SourceKind, SourcesLock, State, integration};
 
 /// One item as a connector listed it: what the switch and order rules need.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -62,6 +64,8 @@ pub enum By {
     Category,
     /// A marketplace plugin nobody turned on (rule 6).
     NotTurnedOn,
+    /// The integration that holds its source doesn't have it on (rule 0).
+    Integration,
     /// Its lock entry is parked (rule 0).
     Parked,
     /// Its lock entry is archived (rule 0).
@@ -215,6 +219,9 @@ impl SourceIndex {
                     .and_then(|e| e.state);
                 let (on, by) = match stepped_back {
                     Some(state) => (false, By::of_state(state)),
+                    None if integration::item_on(lock, &id, &item.path) == Some(false) => {
+                        (false, By::Integration)
+                    }
                     None => decide(
                         source,
                         item,

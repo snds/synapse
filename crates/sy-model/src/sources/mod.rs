@@ -21,6 +21,7 @@
 //! - **Order of preference** (L2.2): [`Source::rank_for`] per kind, and [`Preference`] lists for
 //!   items that do the same job. The switch and order rules are applied by `sy_index::sources`.
 
+pub mod integration;
 pub mod migrate;
 pub mod origin;
 
@@ -37,7 +38,8 @@ pub const FILE: &str = "sources.lock";
 /// The newest format version this crate reads and writes. Version 2 adds the lifecycle
 /// ([`State`], `since`, `archived_to`, `detached`); a lock that uses none of it is still written as
 /// version 1, so its bytes don't change and older readers keep reading it ([`SourcesLock::sorted`]).
-pub const VERSION: u32 = 2;
+/// Version 3 adds [`integration`]s, on the same terms.
+pub const VERSION: u32 = 3;
 
 /// The whole `sources.lock`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,6 +50,10 @@ pub struct SourcesLock {
     /// The person's order for items that do the same job (L2.2). Absent from the file when empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub prefer: Vec<Preference>,
+    /// The repositories a person added, with where each is on and what it may do. Absent from the
+    /// file when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub integrations: Vec<integration::Integration>,
     pub entries: Vec<LockEntry>,
 }
 
@@ -57,6 +63,7 @@ impl Default for SourcesLock {
             version: 1,
             sources: Vec::new(),
             prefer: Vec::new(),
+            integrations: Vec::new(),
             entries: Vec::new(),
         }
     }
@@ -404,6 +411,7 @@ pub fn parse(text: &str) -> Result<SourcesLock, LockError> {
             ));
         }
     }
+    problems.extend(integration::problems(&lock));
     if problems.is_empty() {
         Ok(lock)
     } else {
@@ -419,6 +427,11 @@ impl SourcesLock {
         out.sources.sort_by(|a, b| a.id.cmp(&b.id));
         out.entries
             .sort_by(|a, b| (&a.item.source, &a.item.path).cmp(&(&b.item.source, &b.item.path)));
+        out.integrations.sort_by(|a, b| a.id.cmp(&b.id));
+        for i in &mut out.integrations {
+            i.parts
+                .sort_by(|a, b| (a.kind, &a.id).cmp(&(b.kind, &b.id)));
+        }
         // A preference keeps its own order; the lists are sorted by their first item.
         out.prefer.sort_by(|a, b| {
             let key = |p: &Preference| p.items.first().map(|r| (r.source.clone(), r.path.clone()));
@@ -427,11 +440,13 @@ impl SourcesLock {
         out
     }
 
-    /// The format version this lock needs: 2 when any entry has a lifecycle state or is
-    /// detached, else the version it already has.
+    /// The format version this lock needs: 3 when it has an integration, 2 when any entry has a
+    /// lifecycle state or is detached, else the version it already has.
     pub fn needed_version(&self) -> u32 {
-        if self.entries.iter().any(LockEntry::uses_lifecycle) {
+        if !self.integrations.is_empty() {
             VERSION
+        } else if self.entries.iter().any(LockEntry::uses_lifecycle) {
+            self.version.max(2)
         } else {
             self.version
         }

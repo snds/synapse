@@ -12,7 +12,7 @@ One row per item, keyed by its source and its key in that source ([switches.md](
 - its source, the source's kind, and the key (for a workspace item, its path in the workspace);
 - its kind, name, description, version and content hash (`sha256:`, as `sources.lock` pins it);
 - its plugin and category, where the source has them;
-- its **state**: `on`, `muted` or `off`, and **by**, the rule that decided it (`source`, `plugin`, `item`, `category` or `not-turned-on`);
+- its **state**: `on`, `muted` or `off`, and **by**, the rule that decided it (`source`, `plugin`, `item`, `category`, `not-turned-on` or `integration`);
 - `live`, true only when the state is `on`;
 - its **rank** (its source's place for its kind), its place in a preference list, and its **order** in the whole index.
 

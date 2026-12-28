@@ -200,3 +200,34 @@ fn an_agent_lists_and_calls_tools_over_mcp() {
     assert_eq!(listed["sources"].as_array().unwrap().len(), 1);
     assert_eq!(replies[3]["result"]["isError"], true);
 }
+
+#[test]
+fn an_integration_is_added_set_listed_and_undone() {
+    let w = ws();
+    write(&w.up, "LICENSE", MIT);
+    let up = w.up.to_string_lossy().into_owned();
+    let a = w.call("integrations_add", json!({ "location": up }));
+    assert_eq!(a["asks"], json!([]));
+    let id = a["proposal"]["id"].as_str().unwrap().to_owned();
+    assert!(!w.root.join("sources.lock").exists());
+    w.call("apply", json!({ "id": id }));
+    assert!(w.root.join("skills/tdd/SKILL.md").exists());
+
+    let i = &w.call("integrations_list", json!({}))["integrations"][0];
+    assert_eq!(i["parts"][0]["allowed"], "always");
+    assert_eq!(i["parts"][0]["mode"], "copy");
+    assert_eq!(i["location"], json!(up));
+    let set = json!({ "id": i["id"], "settings": { "chats": false } });
+    let s = w.call("integrations_set", set);
+    let set = s["proposal"]["id"].as_str().unwrap().to_owned();
+    w.call("apply", json!({ "id": set }));
+    let i = &w.call("integrations_list", json!({}))["integrations"][0];
+    assert_eq!(i["chats"], json!(false));
+
+    w.call("undo", json!({ "id": set }));
+    w.call("undo", json!({ "id": id }));
+    assert!(!w.root.join("skills/tdd/SKILL.md").exists());
+    assert!(!w.root.join("sources.lock").exists());
+}
+
+const MIT: &str = "Permission is hereby granted, free of charge, to any person obtaining a copy";

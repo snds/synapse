@@ -32,60 +32,19 @@ use crate::{Context, Item};
 
 mod online;
 
+pub use sy_model::sources::integration::{Group, PartKind};
+
 /// The most files and folders one look walks.
 const MAX_ENTRIES: usize = 50_000;
 
 /// The most companion repositories one look reads.
 const MAX_COMPANIONS: usize = 3;
 
-/// What an agent would use a part as.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum PartKind {
-    Skill,
-    Agent,
-    Command,
-    Rule,
-    Docs,
-    Examples,
-    /// A command it can run.
-    Tool,
-    /// A package it can build with.
-    Package,
-    /// A live service or MCP server.
-    Connection,
-    Hook,
-}
-
-/// What using a part does, from least to most: the four permission groups.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum Group {
-    Reads,
-    Changes,
-    Runs,
-    Sends,
-}
-
-impl PartKind {
-    pub fn group(self) -> Group {
-        match self {
-            PartKind::Skill
-            | PartKind::Agent
-            | PartKind::Command
-            | PartKind::Rule
-            | PartKind::Docs
-            | PartKind::Examples => Group::Reads,
-            PartKind::Tool | PartKind::Package | PartKind::Hook => Group::Runs,
-            // What a server does isn't known until it is asked, so it starts where it is asked first.
-            PartKind::Connection => Group::Sends,
-        }
-    }
-}
-
 /// One thing inside a repository that an agent could use.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Part {
+    /// Its name in this look, and in the integration when it is added, such as `skill-openui`.
+    pub id: String,
     pub kind: PartKind,
     pub group: Group,
     pub name: String,
@@ -214,7 +173,27 @@ pub fn look(location: &str, git_ref: Option<&str>, cx: &Context) -> Result<Look,
     let own = licence::detect(&root, ".").spdx;
     f.parts
         .sort_by(|a, b| (a.kind, &a.name, &a.path).cmp(&(b.kind, &b.name, &b.path)));
+    let mut taken = std::collections::BTreeSet::new();
+    for p in &mut f.parts {
+        let base = crate::slug(&format!("{}-{}", p.kind.as_str(), p.name));
+        let mut id = base.clone();
+        let mut n = 2;
+        while !taken.insert(id.clone()) {
+            // Two digits and a hyphen always fit in a slug's 64.
+            let tail = format!("-{n}");
+            id = format!("{}{tail}", &base[..base.len().min(64 - tail.len())]);
+            n += 1;
+        }
+        p.id = id;
+    }
     let asked = online::ask(&f.parts, home.as_deref(), cx.http.as_ref());
+    // The version people would get, which the file here can be ahead of.
+    for p in &mut f.parts {
+        let id = p.published.as_deref();
+        if let Some(got) = asked.published.iter().find(|g| Some(g.id.as_str()) == id) {
+            p.version = Some(got.version.clone());
+        }
+    }
     let checks = checks(&f, home.as_deref(), &own, &asked);
     let can_add = checks.iter().all(|c| c.state != State::Stop);
     Ok(Look {
@@ -305,6 +284,7 @@ fn read_tree(root: &Path, from: Option<&str>, f: &mut Found) {
     ] {
         if let Some(d) = names.iter().find(|d| root.join(d).is_dir()) {
             f.parts.push(Part {
+                id: String::new(),
                 kind,
                 group: kind.group(),
                 name: name.to_owned(),
@@ -344,6 +324,7 @@ fn item(root: &Path, i: &Item, from: Option<&str>, f: &mut Found) {
         f.installs.push(format!("{}: a hook", i.path));
     }
     f.parts.push(Part {
+        id: String::new(),
         kind,
         group: kind.group(),
         name: i.name.clone(),
@@ -471,6 +452,7 @@ fn npm(root: &Path, dir: &str, path: &str, f: &mut Found) {
     }
     let detected = licence::detect(root, if dir.is_empty() { "." } else { dir }).spdx;
     f.parts.push(Part {
+        id: String::new(),
         kind,
         group: kind.group(),
         description: text("description"),
@@ -532,6 +514,7 @@ fn python(root: &Path, dir: &str, path: &str, f: &mut Found) {
     };
     let detected = licence::detect(root, if dir.is_empty() { "." } else { dir }).spdx;
     f.parts.push(Part {
+        id: String::new(),
         kind,
         group: kind.group(),
         description: text("description"),
@@ -560,6 +543,7 @@ fn server(root: &Path, dir: &str, path: &str, f: &mut Found) {
         return;
     };
     f.parts.push(Part {
+        id: String::new(),
         kind: PartKind::Connection,
         group: PartKind::Connection.group(),
         name,
@@ -765,7 +749,7 @@ fn runs_on(os: &[String], here: &str) -> bool {
 }
 
 /// `owner/repo` from a GitHub address in any of the ways people write one, or from itself.
-fn owner_repo(s: &str) -> Option<String> {
+pub(crate) fn owner_repo(s: &str) -> Option<String> {
     let s = s.trim().trim_start_matches("git+");
     let rest = [
         "https://github.com/",

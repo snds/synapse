@@ -33,6 +33,7 @@
 //!   the listener's last listing, and turns a hand edit into a proposal to keep it or put it back.
 //! - **Looking inside** (integrations): [`look`] says what a repository holds and what the checks
 //!   found, before anything is connected or added. It only reads.
+//! - **Integrations**: [`integrate`] adds a repository with its parts, and changes its settings.
 //! - **Offline tests.** Git works on local repositories as it does on remote ones, and the
 //!   registry reads through the [`http::Http`] trait, so every test runs from fixtures.
 
@@ -47,6 +48,7 @@ pub mod git;
 pub mod holding;
 pub mod http;
 pub mod indexed;
+pub mod integrate;
 pub mod listen;
 pub mod look;
 pub mod marketplace;

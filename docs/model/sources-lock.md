@@ -12,9 +12,10 @@ JSON also needs no new parser, and the schemas already describe it.
 
 The file has these parts:
 
-- `version`: the format version, which is `1`.
+- `version`: the format version. It is `1`, `2` when an entry has a lifecycle state, and `3` when there is an integration.
 - `sources`: one record per connected source ([`source.schema.json`](../../schemas/v1/source.schema.json)), with its switches and its place in the order.
 - `prefer`, when there is one: lists of items that do the same job, each in the person's order ([switches.md](switches.md)). A lock with none leaves the field out.
+- `integrations`, when there is one: the repositories a person added ([below](#integrations)).
 - `entries`: one record per adopted item ([`lock-entry.schema.json`](../../schemas/v1/lock-entry.schema.json)).
 
 The whole file has its own schema, [`sources-lock.schema.json`](../../schemas/v1/sources-lock.schema.json).
@@ -28,6 +29,23 @@ So a diff of the file shows only what really changed.
 
 An entry may name a source that is no longer connected.
 That is on purpose: disconnecting a source keeps what was adopted, and its origin.
+
+## Integrations
+
+An integration is a repository a person added, with its parts and settings (`sy_model::sources::integration`).
+Its files are still pinned by `entries`, and the repositories they come from are still `sources`.
+The integration's own record says:
+
+- **Parts:** each skill, tool, package, connection and set of docs, on or off. A part that isn't a file is pinned here, by its commit and version.
+- **Where it's on:** `projects` is `all`, `none` or a list of project ids, and `chats` covers chats outside projects. Ids only, never project titles, because this file can be public.
+- **What it may do:** `always`, `ask-first` or `never` for each group (`reads`, `changes`, `runs`, `sends`). A part can have its own.
+- **Background review:** `off`, `once-per-project` or `once-per-chat`.
+
+A part with a known licence is copied in.
+One without is linked: only its place and commit are saved, and each device downloads its own copy.
+
+An item in an integration's source is on only when it is a part that's on, or was adopted on its own.
+So an update never brings in something nobody picked.
 
 ## Reading
 

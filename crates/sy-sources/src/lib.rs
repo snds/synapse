@@ -23,6 +23,7 @@ use sy_model::layout::Layout;
 use sy_model::node::NodeType;
 use sy_model::sources::{SourceKind, SourcesLock};
 use sy_source::adopt::{self, Adopted, Answer, Ask};
+use sy_source::integrate::{self, Add, Settings};
 use sy_write::Proposal;
 use sy_write::store::{Fence, Saved, State, Store};
 
@@ -97,6 +98,58 @@ pub const METHODS: &[Method] = &[
                 "The kind of source; found from the location when left out.",
             ),
             ("ref", "string", false, "A branch or tag, for a git source."),
+        ],
+    },
+    Method {
+        name: "integrations_list",
+        about: "The repositories added as integrations: their parts, where each is on, and what each part may do.",
+        effect: Effect::Reads,
+        params: &[],
+    },
+    Method {
+        name: "integrations_add",
+        about: "Add a repository as an integration, as one proposal. Licensed parts are copied in; parts with no licence are linked at their commit. Scripts and hooks inside a part come back as asks and need consent first.",
+        effect: Effect::Proposes,
+        params: &[
+            (
+                "location",
+                "string",
+                true,
+                "A URL, owner/repo, or a folder.",
+            ),
+            ("ref", "string", false, "A branch or tag."),
+            (
+                "commit",
+                "string",
+                false,
+                "The commit sources_look showed, so what was seen is what is added.",
+            ),
+            (
+                "parts",
+                "array",
+                false,
+                "The parts to switch on, by id; every part but hooks when left out.",
+            ),
+            (
+                "consent",
+                "array",
+                false,
+                "The asks the person said yes to, by id.",
+            ),
+        ],
+    },
+    Method {
+        name: "integrations_set",
+        about: "Change an integration's settings, as one proposal: on, projects (all, none, or project ids), chats, review, permissions by group, and each part's switch and permission.",
+        effect: Effect::Proposes,
+        params: &[
+            ("id", "string", true, "The integration's id."),
+            (
+                "settings",
+                "object",
+                true,
+                "Only what changes; the rest stays as it is.",
+            ),
         ],
     },
     Method {
@@ -376,6 +429,39 @@ impl Engine {
                 let p = sy_write::sources::propose(root, &new, &title, why)?;
                 Ok(json!({ "proposal": self.save_or_null(p.as_ref())?, "source": source.id }))
             }
+            "integrations_list" => {
+                let lock = self.lock_or_new()?;
+                Ok(json!({ "integrations": integrations_json(&lock) }))
+            }
+            "integrations_add" => {
+                let layout = self.layout()?;
+                let now = now();
+                let what: Add =
+                    serde_json::from_value(params.clone()).map_err(|e| e.to_string())?;
+                let lock = self.lock_or_new()?;
+                let a = integrate::add(root, &self.cx, &lock, Some(&layout), &what, &day)?;
+                let saved = match &a.proposal {
+                    None => Value::Null,
+                    Some(p) => {
+                        let fence = adopt_fence(root, &layout, p, &a.adopted, &now)?;
+                        fence.check(p.effective().map(|c| c.path.as_str()))?;
+                        saved_json(&self.store.save_fenced(p, &now, &fence)?)
+                    }
+                };
+                Ok(json!({ "proposal": saved, "integration": a.integration, "asks": a.asks }))
+            }
+            "integrations_set" => {
+                let to: Settings = serde_json::from_value(
+                    params
+                        .get("settings")
+                        .cloned()
+                        .ok_or("missing parameter settings")?,
+                )
+                .map_err(|e| format!("settings: {e}"))?;
+                let e = integrate::set(&self.lock()?, s("id")?, &to)?;
+                let p = sy_write::sources::propose(root, &e.lock, &e.title, &e.why)?;
+                Ok(json!({ "proposal": self.save_or_null(p.as_ref())? }))
+            }
             "adopt_preview" => {
                 let g = adopt::preview(
                     root,
@@ -398,7 +484,8 @@ impl Engine {
                     &answer_of(params)?,
                     &day,
                 )?;
-                let fence = adopt_fence(root, &layout, &a, &now)?;
+                let fence =
+                    adopt_fence(root, &layout, &a.proposal, std::slice::from_ref(&a), &now)?;
                 fence.check(a.proposal.effective().map(|c| c.path.as_str()))?;
                 let saved = self.store.save_fenced(&a.proposal, &now, &fence)?;
                 Ok(json!({ "proposal": saved_json(&saved), "entry": a.entry }))
@@ -560,9 +647,41 @@ impl Engine {
     }
 }
 
-/// The fence an adoption is saved with: Synapse's own, less what the gate grants. Synapse's
-/// service saves its adoptions with the same one.
-pub fn adopt_fence(root: &Path, layout: &Layout, a: &Adopted, now: &str) -> Result<Fence, String> {
+/// The integrations as `integrations_list` answers them: each part with the permission that holds
+/// for it, its group, and whether its files are copied or linked.
+fn integrations_json(lock: &SourcesLock) -> Vec<Value> {
+    let one = |i: &sy_model::sources::integration::Integration| {
+        let mut v = json!(i);
+        for (p, out) in i
+            .parts
+            .iter()
+            .zip(v["parts"].as_array_mut().into_iter().flatten())
+        {
+            out["group"] = json!(p.kind.group());
+            out["allowed"] = json!(i.permission(p));
+            let entry = lock
+                .entries
+                .iter()
+                .find(|e| e.item.source == p.source && e.item.path == p.path);
+            if let Some(e) = entry.filter(|_| p.kind.item().is_some()) {
+                out["mode"] = json!(e.mode);
+            }
+        }
+        v["location"] = json!(lock.source(&i.id).map(|s| s.location.as_str()));
+        v
+    };
+    lock.integrations.iter().map(one).collect()
+}
+
+/// The fence a proposal that adopts items is saved with: Synapse's own, less what the gate grants
+/// each of them. Synapse's service saves its adoptions with the same one.
+pub fn adopt_fence(
+    root: &Path,
+    layout: &Layout,
+    proposal: &Proposal,
+    adopted: &[Adopted],
+    now: &str,
+) -> Result<Fence, String> {
     let mut f = sy_harness::steward::Steward::open(root, layout.clone(), None, &[], now)?.fence();
     // Code files typed by the routing map are project work, unless they sit inside the item the
     // person adopts: those are its scripts, each listed at the gate.
@@ -572,9 +691,12 @@ pub fn adopt_fence(root: &Path, layout: &Layout, a: &Adopted, now: &str) -> Resu
         .filter(|r| r.node_type == NodeType::Code)
         .map(|r| r.pattern.as_str())
         .collect();
-    let place = a.gate.place.as_deref();
-    let inside = |p: &str| place.is_some_and(|pl| p == pl || p.starts_with(&format!("{pl}/")));
-    let changed: Vec<&str> = a.proposal.effective().map(|c| c.path.as_str()).collect();
+    let inside = |p: &str| {
+        let mut places = adopted.iter().filter_map(|a| a.gate.place.as_deref());
+        places.any(|pl| p == pl || p.starts_with(&format!("{pl}/")))
+    };
+    let consents: Vec<&String> = adopted.iter().flat_map(|a| &a.consented).collect();
+    let changed: Vec<&str> = proposal.effective().map(|c| c.path.as_str()).collect();
     f.refuse.retain(|fenced| {
         let only_inside_item = code.contains(&fenced.glob.as_str())
             && changed
@@ -582,14 +704,13 @@ pub fn adopt_fence(root: &Path, layout: &Layout, a: &Adopted, now: &str) -> Resu
                 .filter(|p| sy_model::layout::full_match(p, &fenced.glob))
                 .all(|p| inside(p));
         // An agent config changes through this gate's consent (L1.4's floor says so).
-        let consented = a
-            .consented
+        let consented = consents
             .iter()
             .any(|p| sy_model::layout::full_match(p, &fenced.glob))
             && changed
                 .iter()
                 .filter(|p| sy_model::layout::full_match(p, &fenced.glob))
-                .all(|p| a.consented.iter().any(|c| c == p));
+                .all(|p| consents.iter().any(|c| c == p));
         !(only_inside_item || consented)
     });
     f.by = "The adopt gate".to_owned();

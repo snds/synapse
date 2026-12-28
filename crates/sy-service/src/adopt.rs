@@ -87,7 +87,7 @@ pub fn preview(root: &Path, cx: &sy_source::Context, params: &Value) -> Result<V
 /// The fence an adopt proposal is saved with: Synapse's own, less what the gate grants. It lives
 /// in the sources engine, so the standalone `sy-sources` fences an adoption the same way.
 pub fn fence(root: &Path, layout: &Layout, a: &Adopted, now: &str) -> Result<Fence, String> {
-    sy_sources::adopt_fence(root, layout, a, now)
+    sy_sources::adopt_fence(root, layout, &a.proposal, std::slice::from_ref(a), now)
 }
 
 /// What an adopt proposal is saved with (L1.5, X3).

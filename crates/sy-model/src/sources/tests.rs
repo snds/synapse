@@ -149,7 +149,7 @@ fn invalid_locks_are_refused() {
                 v.as_object_mut().unwrap().remove("version");
             }),
         ),
-        ("the file", Box::new(|v| v["version"] = json!(3))),
+        ("the file", Box::new(|v| v["version"] = json!(4))),
         (
             "entry 1",
             Box::new(|v| v["entries"][0]["state"] = json!("parked")),

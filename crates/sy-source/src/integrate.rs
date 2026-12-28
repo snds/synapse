@@ -1,0 +1,470 @@
+//! Adding a repository as an integration, and changing its settings
+//! ([`sy_model::sources::integration`]).
+//!
+//! **Adding** ([`add`]) takes what [`crate::look`] showed and makes one proposal from it:
+//!
+//! - The repository, and any companion its parts are in, becomes a connected source.
+//! - Each picked skill, agent, command and rule goes through the adopt gate
+//!   ([`crate::adopt`]) and is pinned. **One with a known licence is copied in; one without is
+//!   linked** (Sean, 2026-12-27): the lock keeps its place and commit, its files stay out of the
+//!   workspace, and each device fetches its own.
+//! - Tools, packages, connections and docs are pinned in the integration itself. Nothing is
+//!   installed or run.
+//!
+//! What was seen is what is added: `commit` must still be the repository's commit. A script or
+//! hook inside a part needs the person's yes first, and comes back in [`Added::asks`].
+//!
+//! **Overlap is allowed.** A copy whose place is taken lands beside it, under its own name.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+
+use serde::{Deserialize, Deserializer, Serialize};
+use sy_model::layout::Layout;
+use sy_model::sources::integration::{
+    Every, Integration, Part, PartKind, Permission, Permissions, Projects, Review,
+};
+use sy_model::sources::{FILE, SourceKind, SourcesLock};
+use sy_write::Proposal;
+
+use crate::adopt::{self, Adopted, Answer, Ask, Tool};
+use crate::look::{self, Look, State};
+use crate::switches::{Edit, checked};
+use crate::{Context, Item};
+
+/// What to add.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+pub struct Add {
+    pub location: String,
+    #[serde(rename = "ref", default)]
+    pub git_ref: Option<String>,
+    /// The commit [`look::look`] showed. Left out only for a folder that has none.
+    #[serde(default)]
+    pub commit: Option<String>,
+    /// The parts to switch on, by id; every part but hooks when left out.
+    #[serde(default)]
+    pub parts: Option<Vec<String>>,
+    /// The [`PartAsk::id`]s the person said yes to.
+    #[serde(default)]
+    pub consent: Vec<String>,
+}
+
+/// One script, hook or server inside a part, waiting for a yes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PartAsk {
+    /// `<part id>/<tool id>`.
+    pub id: String,
+    pub part: String,
+    pub tool: Tool,
+}
+
+/// What [`add`] made.
+#[derive(Debug, Clone)]
+pub struct Added {
+    /// None while something waits for a yes.
+    pub proposal: Option<Proposal>,
+    pub integration: Integration,
+    pub asks: Vec<PartAsk>,
+    /// Each adopted part, for the fence its proposal is saved with.
+    pub adopted: Vec<Adopted>,
+}
+
+/// Looks inside the repository and makes the proposal that adds it. `today` is `YYYY-MM-DD`.
+pub fn add(
+    root: &Path,
+    cx: &Context,
+    lock: &SourcesLock,
+    layout: Option<&Layout>,
+    what: &Add,
+    today: &str,
+) -> Result<Added, String> {
+    let seen = look::look(&what.location, what.git_ref.as_deref(), cx)?;
+    if seen.commit != what.commit {
+        return Err(format!(
+            "{} changed since it was looked at. Look again.",
+            seen.location
+        ));
+    }
+    build(root, cx, lock, layout, what, &seen, today)
+}
+
+fn build(
+    root: &Path,
+    cx: &Context,
+    lock: &SourcesLock,
+    layout: Option<&Layout>,
+    what: &Add,
+    seen: &Look,
+    today: &str,
+) -> Result<Added, String> {
+    if !seen.can_add {
+        let why: Vec<&str> = seen
+            .checks
+            .iter()
+            .filter(|c| c.state == State::Stop)
+            .flat_map(|c| c.seen.iter().map(String::as_str))
+            .collect();
+        return Err(format!("{} can't be added. {}", seen.name, why.join("; ")));
+    }
+    let picked = picks(seen, what.parts.as_deref())?;
+    let mut new = lock.clone();
+    let main = source(&mut new, &seen.location, what.git_ref.as_deref(), today)?;
+    if new.integrations.iter().any(|i| i.id == main) {
+        return Err(format!("{} is already added.", seen.name));
+    }
+
+    let mut parts = Vec::new();
+    let mut adopted: Vec<Adopted> = Vec::new();
+    let mut asks = Vec::new();
+    for p in &seen.parts {
+        let (from, commit) = match &p.from {
+            None => (main.clone(), seen.commit.clone()),
+            Some(c) => {
+                let commit = seen.companions.iter().find(|x| x.location == *c);
+                (
+                    source(&mut new, c, None, today)?,
+                    commit.and_then(|x| x.commit.clone()),
+                )
+            }
+        };
+        let on = picked.contains(p.id.as_str());
+        let part = Part {
+            id: p.id.clone(),
+            kind: p.kind,
+            name: p.name.clone(),
+            on,
+            source: from,
+            path: p.path.clone(),
+            published: p.published.clone(),
+            version: p.version.clone(),
+            commit,
+            licence: p.licence.clone(),
+            permission: None,
+        };
+        // One left off is only named, so it can be switched on later without copying it now.
+        if on && p.kind.item().is_some() {
+            take(
+                root,
+                cx,
+                &mut new,
+                layout,
+                what,
+                &part,
+                today,
+                &mut adopted,
+                &mut asks,
+            )?;
+        }
+        parts.push(part);
+    }
+
+    let integration = Integration {
+        id: main,
+        name: seen.name.clone(),
+        description: seen.description.as_deref().map(|d| capped(d, 1000)),
+        added: today.to_owned(),
+        on: true,
+        projects: Projects::Every(Every::All),
+        chats: true,
+        review: Review::default(),
+        permissions: Permissions::default(),
+        parts,
+    };
+    // Its parts reach agents through the integration's own switches from here on.
+    for s in &mut new.sources {
+        if integration.sources().contains(s.id.as_str()) {
+            s.muted = false;
+        }
+    }
+    new.integrations.push(integration.clone());
+    let mut out = Added {
+        proposal: None,
+        integration,
+        asks,
+        adopted,
+    };
+    if out.asks.is_empty() {
+        out.proposal = Some(proposal(root, &new, &out)?);
+    }
+    Ok(out)
+}
+
+/// The parts to switch on.
+fn picks<'a>(seen: &'a Look, want: Option<&'a [String]>) -> Result<BTreeSet<&'a str>, String> {
+    let Some(want) = want else {
+        // A hook runs by itself, so it is only ever on when it was picked.
+        let all = seen.parts.iter().filter(|p| p.kind != PartKind::Hook);
+        return Ok(all.map(|p| p.id.as_str()).collect());
+    };
+    for id in want {
+        if !seen.parts.iter().any(|p| p.id == *id) {
+            return Err(format!("{} has no part {id}", seen.name));
+        }
+    }
+    if want.is_empty() {
+        return Err("Pick at least one part.".to_owned());
+    }
+    Ok(want.iter().map(String::as_str).collect())
+}
+
+/// The id of the source for this repository, connecting it when it isn't.
+fn source(
+    lock: &mut SourcesLock,
+    location: &str,
+    git_ref: Option<&str>,
+    today: &str,
+) -> Result<String, String> {
+    let same = |other: &str| {
+        other == location
+            || matches!(
+                (look::owner_repo(other), look::owner_repo(location)),
+                (Some(a), Some(b)) if a.eq_ignore_ascii_case(&b)
+            )
+    };
+    // Always read as a repository: its parts are keyed by their path in it.
+    let found = lock.sources.iter().find(|s| {
+        s.kind == SourceKind::GitRepo && s.git_ref.as_deref() == git_ref && same(&s.location)
+    });
+    if let Some(s) = found {
+        return Ok(s.id.clone());
+    }
+    let (new, s) = crate::connect(lock, SourceKind::GitRepo, location, git_ref, today)?;
+    *lock = new;
+    Ok(s.id)
+}
+
+/// Adopts one part through the gate: copied when its licence is known, else linked.
+#[allow(clippy::too_many_arguments)]
+fn take(
+    root: &Path,
+    cx: &Context,
+    lock: &mut SourcesLock,
+    layout: Option<&Layout>,
+    what: &Add,
+    part: &Part,
+    today: &str,
+    adopted: &mut Vec<Adopted>,
+    asks: &mut Vec<PartAsk>,
+) -> Result<(), String> {
+    let here =
+        |e: &sy_model::sources::LockEntry| e.item.source == part.source && e.item.path == part.path;
+    if lock.entries.iter().any(|e| here(e) && e.active()) {
+        return Ok(());
+    }
+    let mut ask = Ask {
+        source: part.source.clone(),
+        item: part.path.clone(),
+        link: matches!(part.licence.as_str(), "NONE" | "NOASSERTION"),
+        place: None,
+    };
+    if !ask.link {
+        let Some(kind) = part.kind.item() else {
+            return Ok(());
+        };
+        let item = Item::new(part.path.clone(), kind, part.name.clone());
+        let place = adopt::default_place(root, layout, &item)?;
+        let landed = |p: &str| {
+            adopted
+                .iter()
+                .any(|a| a.gate.place.as_deref().is_some_and(|x| x == p))
+        };
+        ask.place = Some(
+            if sy_write::lifecycle::occupied(root, &place)? || landed(&place) {
+                beside(&place, &part.source)
+            } else {
+                place
+            },
+        );
+    }
+    let mut gate = adopt::preview(root, cx, lock, layout, &ask)?;
+    if !ask.link && gate.files.iter().any(|f| f.binary) {
+        // A copy holds only text, so one with a picture or a font is read in place.
+        ask.link = true;
+        ask.place = None;
+        gate = adopt::preview(root, cx, lock, layout, &ask)?;
+    }
+    if gate.commit != part.commit {
+        return Err(format!(
+            "{} changed since it was looked at. Look again.",
+            part.name
+        ));
+    }
+    let id = |t: &Tool| format!("{}/{}", part.id, t.id);
+    let (yes, no): (Vec<&Tool>, Vec<&Tool>) = gate
+        .tools
+        .iter()
+        .partition(|t| what.consent.contains(&id(t)));
+    if !no.is_empty() {
+        asks.extend(no.into_iter().map(|t| PartAsk {
+            id: id(t),
+            part: part.id.clone(),
+            tool: t.clone(),
+        }));
+        return Ok(());
+    }
+    let answer = Answer {
+        hash: gate.hash.clone(),
+        consent: yes.into_iter().map(|t| t.id.clone()).collect(),
+    };
+    let a = adopt::propose(root, cx, lock, layout, &ask, &answer, today)?;
+    lock.entries.push(a.entry.clone());
+    adopted.push(a);
+    Ok(())
+}
+
+/// The same place under a name of its own: `skills/tdd` as `skills/tdd-owner-repo`.
+fn beside(place: &str, source: &str) -> String {
+    match place.rsplit_once('.') {
+        Some((stem, ext)) if !ext.contains('/') => format!("{stem}-{source}.{ext}"),
+        _ => format!("{place}-{source}"),
+    }
+}
+
+fn capped(s: &str, max: usize) -> String {
+    s.chars().take(max).collect()
+}
+
+/// The one proposal: every adopted part's files, and the lock once.
+fn proposal(root: &Path, new: &SourcesLock, a: &Added) -> Result<Proposal, String> {
+    let i = &a.integration;
+    let title = format!("Add {}", i.name);
+    let count = |on: bool| i.parts.iter().filter(|p| p.on == on).count();
+    let mut why = vec![format!("{} parts on, {} off.", count(true), count(false))];
+    let named = |copied: bool| -> Vec<String> {
+        let some = a
+            .adopted
+            .iter()
+            .filter(|x| x.gate.place.is_some() == copied);
+        some.map(|x| match &x.gate.place {
+            Some(p) => format!("{} to {p} ({})", x.gate.name, x.entry.licence),
+            None => format!("{} ({})", x.gate.name, x.entry.licence),
+        })
+        .collect()
+    };
+    for (what, list) in [("Copied in", named(true)), ("Linked", named(false))] {
+        if !list.is_empty() {
+            why.push(format!("{what}: {}.", list.join(", ")));
+        }
+    }
+    let why = why.join("\n");
+    let mut changes: Vec<sy_write::Change> = a
+        .adopted
+        .iter()
+        .flat_map(|x| x.proposal.changes.iter())
+        .filter(|c| c.path != FILE)
+        .cloned()
+        .collect();
+    // Two parts of one repository carry the same notice once.
+    let mut seen = BTreeSet::new();
+    changes.retain(|c| seen.insert(c.path.clone()));
+    let lock = sy_write::sources::propose(root, new, &title, &why)?;
+    changes.extend(lock.map(|p| p.changes).unwrap_or_default());
+    Ok(Proposal {
+        title,
+        why,
+        changes,
+    })
+}
+
+/// A change to an integration's settings: what is left out stays as it is.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Settings {
+    pub on: Option<bool>,
+    pub projects: Option<Projects>,
+    pub chats: Option<bool>,
+    pub review: Option<Review>,
+    pub permissions: Option<GroupSettings>,
+    /// By part id.
+    pub parts: BTreeMap<String, PartSettings>,
+}
+
+/// One permission for a whole group. The group's parts lose their own, as "Always allow all" says.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct GroupSettings {
+    pub reads: Option<Permission>,
+    pub changes: Option<Permission>,
+    pub runs: Option<Permission>,
+    pub sends: Option<Permission>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct PartSettings {
+    pub on: Option<bool>,
+    /// `null` follows its group again.
+    #[serde(deserialize_with = "present")]
+    pub permission: Option<Option<Permission>>,
+}
+
+/// Tells `null` from left out.
+fn present<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Option<Permission>>, D::Error> {
+    Option::deserialize(d).map(Some)
+}
+
+/// The lock with these settings changed. A part whose files were never taken can't be switched on
+/// here; [`NEEDS_FILES`] starts the reason.
+pub fn set(lock: &SourcesLock, id: &str, to: &Settings) -> Result<Edit, String> {
+    let mut out = lock.clone();
+    let i = out
+        .integrations
+        .iter_mut()
+        .find(|i| i.id == id)
+        .ok_or_else(|| format!("no integration {id}"))?;
+    if let Some(v) = to.on {
+        i.on = v;
+    }
+    if let Some(v) = &to.projects {
+        i.projects = v.clone();
+    }
+    if let Some(v) = to.chats {
+        i.chats = v;
+    }
+    if let Some(v) = to.review {
+        i.review = v;
+    }
+    if let Some(g) = &to.permissions {
+        use sy_model::sources::integration::Group;
+        for (group, slot, v) in [
+            (Group::Reads, &mut i.permissions.reads, g.reads),
+            (Group::Changes, &mut i.permissions.changes, g.changes),
+            (Group::Runs, &mut i.permissions.runs, g.runs),
+            (Group::Sends, &mut i.permissions.sends, g.sends),
+        ] {
+            let Some(v) = v else { continue };
+            *slot = v;
+            for p in i.parts.iter_mut().filter(|p| p.kind.group() == group) {
+                p.permission = None;
+            }
+        }
+    }
+    for (pid, s) in &to.parts {
+        let p = i
+            .parts
+            .iter_mut()
+            .find(|p| p.id == *pid)
+            .ok_or_else(|| format!("{} has no part {pid}", i.name))?;
+        if let Some(v) = s.permission {
+            p.permission = v;
+        }
+        if let Some(on) = s.on {
+            let taken = lock
+                .entries
+                .iter()
+                .any(|e| e.item.source == p.source && e.item.path == p.path && e.active());
+            if on && p.kind.item().is_some() && !taken {
+                return Err(format!("{NEEDS_FILES} {}.", p.name));
+            }
+            p.on = on;
+        }
+    }
+    let title = format!("Change {}", i.name);
+    checked(out, title, "Its settings.")
+}
+
+/// How [`set`]'s reason starts for a part that has to go through the gate first.
+pub const NEEDS_FILES: &str = "Its files aren't here yet:";
+
+#[cfg(test)]
+mod tests;

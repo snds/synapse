@@ -154,6 +154,12 @@ pub fn disconnect(
         p.items.retain(|r| r.source != source);
     }
     new.prefer.retain(|p| p.items.len() >= 2);
+    // An integration goes with the source it was added from, and loses any part another one gave.
+    new.integrations.retain(|i| i.id != source);
+    for i in &mut new.integrations {
+        i.parts.retain(|p| p.source != source);
+    }
+    new.integrations.retain(|i| !i.parts.is_empty());
 
     let mut changes = Vec::new();
     let mut plan = Plan {
