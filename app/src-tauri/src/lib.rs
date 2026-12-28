@@ -127,6 +127,8 @@ const ALLOWED: &[&str] = &[
     "issue_prompt",
     "issue_question",
     "issue_decide",
+    "skills_fit",
+    "skills_fitted",
     "agent_entries",
     "agent_tools_keep",
     "agent_tools_remove",
