@@ -81,6 +81,8 @@ pub mod make_skill;
 pub mod mcp;
 pub mod memory;
 pub mod merges;
+/// When nightly upkeep runs on this device: the person's time, caught up after sleep.
+pub mod nightly;
 pub mod notices;
 pub mod overrides;
 pub mod pairing;

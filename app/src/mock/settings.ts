@@ -52,7 +52,7 @@ export function rememberWorkspace(path: string): void {
   const name = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
   workspaces = [...workspaces, { path, name, open: false, remote: null, class: "personal", conduct: "direct-commit", files: 30 }];
 }
-let upkeep: Upkeep = { automatic: true, schedule: "daily", fix_safe: true, last: { at: "2026-10-26T08:53:50-07:00", found: 3, fixed: 2, waiting: 1 } };
+let upkeep: Upkeep = { automatic: true, at: "03:30", network: { github: true, trackers: true }, fix_safe: true, last: { at: "2026-10-26T08:53:50-07:00", found: 3, fixed: 2, waiting: 1 } };
 
 
 export function settingsApi(method: string, p: Record<string, unknown>): unknown {

@@ -13,7 +13,7 @@ import { Later } from "@/components/settings/Later";
 import { laterWhy, useAccounts, usePref, useUpkeep, useWorkspaces, useWrite } from "@/components/settings/store";
 import { SetupSection } from "@/components/SetupSection";
 import { TitleBarDragStrip } from "@/components/TitleBar";
-import { commitsAs, CONDUCT_WORDS, ruleFiles, SCHEDULES, type Conduct, type Upkeep, type WorkspaceInfo } from "@/lib/connections";
+import { commitsAs, CONDUCT_WORDS, ruleFiles, UPKEEP_NETWORK, type Conduct, type Upkeep, type UpkeepNetwork, type WorkspaceInfo } from "@/lib/connections";
 import { api, filesQuery, importsQuery, sampleOnly } from "@/lib/engine";
 import type { AccessOverview } from "@/lib/access";
 import { CLASSES, classLabel } from "@/lib/workspace-class";
@@ -153,7 +153,7 @@ export function WorkspacesSection() {
           </FieldRowValue>
         </FieldRow>
         <FieldRow size={size} label="Runs">
-          {upkeep.data?.automatic ? SCHEDULES[upkeep.data.schedule] : "Only when you ask"}
+          {upkeep.data?.automatic ? `Every night at ${upkeep.data.at}` : "Only when you ask"}
         </FieldRow>
       </section>
 
@@ -409,20 +409,30 @@ export function UpkeepSection() {
       )}
 
       <Group title="Automatically">
-        <Row label="Keep this device set up" description="Checks in the background, with no window open."
-          control={<Later why={set.why}><Switch aria-label="Keep this device set up" disabled={!!set.why} checked={u?.automatic ?? false} onCheckedChange={(on: boolean) => set.mutate({ patch: { automatic: on } })} /></Later>} />
-        <Row label="How often" htmlFor="upkeep-schedule"
+        <Row label="Every night"
+          control={<Later why={set.why}><Switch aria-label="Every night" disabled={!!set.why} checked={u?.automatic ?? false} onCheckedChange={(on: boolean) => set.mutate({ patch: { automatic: on } })} /></Later>} />
+        <Row label="Time" htmlFor="upkeep-at"
           control={
             <Later why={set.why}>
-              <NativeSelect id="upkeep-schedule" disabled={!u?.automatic || !!set.why} value={u?.schedule ?? "daily"}
-                onChange={(e) => set.mutate({ patch: { schedule: e.target.value as Upkeep["schedule"] } })}>
-                {Object.entries(SCHEDULES).map(([k, v]) => <NativeSelectOption key={k} value={k}>{v}</NativeSelectOption>)}
-              </NativeSelect>
+              <Input id="upkeep-at" type="time" disabled={!u?.automatic || !!set.why} value={u?.at ?? "03:30"}
+                onChange={(e) => { if (e.target.value) set.mutate({ patch: { at: e.target.value } }); }} />
             </Later>
           } />
         <Row label="Fix what's safe without asking"
           description="Only fixes the workspace marks as backed up, which can be undone. Anything touching identities, credentials, hooks or agent permissions always waits for you."
           control={<Later why={set.why}><Switch aria-label="Fix what's safe without asking" disabled={!!set.why} checked={u?.fix_safe ?? false} onCheckedChange={(on: boolean) => set.mutate({ patch: { fix_safe: on } })} /></Later>} />
+      </Group>
+
+      <Group title="Upkeep may use">
+        {(Object.keys(UPKEEP_NETWORK) as UpkeepNetwork[]).map((n) => (
+          <Row key={n} label={UPKEEP_NETWORK[n]}
+            control={
+              <Later why={set.why}>
+                <Switch aria-label={`Upkeep may use ${UPKEEP_NETWORK[n]}`} disabled={!u || !!set.why} checked={u?.network[n] ?? false}
+                  onCheckedChange={(on: boolean) => u && set.mutate({ patch: { network: { ...u.network, [n]: on } } })} />
+              </Later>
+            } />
+        ))}
       </Group>
 
       <EditorsGroup />

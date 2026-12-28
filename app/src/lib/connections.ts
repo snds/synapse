@@ -92,14 +92,23 @@ export function ruleFiles(paths: string[]): { group: RuleGroup; paths: string[] 
   return RULE_GROUPS.map((group) => ({ group, paths: paths.filter(group.match).sort() })).filter((g) => g.paths.length > 0);
 }
 
+/** The two kinds of network use a nightly step may have. */
+export type UpkeepNetwork = "github" | "trackers";
+
 /** What keeps the workspace in shape on this device (D151), in words a person uses. */
 export type Upkeep = {
-  /** Run upkeep on a schedule, with no window open. */
+  /** Run upkeep every night, with no window open. */
   automatic: boolean;
-  schedule: "hourly" | "daily" | "weekly";
+  /**
+   * When, as "03:30" on this device's clock. Nightly is the only rhythm: the workspace's fallback
+   * timer steps in when upkeep hasn't finished in 36 hours, so a weekly one would always lose to it.
+   */
+  at: string;
+  /** What the nightly steps may reach. One saved value on the device, shared with the fallback. */
+  network: Record<UpkeepNetwork, boolean>;
   /** Fix what's safe to fix without asking (each fix is backed up and can be undone). */
   fix_safe: boolean;
   last: { at: string; found: number; fixed: number; waiting: number } | null;
 };
 
-export const SCHEDULES: Record<Upkeep["schedule"], string> = { hourly: "Every hour", daily: "Once a day", weekly: "Once a week" };
+export const UPKEEP_NETWORK: Record<UpkeepNetwork, string> = { github: "GitHub", trackers: "Issue trackers" };
