@@ -32,9 +32,3 @@ reason = "zbus_names unmaintained: through zbus 5, as above. Owner: Sean."
 id = "RUSTSEC-2026-0372"
 ignoreUntil = 2027-02-28
 reason = "zvariant_derive unmaintained: through zbus 5, as above. Owner: Sean."
-
-# Approved by Sean on 2026-12-27, for this notice alone.
-[[IgnoredVulns]]
-id = "RUSTSEC-2026-0724"
-ignoreUntil = 2027-01-31
-reason = "zbus 5.19.1, which the lock file has, carries the fix; the notice lists only 6.9.0. Remove once it lists 5.19.1. Owner: Sean."
