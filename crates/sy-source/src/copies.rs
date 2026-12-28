@@ -77,7 +77,7 @@ impl Copies {
 
     /// Where this part's copy belongs.
     pub fn place(&self, lock: &SourcesLock, i: &Integration, p: &Part) -> Place {
-        if p.kind == PartKind::Connection {
+        if p.kind == PartKind::Connection && (p.url.is_some() || p.published.is_none()) {
             return Place::Online;
         }
         if p.kind.item().is_some() {

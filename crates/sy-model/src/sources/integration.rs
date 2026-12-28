@@ -185,6 +185,9 @@ pub struct Part {
     /// Where it is published: `npm:<name>` or `pypi:<name>`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub published: Option<String>,
+    /// Where a hosted connection answers. One without it runs on this device.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
     /// The commit it was read at.

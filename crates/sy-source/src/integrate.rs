@@ -218,6 +218,7 @@ fn part_of(p: &look::Part, source: String, commit: Option<String>, on: bool) -> 
         source,
         path: p.path.clone(),
         published: p.published.clone(),
+        url: p.url.clone(),
         version: p.version.clone(),
         commit,
         licence: p.licence.clone(),

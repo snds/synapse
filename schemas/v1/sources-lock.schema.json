@@ -348,6 +348,12 @@
                   "pattern": "^(npm|pypi):.+$",
                   "description": "The registry and name it is published under."
                 },
+                "url": {
+                  "type": "string",
+                  "pattern": "^https://[^\\s@?#]+$",
+                  "maxLength": 2048,
+                  "description": "Where a hosted connection answers. One without it runs on this device."
+                },
                 "version": {
                   "type": "string",
                   "minLength": 1,

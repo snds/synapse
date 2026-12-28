@@ -199,7 +199,8 @@ fn compare(lock: &SourcesLock, p: &Part, up: &Upstream) -> Option<PartChange> {
     };
     let moved = match (&now.hash, hash) {
         (Some(a), Some(b)) => a != b,
-        _ => p.kind.item().is_none() && next.version != p.version,
+        // A connection that answers somewhere else is a change, whatever its version says.
+        _ => p.kind.item().is_none() && (next.version != p.version || next.url != p.url),
     };
     if !moved && next.licence == p.licence {
         return None;
