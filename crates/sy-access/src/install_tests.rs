@@ -192,7 +192,7 @@ const POLICY: &str = include_str!("../../../docs/stage-4/policy.example.toml");
 fn with_policy(d: &Path, device: &str) -> Places {
     let mut p = setup(d);
     let policy = crate::policy::Policy::parse(POLICY).unwrap();
-    p.includes = crate::gitconfig::includes(&policy, device, &p.access, &p.sy);
+    p.includes = crate::gitconfig::includes(&policy, device, &p.access, &p.sy, &[]);
     p
 }
 
@@ -338,7 +338,7 @@ fn a_changed_policy_and_uninstall_still_put_every_byte_back() {
     // The policy moves on (another device's classes): the second install keeps the first backup.
     let policy = crate::policy::Policy::parse(POLICY).unwrap();
     let mut p2 = places(d.path());
-    p2.includes = crate::gitconfig::includes(&policy, "work-mbp", &p2.access, &p2.sy);
+    p2.includes = crate::gitconfig::includes(&policy, "work-mbp", &p2.access, &p2.sy, &[]);
     let pl = plan(&p2);
     assert!(!pl.installed);
     apply(&p2, &pl, "2026-11-08T13:00:00Z").unwrap();
@@ -346,4 +346,77 @@ fn a_changed_policy_and_uninstall_still_put_every_byte_back() {
     uninstall(&p2);
     assert_eq!(std::fs::read(p.home.join(".gitconfig")).unwrap(), before);
     assert!(!crate::gitconfig::dir(&p.access).exists());
+}
+
+#[test]
+fn a_repo_with_no_remote_commits_as_its_workspaces_class() {
+    use crate::workspaces::{DIRECT, REVIEW, load, set};
+    if !git_at_least_2_36() {
+        return;
+    }
+    let d = tempfile::tempdir().unwrap();
+    let mut p = setup(d.path());
+    let policy = crate::policy::Policy::parse(POLICY).unwrap();
+    let at = |n: &str| {
+        let f = p.home.join(n);
+        std::fs::create_dir_all(&f).unwrap();
+        f
+    };
+    let (work, mine, inner) = (at("work [1]"), at("mine"), at("work [1]/hobby"));
+    set(&p.access, &work, "employer", REVIEW).unwrap();
+    set(&p.access, &mine, "personal", DIRECT).unwrap();
+    set(&p.access, &inner, "personal", DIRECT).unwrap();
+    p.includes = crate::gitconfig::includes(
+        &policy,
+        "work-mbp",
+        &p.access,
+        &p.sy,
+        &load(&p.access).unwrap(),
+    );
+    apply(&p, &plan(&p), "2026-12-28T12:00:00Z").unwrap();
+    let email = |name: &str, remotes: &[&str]| repo_value(&p, name, remotes, "user.email");
+    let (job, me) = ("sean@acme-employer.example", "personal@example.com");
+    assert_eq!(email("work [1]/a", &[]), job);
+    assert_eq!(email("mine/a", &[]), me);
+    // The nearest workspace wins, and outside any the person's own config stands.
+    assert_eq!(email("work [1]/hobby/a", &[]), me);
+    assert_eq!(repo_value(&p, "loose", &[], "user.name"), "Pat");
+    // Between a remote and its workspace, the stricter class holds, both ways round.
+    assert_eq!(
+        email("mine/b", &["git@github.com:acme-employer/x.git"]),
+        job
+    );
+    assert_eq!(email("work [1]/b", &["git@github.com:snds/x.git"]), job);
+
+    // Another class: the doors' own files change, the person's config doesn't.
+    let config = std::fs::read(p.home.join(".gitconfig")).unwrap();
+    set(&p.access, &mine, "employer", REVIEW).unwrap();
+    assert!(refresh_workspaces(&p.access, &policy, "work-mbp").unwrap() > 0);
+    assert_eq!(
+        refresh_workspaces(&p.access, &policy, "work-mbp").unwrap(),
+        0
+    );
+    assert_eq!(email("mine/a", &[]), job);
+    assert_eq!(std::fs::read(p.home.join(".gitconfig")).unwrap(), config);
+    // And uninstalling still takes every file out.
+    let r = uninstall(&p);
+    assert!(r.kept.is_empty(), "{r:?}");
+    assert!(!crate::gitconfig::dir(&p.access).exists());
+}
+
+#[test]
+fn a_workspace_of_a_class_this_device_lacks_cant_be_committed_to() {
+    if !git_at_least_2_36() {
+        return;
+    }
+    let d = tempfile::tempdir().unwrap();
+    let mut p = setup(d.path());
+    let policy = crate::policy::Policy::parse(POLICY).unwrap();
+    let work = p.home.join("work");
+    std::fs::create_dir_all(&work).unwrap();
+    crate::workspaces::set(&p.access, &work, "employer", crate::workspaces::REVIEW).unwrap();
+    let all = crate::workspaces::load(&p.access).unwrap();
+    p.includes = crate::gitconfig::includes(&policy, "personal-mbp", &p.access, &p.sy, &all);
+    apply(&p, &plan(&p), "2026-12-28T12:00:00Z").unwrap();
+    assert_eq!(repo_value(&p, "work/a", &[], "user.name"), "");
 }

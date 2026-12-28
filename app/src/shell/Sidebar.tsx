@@ -22,7 +22,7 @@ import { useWorkspaceList, useWorkspaceSwitch } from "./workspaces";
 
 /** Which count a place shows beside its name. Overview and History show none. */
 const COUNT: Partial<Record<Place, Counted>> = {
-  skills: "skills", library: "knowledge", harnesses: "harnesses", health: "checks", personas: "personas", projects: "projects",
+  skills: "skills", library: "knowledge", harnesses: "harnesses", health: "checks", projects: "projects",
 };
 /** What a rail mark's number means, said with the item's name ("Checks, 03 critical or high"). */
 const MARK: Record<Marked, { place: Place; tone: "neutral" | "needs-you"; words: (n: number) => string }> = {

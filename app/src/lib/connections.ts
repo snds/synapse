@@ -1,9 +1,9 @@
-import type { AccessOverview, Account, Identity } from "@/lib/access";
+import type { AccessOverview, Account } from "@/lib/access";
 
 /**
- * The workspace as things a person manages (D150, D153): personas, the accounts each one uses,
- * the workspaces on this device, and the rule files agents read. Today the engine reports these
- * through `access` and `files`; the writes arrive with Stage 4's access process. A plain browser
+ * The workspace as things a person manages (D150, D153, D278): the workspaces on this device and
+ * what each is used for, the accounts each kind uses, and the rule files agents read. The service
+ * takes a workspace's changes; an account's arrive with Stage 4's access process. A plain browser
  * answers every call from sample data, writes included, so the flows can be tried end to end.
  */
 
@@ -32,8 +32,8 @@ export type GitAccount = {
   provider: Provider;
   host: string;
   login: string;
-  /** The persona this account works for. An account serves one persona, so walls hold. */
-  persona: string | null;
+  /** The class of workspace this account works in. An account serves one class, so walls hold. */
+  class: string;
   /** Owners (orgs or users) whose repos this account reaches, as the workspace's rules route them. */
   owners: string[];
   state: "connected" | "signed-out" | "expired";
@@ -41,44 +41,9 @@ export type GitAccount = {
   kept: string;
 };
 
-/** A persona: one side of your life, with the name and email it commits under and the accounts it uses. */
-export type Persona = {
-  id: string;
-  label: string;
-  kind: "personal" | "employer" | "client" | "other";
-  name: string | null;
-  email: string | null;
-  /** How strict work under this persona is: direct commits, or branch and review. */
-  conduct: "direct" | "reviewed";
-  color: "blue" | "green" | "amber" | "violet" | "rose";
-};
-
-export const PERSONA_KINDS: Record<Persona["kind"], { label: string; icon: "user" | "portfolio" | "partnership" | "categories" }> = {
-  personal: { label: "Personal", icon: "user" },
-  employer: { label: "Employer", icon: "portfolio" },
-  client: { label: "Client", icon: "partnership" },
-  other: { label: "Other", icon: "categories" },
-};
-
 const kept = (a: Account) => (a.token === "keychain" ? "The system keychain" : a.token === "plain-file" ? "A plain file (move it to the keychain)" : "Not signed in here");
 
-/** Personas from the workspace's identities: each identity is one persona until personas are their own table. */
-export function personasFrom(access: AccessOverview): Persona[] {
-  return access.identities.map((i: Identity, n) => {
-    const owner = access.owners.find((o) => o.identities.includes(i.id));
-    return {
-      id: i.id,
-      label: i.class === "employer" ? (owner?.owner ?? i.id) : "Personal",
-      kind: i.class === "employer" ? "employer" : i.class === "personal" ? "personal" : "other",
-      name: i.name,
-      email: i.email,
-      conduct: owner?.profile === "employer-reviewed" || i.class === "employer" ? "reviewed" : "direct",
-      color: (["blue", "amber", "green", "violet", "rose"] as const)[n % 5],
-    };
-  });
-}
-
-/** Accounts from the identities' accounts, each tied to the persona that owns it. */
+/** Accounts from the identities' accounts, each in its identity's class. */
 export function accountsFrom(access: AccessOverview): GitAccount[] {
   return access.identities.flatMap((i) =>
     i.accounts.map((a) => ({
@@ -86,7 +51,7 @@ export function accountsFrom(access: AccessOverview): GitAccount[] {
       provider: providerOf(a.host),
       host: a.host,
       login: a.login,
-      persona: i.id,
+      class: i.class,
       owners: access.owners.filter((o) => o.host === a.host && o.identities.includes(i.id)).map((o) => o.owner),
       state: a.signed_in ? "connected" : "signed-out",
       kept: kept(a),
@@ -94,8 +59,20 @@ export function accountsFrom(access: AccessOverview): GitAccount[] {
   );
 }
 
-/** A workspace on this device. */
-export type WorkspaceInfo = { path: string; name: string; open: boolean; remote: string | null; persona: string | null; files: number | null };
+/** How changes land in a workspace: straight to the branch, or a pull request someone reviews. */
+export type Conduct = "direct-commit" | "branch-pr-review";
+export const CONDUCT_WORDS: Record<Conduct, string> = { "direct-commit": "Commit directly", "branch-pr-review": "Open a pull request" };
+
+/**
+ * A workspace on this device. `class` says what it is used for (`personal` or `employer`, D278);
+ * accounts, commit names and what may leave this computer follow it. Null until it is recorded.
+ */
+export type WorkspaceInfo = { path: string; name: string; open: boolean; remote: string | null; class: string | null; conduct: Conduct | null; files: number | null };
+
+/** The names and emails commits carry in a workspace of this class: each identity's of the class. */
+export const commitsAs = (access: AccessOverview, cls: string): string[] => [
+  ...new Set(access.identities.filter((i) => i.class === cls && (i.name || i.email)).map((i) => [i.name, i.email && `<${i.email}>`].filter(Boolean).join(" "))),
+];
 
 export const workspaceName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? "Workspace";
 

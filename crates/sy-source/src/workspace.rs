@@ -43,8 +43,7 @@ fn root(source: &Source, cx: &Context) -> Result<PathBuf, Error> {
 /// Every file the index would read, `/`-separated and relative to `root`.
 pub fn files(root: &Path) -> Vec<String> {
     let base = root.to_path_buf();
-    let mut out: Vec<String> = ignore::WalkBuilder::new(root)
-        .hidden(false)
+    let mut out: Vec<String> = sy_index::walker(root, root)
         .filter_entry(move |e| {
             if e.file_name() == ".git" {
                 return false;

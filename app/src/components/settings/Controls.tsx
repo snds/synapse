@@ -2,8 +2,9 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup,
   DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger, Icon, IconButton, cn, AppFrameInset,
 } from "@unicron/ui";
-import { usePersonas, type usePref } from "@/components/settings/store";
+import type { usePref } from "@/components/settings/store";
 import { scopeLabel, SURFACE_LABEL, type Scope } from "@/lib/prefs";
+import { inClass } from "@/lib/workspace-class";
 
 /**
  * Settings' building blocks (D150): a page with a title and one sentence on what it's for, groups
@@ -101,30 +102,28 @@ export function Row({ label, description, htmlFor, control, scope, children }: {
 /**
  * Where a setting's value comes from (D149, canvas v66): a small mark beside the label, and only
  * when this place has its own value, one line saying so, what it would be otherwise, and Reset.
- * The mark opens the menu that moves the value (everywhere, one persona, this device, or this
+ * The mark opens the menu that moves the value (everywhere, one kind of workspace, this device, or this
  * kind of app) and lists other places' own values, each with a reset, so nothing is hidden.
  */
 export function ScopeMenu({ pref, format, label }: { pref: ReturnType<typeof usePref<unknown>>; format?: (v: unknown) => string; label?: string }) {
-  const personas = usePersonas();
-  const personaName = (id: string) => personas.data?.find((p) => p.id === id)?.label ?? id;
-  const names = { persona: personaName, device: (id: string) => (id === pref.ctx.device ? `This device (${id})` : id) };
+  const names = { device: (id: string) => (id === pref.ctx.device ? `This device (${id})` : id) };
   const options: Scope[] = [];
   if (pref.kinds.includes("everywhere")) options.push({ kind: "everywhere" });
-  if (pref.kinds.includes("persona") && pref.ctx.persona) options.push({ kind: "persona", id: pref.ctx.persona });
+  if (pref.kinds.includes("class") && pref.ctx.class) options.push({ kind: "class", id: pref.ctx.class });
   if (pref.kinds.includes("device")) options.push({ kind: "device", id: pref.ctx.device });
   if (pref.kinds.includes("surface")) options.push({ kind: "surface", id: pref.ctx.surface });
   const current = pref.from ?? pref.target;
   const key = (s: Scope) => `${s.kind}:${"id" in s ? s.id : ""}`;
   const short = (s: Scope) =>
-    s.kind === "everywhere" ? "Everywhere" : s.kind === "persona" ? `Only for ${personaName(s.id)}` : s.kind === "device" ? "Only on this device" : `Only in ${SURFACE_LABEL[s.id].replace(/^The /, "the ")}`;
+    s.kind === "everywhere" ? "Everywhere" : s.kind === "class" ? `Only ${inClass(s.id)}` : s.kind === "device" ? "Only on this device" : `Only in ${SURFACE_LABEL[s.id].replace(/^The /, "the ")}`;
   const show = format ?? ((v: unknown) => String(v));
   const what = label ?? "this setting";
-  const icon = current.kind === "everywhere" ? "earth" : current.kind === "device" ? "laptop" : current.kind === "persona" ? "user--identification" : "gui";
+  const icon = current.kind === "everywhere" ? "earth" : current.kind === "device" ? "laptop" : current.kind === "class" ? "user--identification" : "gui";
 
   // This place's own value: say so in words, with what Reset brings back.
   const own = pref.from && pref.from.kind !== "everywhere" ? pref.from : null;
   const changed = own && (own.kind === "device" ? "Changed on this device"
-    : own.kind === "persona" ? `Changed for ${personaName(own.id)}`
+    : own.kind === "class" ? `Changed ${inClass(own.id)}`
     : `Changed in ${SURFACE_LABEL[own.id].replace(/^The /, "the ")}`);
   const beneath = own && pref.beneath ? `${pref.beneath.from?.kind === "everywhere" ? "everywhere" : "default"} is ${show(pref.beneath.value)}` : null;
   const note = own && (
@@ -204,14 +203,7 @@ export function More({ label, children, defaultOpen }: { label: string; children
   );
 }
 
-/** A colour dot for a persona, so the same colour marks it everywhere. */
-export const PERSONA_DOT: Record<string, string> = {
-  blue: "bg-persona-blue",
-  green: "bg-persona-green",
-  amber: "bg-persona-amber",
-  violet: "bg-persona-violet",
-  rose: "bg-persona-rose",
-};
-export function PersonaDot({ color, className }: { color: string; className?: string }) {
-  return <span aria-hidden className={cn("inline-block size-2.5 shrink-0 rounded-full", PERSONA_DOT[color] ?? PERSONA_DOT.blue, className)} />;
+/** A colour dot for a workspace's class, so the same colour marks it everywhere. */
+export function ClassDot({ cls }: { cls: string }) {
+  return <span aria-hidden className={cn("inline-block size-2.5 shrink-0 rounded-full", cls === "employer" ? "bg-class-employer" : "bg-class-personal")} />;
 }

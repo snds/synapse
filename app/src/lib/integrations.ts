@@ -1,4 +1,4 @@
-// The Integrations screen (Stage 4 item 16, D113, D206): one list per persona of every MCP server
+// The Integrations screen (Stage 4 item 16, D113, D206): one list per class of every MCP server
 // and CLI, and the workspace's externals (D108). The service builds the data; this names things
 // and checks a change before it's asked for.
 import type { PolicyState } from "./access-screens.ts";
@@ -15,7 +15,7 @@ export type IntegrationRow = {
   placed_in: string[];
   endpoint: string | null;
 };
-export type PersonaIntegrations = { class: string; rows: IntegrationRow[] };
+export type ClassIntegrations = { class: string; rows: IntegrationRow[] };
 /** One external, as the manager's `list` gives it: its pin, what this device has, and whether they match. */
 export type External = { id: string; kind?: string; pinned?: unknown; installed?: unknown; state?: "ok" | "missing" | "drift"; [k: string]: unknown };
 export type ExternalsState = {
@@ -26,7 +26,7 @@ export type ExternalsState = {
   trust: string;
 };
 export type Integrations = {
-  access: { policy: PolicyState; device: string | null; personas: PersonaIntegrations[]; not_on_this_device: string[] };
+  access: { policy: PolicyState; device: string | null; personas: ClassIntegrations[]; not_on_this_device: string[] };
   externals: ExternalsState;
 };
 /** The manager's answer to a change: its plan and the pin it resolved. */
@@ -43,13 +43,6 @@ export type ExternalPlan = {
   exit?: number;
 };
 export type Change = { action: "add" | "update" | "rollback" | "remove" | "install"; id: string; npm?: string; git?: string; ref?: string; to?: string; reason?: string; purpose?: string };
-
-/** A persona's heading: its class in words. */
-export function personaTitle(cls: string): string {
-  if (cls === "personal") return "Personal";
-  if (cls === "employer") return "Work (employer)";
-  return cls.charAt(0).toUpperCase() + cls.slice(1);
-}
 
 /** What a row is, in a few words. */
 export function rowWhat(r: IntegrationRow): string {

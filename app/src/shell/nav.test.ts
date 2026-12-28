@@ -20,7 +20,7 @@ test("the sidebar's groups, in the drawn order, under their 2026-11 names", () =
   ]);
   // Places with no row of their own keep a row current, and the command menu still lists them.
   const at = Object.fromEntries(PLACES.flatMap((g) => g.items).filter((i) => i.at).map((i) => [i.id, i.at]));
-  assert.deepEqual(at, { workspace: "library", personas: "settings", history: "projects", coordination: "projects" });
+  assert.deepEqual(at, { workspace: "library", history: "projects", coordination: "projects" });
   assert.equal(placeLabel("import"), "Imports");
   assert.equal(placeLabel("create"), "New workspace");
   for (const g of PLACES) for (const i of g.items) assert.ok(isPlace(i.id) && ADDRESS[i.id].startsWith("/"));
@@ -47,7 +47,6 @@ test("the current item at every address", () => {
     ["/health", { tab: "fixes", fix: "1" }, "health"],
     ["/health", { tab: "tools" }, "tools"],
     // Places with no row of their own keep the row they sit with (G8).
-    ["/personas", {}, "settings"],
     ["/projects", {}, "projects"],
     ["/history", {}, "projects"],
     ["/coordination", {}, "projects"],

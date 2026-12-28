@@ -15,6 +15,7 @@
 //! Shells: SP5 found Codex's non-interactive zsh reads only `.zshenv`, and a login shell reorders
 //! PATH after it, so the block goes in `.zshenv` and again at the end of `.zshrc`.
 
+use crate::policy::Policy;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
@@ -478,6 +479,33 @@ pub fn apply(p: &Places, plan: &Plan, now: &str) -> Result<Vec<Record>, String> 
     }
     save_records(&p.access, &records)?;
     Ok(done)
+}
+
+/// Writes the doors' own workspace files again after a workspace changed class, and nothing else.
+/// Only a file the install wrote and nobody touched since; with no doors installed, nothing.
+/// Answers how many it wrote.
+pub fn refresh_workspaces(access: &Path, policy: &Policy, device: &str) -> Result<usize, String> {
+    let workspaces = crate::workspaces::load(access)?;
+    let mut records = load_records(access);
+    let mut n = 0;
+    for (file, text) in crate::gitconfig::workspace_files(policy, device, access, &workspaces) {
+        let path = file.display().to_string();
+        let Some(r) = records.iter_mut().find(|r| r.path == path) else {
+            continue;
+        };
+        let want = sha(text.as_bytes());
+        let now = std::fs::read(&file).map(|b| sha(&b)).unwrap_or_default();
+        if want == r.fingerprint || now != r.fingerprint {
+            continue;
+        }
+        write_atomic(&file, text.as_bytes())?;
+        r.fingerprint = want;
+        n += 1;
+    }
+    if n > 0 {
+        save_records(access, &records)?;
+    }
+    Ok(n)
 }
 
 /// What uninstalling did, file by file.

@@ -4,7 +4,7 @@
 //   every topic of the script, and the follow-ups so far. "Skip to starter kits" stays in the
 //   footer (D263).
 // - The tailored setup (SY-84): a table of each part, what it gives, and the answer it came from;
-//   the setup's size on the right; the closest persona named only as context. No persona pick.
+//   the setup's size on the right; the closest kit named only as context. No kit pick.
 //
 // The engine decides every step (`interview_next`) and builds the setup from the answers with no
 // model (`interview_plan`). The agent's part is saying each step in its own words
@@ -153,7 +153,7 @@ export function Interview() {
       footer={
         <>
           <p className="type-caption flex-1 text-text-secondary">Answers stay on this Mac · skip any question</p>
-          <Button variant="secondary" onClick={() => void navigate({ to: PATH, search: { view: "personas" } })}>Skip to starter kits</Button>
+          <Button variant="secondary" onClick={() => void navigate({ to: PATH, search: { view: "kits" } })}>Skip to starter kits</Button>
         </>
       }
     >

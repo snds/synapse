@@ -34,7 +34,7 @@ function useChoose() {
 export function SyncAndBackup() {
   const queries = useQueryClient();
   const status = useQuery(backupQuery);
-  const on = usePref<boolean>("backup.workspace", false, ["everywhere", "persona", "device"]);
+  const on = usePref<boolean>("backup.workspace", false, ["everywhere", "class", "device"]);
   const overview = useQuery(overviewQuery);
   const name = workspaceName(overview.data?.workspace ?? "");
   const now = useMutation({

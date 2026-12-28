@@ -425,16 +425,16 @@ fn sy_run_places_a_token_only_where_the_rules_give_that_identity() {
     let policy = Policy::parse(POLICY).unwrap();
     let personal = ["https://github.com/snds/app.git".to_owned()];
     assert_eq!(
-        target_for(&policy, "personal-mbp", "gh-personal", &personal).unwrap(),
+        target_for(&policy, "personal-mbp", "gh-personal", &personal, None).unwrap(),
         Target::Repo(personal[0].clone())
     );
     // Linear inside a personal repo is the service route's.
     assert_eq!(
-        target_for(&policy, "personal-mbp", "linear-personal", &personal).unwrap(),
+        target_for(&policy, "personal-mbp", "linear-personal", &personal, None).unwrap(),
         Target::Service("linear".into())
     );
     // A reference can't pick an identity the rules wouldn't.
-    let e = target_for(&policy, "personal-mbp", "gh-employer", &personal).unwrap_err();
+    let e = target_for(&policy, "personal-mbp", "gh-employer", &personal, None).unwrap_err();
     assert!(
         e.contains("gives gh-personal") || e.contains("don't give"),
         "{e}"

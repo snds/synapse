@@ -28,7 +28,6 @@ export function useGoTo() {
       : p === "harnesses" ? navigate({ to: "/harnesses" })
       : p === "history" ? navigate({ to: "/history" })
       : p === "settings" ? navigate({ to: "/settings" })
-      : p === "personas" ? navigate({ to: "/personas" })
       : p === "agents" ? navigate({ to: "/agents" })
       : p === "search" ? navigate({ to: "/search" })
       : p === "import" ? navigate({ to: "/import" })

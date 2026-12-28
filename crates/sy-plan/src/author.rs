@@ -230,6 +230,28 @@ pub fn run(
     total_usd: Option<f64>,
 ) -> Vec<Outcome> {
     let profile = std::fs::read_to_string(root.join("06-context/profile.yaml")).unwrap_or_default();
+    run_with(
+        root,
+        which,
+        writer,
+        parallel,
+        total_usd,
+        &|outline| prompt(outline, &profile),
+        &assemble,
+    )
+}
+
+/// [`run`] with its own prompt for an outline, and its own check that turns the outline and the
+/// answer's body into the written skill (the reference track's, `sy_harness::research`).
+pub fn run_with(
+    root: &Path,
+    which: &[String],
+    writer: &(dyn Fn(&str, &Path) -> AgentRun + Sync),
+    parallel: usize,
+    total_usd: Option<f64>,
+    prompt: &(dyn Fn(&str) -> String + Sync),
+    check: &(dyn Fn(&str, &str) -> Result<String, String> + Sync),
+) -> Vec<Outcome> {
     let next = AtomicUsize::new(0);
     let spent = Mutex::new(0.0_f64);
     let out: Mutex<Vec<Option<Outcome>>> = Mutex::new(vec![None; which.len()]);
@@ -255,7 +277,7 @@ pub fn run(
                             Ok(outline) => {
                                 let dir = tempfile::tempdir();
                                 let run = match &dir {
-                                    Ok(d) => writer(&prompt(&outline, &profile), d.path()),
+                                    Ok(d) => writer(&prompt(&outline), d.path()),
                                     Err(e) => AgentRun {
                                         stderr: e.to_string(),
                                         ..AgentRun::default()
@@ -266,7 +288,7 @@ pub fn run(
                                     Ok((body, cost)) => {
                                         o.cost_usd = cost;
                                         *spent.lock().expect("spent") += cost.unwrap_or(0.0);
-                                        match assemble(&outline, &body) {
+                                        match check(&outline, &body) {
                                             Ok(text) => {
                                                 o.state = "written".to_owned();
                                                 o.text = Some(text);

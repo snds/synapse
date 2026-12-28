@@ -10,7 +10,6 @@ import * as harnesses from "@/places/harnesses";
 import * as history from "@/places/history";
 import * as knowledge from "@/places/knowledge";
 import * as overview from "@/places/overview";
-import * as personas from "@/places/personas";
 import * as projects from "@/places/projects";
 import * as search from "@/places/search";
 import * as settings from "@/places/settings";
@@ -59,7 +58,13 @@ const routes = [
   createRoute({ getParentRoute: () => root, path: projects.PATH, validateSearch: projects.validateSearch, component: projects.View }),
   createRoute({ getParentRoute: () => root, path: skills.PATH, validateSearch: skills.validateSearch, component: skills.View }),
   createRoute({ getParentRoute: () => root, path: skills.PAGE_PATH, validateSearch: skills.validatePageSearch, component: skills.PageView }),
-  createRoute({ getParentRoute: () => root, path: personas.PATH, validateSearch: personas.validateSearch, component: personas.View }),
+  createRoute({
+    getParentRoute: () => root,
+    path: settings.PERSONAS_PATH,
+    beforeLoad: () => {
+      throw go(settings.personasMoved());
+    },
+  }),
   createRoute({ getParentRoute: () => root, path: agents.PATH, validateSearch: agents.validateSearch, component: agents.View }),
   createRoute({
     getParentRoute: () => root,

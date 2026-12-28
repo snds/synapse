@@ -225,7 +225,7 @@ pub(crate) fn check(snap: &Snapshot, issues: &mut Vec<Issue>) {
                 "quality",
                 &f.path,
                 "This skill is still an outline: its writing prompts aren't filled in yet.".to_owned(),
-                "Write it: replace each _(…)_ prompt, or run `sy create write-skills` to have an agent write it at your level.",
+                "Write it: replace each _(…)_ prompt, or run `sy create write-skills` to have an agent write it at your level (add `--sources` to have it cite its sources).",
                 "edit",
             ));
         }

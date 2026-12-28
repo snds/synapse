@@ -33,7 +33,7 @@ export type Spec = {
   skills: { name: string; kind: "hub" | "spoke"; hub?: string; level: Level; seniority?: string; desc: string; triggers: string }[];
   projects: string[];
   knowledge: { path: string; title: string; triggers: string; body: string }[];
-  /** Starter defaults to place, by id (L6.5): a starter persona's, from the engine's `start_plan` (L6.6). */
+  /** Starter defaults to place, by id (L6.5): a starter kit's, from the engine's `start_plan` (L6.6). */
   defaults?: string[];
 };
 

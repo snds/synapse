@@ -1,6 +1,6 @@
 import type { PrefEntry, Scope } from "@/lib/prefs";
 import { applyChoice, differences, putEntry, type BackupChoice, type BackupStatus, type Place } from "@/lib/prefs";
-import { personasFrom, accountsFrom, type GitAccount, type Persona, type Upkeep, type WorkspaceInfo } from "@/lib/connections";
+import { accountsFrom, type Conduct, type GitAccount, type Upkeep, type WorkspaceInfo } from "@/lib/connections";
 import { sampleAccess } from "@/mock/access";
 import brand from "@brand/brand.json";
 
@@ -10,7 +10,6 @@ import brand from "@brand/brand.json";
  */
 let prefs: PrefEntry[] = [
   { key: "region.language", scope: { kind: "everywhere" }, value: "en-US", device: "laptop", at: 1793000000 },
-  { key: "persona.focus", scope: { kind: "device", id: "Sample Mac" }, value: "pat", device: "Sample Mac", at: 1793000000 },
 ];
 /**
  * A backup this sample workspace brought from an older account (D149): dark, German, a notice on.
@@ -39,25 +38,22 @@ function writeBackup(): boolean {
   return true;
 }
 
-let personas: Persona[] = personasFrom(sampleAccess);
 let accounts: GitAccount[] = [
   ...accountsFrom(sampleAccess),
-  { id: "gitlab.com/pat-oss", provider: "gitlab", host: "gitlab.com", login: "pat-oss", persona: "pat", owners: ["pat-oss"], state: "connected", kept: "The system keychain" },
+  { id: "gitlab.com/pat-oss", provider: "gitlab", host: "gitlab.com", login: "pat-oss", class: "personal", owners: ["pat-oss"], state: "connected", kept: "The system keychain" },
 ];
 let workspaces: WorkspaceInfo[] = [
-  { path: "~/Projects/workspace", name: "workspace", open: true, remote: "github.com/pat/workspace", persona: null, files: 1900 },
-  { path: "~/Projects/acme-notes", name: "acme-notes", open: false, remote: "github.com/acme-corp/notes", persona: "acme", files: 214 },
+  { path: "~/Projects/workspace", name: "workspace", open: true, remote: "github.com/pat/workspace", class: "personal", conduct: "direct-commit", files: 1900 },
+  { path: "~/Projects/acme-notes", name: "acme-notes", open: false, remote: "github.com/acme-corp/notes", class: "employer", conduct: "branch-pr-review", files: 214 },
 ];
 /** A workspace Create wrote joins the list, as the service remembers it (X16 fixes). */
 export function rememberWorkspace(path: string): void {
   if (workspaces.some((w) => w.path === path)) return;
   const name = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
-  workspaces = [...workspaces, { path, name, open: false, remote: null, persona: null, files: 30 }];
+  workspaces = [...workspaces, { path, name, open: false, remote: null, class: "personal", conduct: "direct-commit", files: 30 }];
 }
 let upkeep: Upkeep = { automatic: true, schedule: "daily", fix_safe: true, last: { at: "2026-10-26T08:53:50-07:00", found: 3, fixed: 2, waiting: 1 } };
 
-let n = 0;
-const id = (p: string) => `${p}-${++n}`;
 
 export function settingsApi(method: string, p: Record<string, unknown>): unknown {
   switch (method) {
@@ -76,18 +72,6 @@ export function settingsApi(method: string, p: Record<string, unknown>): unknown
       prefs = applyChoice(prefs, backup ?? [], choice, (p.take as Place[] | undefined) ?? []);
       if (backupOn()) writeBackup();
       return backupStatus();
-    case "personas":
-      return personas;
-    case "persona_save": {
-      const next = p.persona as Persona;
-      const exists = personas.some((x) => x.id === next.id);
-      personas = exists ? personas.map((x) => (x.id === next.id ? next : x)) : [...personas, { ...next, id: next.id || id("persona") }];
-      return personas;
-    }
-    case "persona_remove":
-      personas = personas.filter((x) => x.id !== p.id);
-      accounts = accounts.map((a) => (a.persona === p.id ? { ...a, persona: null } : a));
-      return personas;
     case "accounts":
       return accounts;
     case "account_add": {
@@ -113,7 +97,13 @@ export function settingsApi(method: string, p: Record<string, unknown>): unknown
       workspaces = workspaces.map((w) => ({ ...w, open: w.path === p.path }));
       return workspaces;
     case "workspace_update":
-      workspaces = workspaces.map((w) => (w.path === p.path ? { ...w, ...(p.patch as Partial<WorkspaceInfo>) } : w));
+      // As the service: a new class brings its usual way to publish, unless one is named.
+      workspaces = workspaces.map((w) => {
+        if (w.path !== p.path) return w;
+        const cls = (p.class as string | undefined) ?? w.class ?? "personal";
+        const usual: Conduct = cls === "employer" ? "branch-pr-review" : "direct-commit";
+        return { ...w, class: cls, conduct: (p.conduct as Conduct | undefined) ?? (cls === w.class && w.conduct ? w.conduct : usual) };
+      });
       return workspaces;
     case "workspace_forget":
       workspaces = workspaces.filter((w) => w.path !== p.path || w.open);

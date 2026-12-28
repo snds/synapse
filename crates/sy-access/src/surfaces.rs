@@ -793,21 +793,33 @@ fn exclude_file(root: &Path) -> Option<PathBuf> {
 
 /// The services whose route covers one of `repos`: a service route with no `where`, or one whose
 /// `where` matches. Only these go in a project's config, so a personal repo's `.mcp.json` never
-/// names an employer service, and the other way round.
+/// names an employer service, and the other way round. In a `workspace` with a class, that class
+/// decides, as in [`crate::engine::decide_in`].
 pub fn services_for_repos(
     access: &Path,
     policy: &crate::policy::Policy,
     repos: &[crate::policy::RepoRef],
+    workspace: Option<&str>,
 ) -> Vec<String> {
+    let class = match crate::engine::classify(policy, repos)
+        .and_then(|c| crate::engine::stricter(c, workspace))
+    {
+        Ok(c) => workspace.and(c),
+        Err(_) => return vec![],
+    };
     let mut out: Vec<String> = policy
         .routes
         .iter()
         .filter(|r| {
             r.service.is_some()
-                && match &r.within {
-                    None => true,
-                    Some(w) => crate::policy::parse_within(w)
-                        .is_ok_and(|p| repos.iter().any(|x| p.matches(x))),
+                && if let Some(c) = &class {
+                    policy.identity(&r.identity).is_some_and(|i| i.class == *c)
+                } else {
+                    match &r.within {
+                        None => true,
+                        Some(w) => crate::policy::parse_within(w)
+                            .is_ok_and(|p| repos.iter().any(|x| p.matches(x))),
+                    }
                 }
         })
         .filter_map(|r| r.service.clone())

@@ -157,7 +157,7 @@ test("the tabs: four roots; Checks, Projects and History keep Overview active; t
   for (const path of ["/settings", "/import", "/create"]) assert.deepEqual(phoneScreen(path), { kind: "pushed", tab: null, back: "/" });
   assert.equal(phoneScreen("/skill").back, "/skills");
   assert.equal(phoneScreen("/graph").back, "/library");
-  assert.equal(phoneScreen("/personas").back, "/settings");
+  assert.equal(phoneScreen("/agents").back, "/settings");
   assert.equal(phoneScreen("/agents").back, "/settings");
   assert.equal(phoneScreen("/merge").back, "/import");
   // An address with no place is no tab's (contract §3: no item shows active), with a way back to the Overview.

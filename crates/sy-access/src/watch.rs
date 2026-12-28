@@ -27,7 +27,7 @@
 //! track; Watch adds it once it's up), SSO state (it shows only on an org's own resources), and
 //! Windows' disk encryption (item 17).
 
-use crate::engine::{Target, decide};
+use crate::engine::{Target, decide_in};
 use crate::policy::{Policy, Severity as PolicySeverity};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -631,16 +631,46 @@ pub fn run(p: &Probe) -> Report {
                 let Ok(remotes) = crate::policy::remotes_in(repo) else {
                     continue;
                 };
-                let Some(url) = remotes.first() else { continue };
-                let d = decide(
+                let workspace = match &p.access {
+                    Some(a) => crate::workspaces::class_of(a, repo).unwrap_or_default(),
+                    None => None,
+                };
+                let target = match (remotes.first(), &workspace) {
+                    (Some(url), _) => Target::Repo(url.clone()),
+                    (None, Some(_)) => Target::Default,
+                    (None, None) => continue,
+                };
+                if let Some(w) = &workspace {
+                    ran.push("watch.workspace-class".into());
+                    let repos: Vec<_> = remotes
+                        .iter()
+                        .filter_map(|u| match crate::policy::parse_remote(u) {
+                            Ok(crate::policy::Remote::Repo(r)) => Some(r),
+                            _ => None,
+                        })
+                        .collect();
+                    if let Ok(Some(r)) = crate::engine::classify(pol, &repos)
+                        && r != *w
+                    {
+                        f.push(finding(
+                            format!("watch.workspace-class/{}", repo.display()),
+                            "watch.workspace-class",
+                            Level::Medium,
+                            format!("{} has {r} remotes, but it's in a {w} workspace", repo.display()),
+                            "move the repo to a workspace of its own class, or change what this workspace is used for",
+                        ));
+                    }
+                }
+                let d = decide_in(
                     pol,
                     &crate::engine::Request {
-                        target: Target::Repo(url.clone()),
+                        target,
                         remotes: remotes.clone(),
                         device: dev.clone(),
                         surface: None,
                         as_identity: None,
                     },
+                    workspace.as_deref(),
                 );
                 // An identity limited to some surfaces would refuse a request with none; the repo's
                 // class is what matters here, so take the rule's identity from the steps.

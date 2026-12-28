@@ -1,16 +1,13 @@
 // The Integrations screen (item 16): names, the externals list and checking a change. Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { changeProblem, externalsOf, personaTitle, pinWords, planLines, rowWhat, type ExternalsState, type IntegrationRow } from "./integrations.ts";
+import { changeProblem, externalsOf, pinWords, planLines, rowWhat, type ExternalsState, type IntegrationRow } from "./integrations.ts";
 
 const row = (kind: "mcp" | "cli", name: string, service = "linear"): IntegrationRow => ({
   kind, name, service, identity: "x", account: null, status: "ok", status_detail: null, tool_policy: [], placed_in: [], endpoint: null,
 });
 
-test("personas and rows are named in words", () => {
-  assert.equal(personaTitle("personal"), "Personal");
-  assert.equal(personaTitle("employer"), "Work (employer)");
-  assert.equal(personaTitle("family"), "Family");
+test("rows are named in words", () => {
   assert.equal(rowWhat(row("mcp", "linear-sy")), "linear's MCP server, through the gateway");
   assert.equal(rowWhat(row("cli", "gh", "github")), "GitHub's CLI, through the gh stand-in");
 });

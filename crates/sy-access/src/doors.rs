@@ -89,8 +89,18 @@ pub fn sentence(reason: &str, fix: &str) -> String {
     format!("refused: {reason}. {}", capitalised(fix))
 }
 
-fn params(target: serde_json::Value, remotes: &[String], surface: &str) -> serde_json::Value {
-    serde_json::json!({"target": target, "remotes": remotes, "surface": surface})
+fn params(
+    target: serde_json::Value,
+    remotes: &[String],
+    surface: &str,
+    data: &Path,
+    cwd: &Path,
+) -> serde_json::Value {
+    crate::workspaces::with_folder(
+        serde_json::json!({"target": target, "remotes": remotes, "surface": surface}),
+        data,
+        cwd,
+    )
 }
 
 /// `sy git-credential <op>`: `input` is what git wrote on stdin. Returns (stdout, stderr).
@@ -130,6 +140,8 @@ pub fn git_credential(op: &str, input: &str, cwd: &Path, data: &Path) -> (String
         serde_json::json!({"kind": "repo", "value": target}),
         &remotes,
         "terminal",
+        data,
+        cwd,
     );
     match ask(data, "git", p) {
         // The caller writes this to git and wipes it.
@@ -223,7 +235,7 @@ pub fn gh_shim(args: &[String], cwd: &Path, data: &Path) -> Result<Option<Secret
             None => serde_json::json!({"kind": "default"}),
         },
     };
-    match ask(data, "gh", params(target, &remotes, "terminal")) {
+    match ask(data, "gh", params(target, &remotes, "terminal", data, cwd)) {
         Answer::Release { token, .. } => Ok(Some(token)),
         Answer::Refuse { reason, fix } => Err(format!("sy: {}", sentence(&reason, &fix))),
     }

@@ -30,7 +30,7 @@ export type PhoneScreen = { kind: "root" | "hub" | "search" | "pushed"; tab: Tab
 const HUB = new Set(["/projects", "/history"]);
 /** Where a pushed screen's back button goes when the app was opened on it (no screen behind it). */
 const PARENT: Record<string, string> = {
-  "/skill": "/skills", "/graph": "/library", "/personas": "/settings", "/agents": "/settings", "/merge": "/import",
+  "/skill": "/skills", "/graph": "/library", "/agents": "/settings", "/merge": "/import",
 };
 
 /** What of an address's parameters changes the screen's kind: a peek, and Checks' open item. */
@@ -57,7 +57,7 @@ export function phoneScreen(path: string, search: ScreenParams = {}): PhoneScree
   if (root) return { kind: "root", tab: root.id, back: root.root };
   if (path === "/search") return { kind: "search", tab: null, back: "/" };
   if (HUB.has(path)) return { kind: "hub", tab: "overview", back: "/" };
-  const known = ["/skill", "/graph", "/personas", "/agents", "/settings", "/import", "/merge", "/create", "/welcome"].includes(path);
+  const known = ["/skill", "/graph", "/agents", "/settings", "/import", "/merge", "/create", "/welcome"].includes(path);
   // An address with no place is no tab's: nothing shows active (contract §3), and back goes to the Overview (Y-35).
   if (!known) return { kind: "pushed", tab: null, back: "/" };
   return { kind: "pushed", tab: null, back: PARENT[path] ?? "/" };
@@ -73,7 +73,7 @@ export type CreateRow = { id: "skill" | "import" | "workspace"; label: string; i
 
 /**
  * Quick create's rows (Y-02): only what works. "New
- * check" and "New persona" are drawn and have no call behind them, so they are left out.
+ * check" is drawn and has no call behind it, so it is left out.
  */
 export function createRows(): CreateRow[] {
   return [

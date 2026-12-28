@@ -1,8 +1,10 @@
+import { classLabel } from "./workspace-class.ts";
+
 /**
  * Preferences with a scope (D149). Every setting is one list, the same on every device: each entry
  * names its key, where it applies, and its value. A device picks, for each key, the most specific
  * entry that matches it, so settings sync whole and each device and surface still knows which ones
- * are its own. Nothing here is split into "personal" and "work" copies; a persona is one more scope.
+ * are its own. Nothing here is split into "personal" and "work" copies; a workspace's class is one more scope.
  */
 
 /** Where a Synapse runs. A surface can differ from another on the same device (the tray is not the window). */
@@ -10,17 +12,17 @@ export type Surface = "desktop" | "tray" | "cli" | "web" | "mobile";
 
 export type Scope =
   | { kind: "everywhere" }
-  | { kind: "persona"; id: string }
+  | { kind: "class"; id: string }
   | { kind: "device"; id: string }
   | { kind: "surface"; id: Surface };
 
 export type PrefEntry = { key: string; scope: Scope; value: unknown; device?: string; at?: number };
 
-/** Who is reading: this device, this surface, and the persona in focus. */
-export type PrefContext = { device: string; surface: Surface; persona: string | null };
+/** Who is reading: this device, this surface, and the open workspace's class. */
+export type PrefContext = { device: string; surface: Surface; class: string | null };
 
-/** Most specific first. A device's own choice wins over its surface's, a persona's and everywhere's. */
-const ORDER: Scope["kind"][] = ["device", "surface", "persona", "everywhere"];
+/** Most specific first. A device's own choice wins over its surface's, its class's and everywhere's. */
+const ORDER: Scope["kind"][] = ["device", "surface", "class", "everywhere"];
 
 export const sameScope = (a: Scope, b: Scope) => a.kind === b.kind && ("id" in a ? a.id : "") === ("id" in b ? b.id : "");
 
@@ -29,7 +31,7 @@ function matches(s: Scope, ctx: PrefContext): boolean {
     case "everywhere": return true;
     case "device": return s.id === ctx.device;
     case "surface": return s.id === ctx.surface;
-    case "persona": return s.id === ctx.persona;
+    case "class": return s.id === ctx.class;
   }
 }
 
@@ -59,12 +61,12 @@ export function putEntry(entries: PrefEntry[], key: string, scope: Scope, value:
   return value === undefined ? rest : [...rest, { key, scope, value, device, at: Math.floor(Date.now() / 1000) }];
 }
 
-/** Names for scopes, in the words the screen uses. `names` turns persona and device ids into labels. */
-export function scopeLabel(s: Scope | null, names: { persona?: (id: string) => string; device?: (id: string) => string } = {}): string {
+/** Names for scopes, in the words the screen uses. `names` turns device ids into labels. */
+export function scopeLabel(s: Scope | null, names: { device?: (id: string) => string } = {}): string {
   if (!s) return "Default";
   switch (s.kind) {
     case "everywhere": return "Everywhere";
-    case "persona": return names.persona?.(s.id) ?? s.id;
+    case "class": return `${classLabel(s.id)} workspaces`;
     case "device": return names.device?.(s.id) ?? s.id;
     case "surface": return SURFACE_LABEL[s.id];
   }
@@ -80,7 +82,7 @@ export const SURFACE_LABEL: Record<Surface, string> = {
 
 /** Which scopes each setting may take. Some only make sense on one device (start at login). */
 export type ScopeKinds = Scope["kind"][];
-export const ANY_SCOPE: ScopeKinds = ["everywhere", "persona", "device", "surface"];
+export const ANY_SCOPE: ScopeKinds = ["everywhere", "class", "device", "surface"];
 export const DEVICE_ONLY: ScopeKinds = ["device"];
 
 /**

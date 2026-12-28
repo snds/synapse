@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { SETTINGS_SECTIONS, isSettingsSection, settingsPlace, settingsSection } from "../../lib/settings.ts";
-import { PATH, moved, validateSearch } from "./route.ts";
+import { PATH, PERSONAS_PATH, moved, personasMoved, validateSearch } from "./route.ts";
 
 const IDS = SETTINGS_SECTIONS.flatMap((g) => g.items.map((i) => i.id));
 
@@ -41,13 +41,12 @@ test("a section's own tab is kept", () => {
   assert.equal(validateSearch({ section: "access", tab: "activity" }).tab, "activity");
 });
 
-test("Personas is a place now: its section's address goes there", () => {
-  assert.deepEqual(moved({ section: "personas" }), { to: "/personas", search: {} });
-  // Nothing of the old address is carried: a persona was never in it.
-  assert.deepEqual(moved({ section: "personas", app: "claude-code", tab: "x" }), { to: "/personas", search: {} });
-  assert.equal(settingsPlace("personas"), "/personas");
-  assert.equal(settingsSection("personas"), undefined);
-  assert.equal(isSettingsSection("personas"), false);
+test("Personas is Workspace now: the old section and the old place both land there", () => {
+  assert.equal(moved({ section: "personas" }), null);
+  assert.equal(validateSearch({ section: "personas" }).section, "workspaces");
+  assert.equal(PERSONAS_PATH, "/personas");
+  assert.deepEqual(personasMoved(), { to: "/settings", search: { section: "workspaces" } });
+  assert.equal(settingsPlace("personas"), undefined);
 });
 
 test("Agent apps is a place now: `apps` and the older `agents` go there, with the app that was open", () => {

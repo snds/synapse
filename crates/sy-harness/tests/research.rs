@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use sy_harness::compile::compile;
 use sy_harness::library;
-use sy_harness::research::{Researcher, gate, proposals, run, targets};
+use sy_harness::research::{Researcher, gate, outline_skills, proposals, run, targets};
 use sy_harness::resolve::Workspace;
 use sy_plan::scan::AgentRun;
 
@@ -211,4 +211,79 @@ fn the_gate_alone() {
         "word ".repeat(30)
     );
     assert!(gate(&code).is_empty(), "{:?}", gate(&code));
+}
+
+const SECOND_SOURCE: &str = "2. Nielsen Norman Group. (2022). Affinity Diagramming. nngroup.com. https://www.nngroup.com/articles/affinity-diagram/. Checked by search 2026-10-22.";
+
+#[test]
+fn an_outline_skill_is_written_from_sources_and_cites_them() {
+    let ws = tempfile::tempdir().unwrap();
+    let rel = "03-skills/ux-synthesis/SKILL.md".to_owned();
+    let outline = sy_plan::create::skill_file(&sy_plan::create::SkillSpec {
+        name: "ux-synthesis".to_owned(),
+        kind: "spoke".to_owned(),
+        hub: Some("lead-ux".to_owned()),
+        level: "expert".to_owned(),
+        seniority: None,
+        desc: "Turns notes into themes.".to_owned(),
+        triggers: "affinity mapping".to_owned(),
+        title: None,
+    });
+    std::fs::create_dir_all(ws.path().join("03-skills/ux-synthesis")).unwrap();
+    std::fs::create_dir_all(ws.path().join("06-context")).unwrap();
+    std::fs::write(ws.path().join(&rel), &outline).unwrap();
+    std::fs::write(
+        ws.path().join("06-context/profile.yaml"),
+        "name: Priya Zither\n",
+    )
+    .unwrap();
+
+    let both = format!("{GOOD_SOURCE}\n{SECOND_SOURCE}");
+    let second = "\nThe two agree on the order of work [2].\n";
+    let write = |text: String| {
+        let agent = move |prompt: &str, _: &Path| {
+            assert!(prompt.contains("ux-synthesis") && prompt.contains("Today is 2026-10-22"));
+            assert!(
+                !prompt.contains("Zither"),
+                "the profile never goes to an agent that searches the web"
+            );
+            answered(&text, 0.2)
+        };
+        outline_skills(
+            ws.path(),
+            std::slice::from_ref(&rel),
+            &agent,
+            1,
+            None,
+            "2026-10-22",
+        )
+        .remove(0)
+    };
+
+    let good = write(body(&outline, &both, second));
+    assert_eq!(good.state, "written", "{:?}", good.reason);
+    let text = good.text.unwrap();
+    assert!(text.starts_with(outline.split("\n---\n").next().unwrap()));
+    assert!(text.contains("## Sources") && text.contains("[2]"));
+    assert!(text.contains("- **Hub:** [lead-ux](../lead-ux/SKILL.md)"));
+    assert!(!text.contains(sy_plan::author::OUTLINE));
+    assert_eq!(
+        std::fs::read_to_string(ws.path().join(&rel)).unwrap(),
+        outline,
+        "nothing is written here"
+    );
+
+    for (text, why) in [
+        (body(&outline, GOOD_SOURCE, ""), "blends at least 2"),
+        (body(&outline, &both, ""), "[2] is never cited"),
+        (
+            body(&outline, "", "").replace("## Sources & further reading", "## Notes"),
+            "no `## Sources`",
+        ),
+    ] {
+        let o = write(text);
+        assert_eq!(o.state, "refused");
+        assert!(o.reason.as_deref().unwrap().contains(why), "{:?}", o.reason);
+        assert!(o.text.is_none());
+    }
 }

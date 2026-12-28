@@ -14,5 +14,7 @@
       "reason": "git internals"
     }
   ],
+  "class": "personal",
+  "conduct": "direct-commit",
   "default_persona": "personal"
 }

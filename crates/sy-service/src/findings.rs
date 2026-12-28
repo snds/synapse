@@ -184,7 +184,7 @@ impl Plan {
     /// The plan for the tray service on this device.
     pub fn current() -> Plan {
         let prefs = crate::prefs::current();
-        let who = Reader::service(&prefs, crate::profile::current().device);
+        let who = Reader::service(crate::profile::current().device);
         Plan::from_prefs(&prefs, &who)
     }
 }

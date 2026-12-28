@@ -41,7 +41,7 @@ import type { FindingAsk } from "@/generated/FindingAsk";
 /** Days after which a baton counts as stale. */
 const STALE_DAYS = 14;
 
-const personaLabel = (p: string | null) => (p ? p[0].toUpperCase() + p.slice(1) : "No persona");
+const personaLabel = (p: string | null) => (p ? p[0].toUpperCase() + p.slice(1) : "Other");
 
 /**
  * Projects (Sean's review, F9): a list on the left, grouped by persona when there's more than one

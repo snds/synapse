@@ -46,5 +46,5 @@ export function summary(items: HostedItem[]): string {
   return `${parts.join(", ")}, of ${items.length}.`;
 }
 
-/** Whether the repos of one environment belong to more than one persona (allowed, D145). */
+/** Whether the repos of one environment belong to more than one class (allowed, D145). */
 export const mixed = (i: HostedItem) => new Set(i.repos.map((r) => r.persona)).size > 1;
