@@ -291,11 +291,7 @@ fn an_instance_gets_its_own_folder_its_persona_in_the_block_and_only_its_skills(
         .iter()
         .find(|w| slash(&w.path) == slash(&rules))
         .unwrap_or_else(|| panic!("{p:#?}"));
-    assert!(
-        w.shown.contains("for the work persona (employer)"),
-        "{}",
-        w.shown
-    );
+    assert!(w.shown.contains("for employer work (work)"), "{}", w.shown);
     let skills: Vec<String> = p
         .writes
         .iter()

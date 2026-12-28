@@ -9,19 +9,20 @@ export type SettingsSection =
 /**
  * Settings' sections (D150), by what a person is looking for rather than where a value is stored:
  * you, the workspace, what connects to it, and this device. Where each value applies (everywhere,
- * a persona, this device, this app) is shown on the value itself (D149), not by splitting pages.
- * Personas and agent apps were sections until 2026-11; each is a place now (`/personas`,
- * `/agents`), and their old addresses land there (`settingsPlace`).
+ * one kind of workspace, this device, this app) is shown on the value itself (D149), not by splitting pages.
+ * Agent apps were a section until 2026-11; they are a place now (`/agents`), and the old address
+ * lands there (`settingsPlace`). Personas gave way to a setting on each workspace (D278), so that
+ * address lands on Workspace.
  */
 export const SETTINGS_SECTIONS: { group: string; items: { id: SettingsSection; label: string; icon: IconName; keywords: string }[] }[] = [
   { group: "You", items: [
-    { id: "profile", label: "Profile", icon: "user", keywords: "name email persona focus" },
+    { id: "profile", label: "Profile", icon: "user", keywords: "name email" },
     { id: "region", label: "Region and language", icon: "language", keywords: "locale formats date time zone currency units week clock" },
     { id: "appearance", label: "Appearance", icon: "color-palette", keywords: "theme dark light motion" },
     { id: "notifications", label: "Notifications", icon: "notification", keywords: "alerts quiet hours" },
   ] },
   { group: "Workspace", items: [
-    { id: "workspaces", label: "Workspace", icon: "folder", keywords: "workspaces sources folder git switch open create import persona" },
+    { id: "workspaces", label: "Workspace", icon: "folder", keywords: "workspaces sources folder git switch open create import personal employer work publish pull request commit" },
     { id: "rules", label: "Rules and instructions", icon: "test-tool", keywords: "agents claude cursor codex markdown memory instructions" },
     { id: "upkeep", label: "Upkeep", icon: "health-cross", keywords: "setup installers scan maintenance doctor schedule" },
   ] },
@@ -42,7 +43,7 @@ export const SETTINGS_SECTIONS: { group: string; items: { id: SettingsSection; l
 ];
 
 /** Older addresses still land on the section that took their place. */
-const MOVED: Record<string, SettingsSection> = { general: "profile", security: "device", setup: "upkeep" };
+const MOVED: Record<string, SettingsSection> = { general: "profile", security: "device", setup: "upkeep", personas: "workspaces" };
 
 /**
  * The names two sections take when Settings is rebuilt (plan 17): Workspace, which holds today's
@@ -61,7 +62,7 @@ const SECTION_IDS = new Set<string>(SETTINGS_SECTIONS.flatMap((g) => g.items.map
 /**
  * The section an address names: its id, an older name, or one of the names to come. Workspace's
  * `details=upkeep` is today's Upkeep section. Nothing for a name Settings never had, and for the
- * two sections that are places now (`settingsPlace`).
+ * section that is a place now (`settingsPlace`).
  */
 export function settingsSection(s: unknown, details?: unknown): SettingsSection | undefined {
   const other: Record<string, SettingsSection> = { ...MOVED, ...FORWARD };
@@ -71,6 +72,6 @@ export function settingsSection(s: unknown, details?: unknown): SettingsSection 
 }
 export const isSettingsSection = (s: unknown): s is SettingsSection => typeof s === "string" && SECTION_IDS.has(s);
 
-/** The sections that became places, by every name each had as a section, and where each lives now. */
-const PLACES: Record<string, "/personas" | "/agents"> = { personas: "/personas", apps: "/agents", agents: "/agents" };
-export const settingsPlace = (s: unknown): "/personas" | "/agents" | undefined => (typeof s === "string" && Object.hasOwn(PLACES, s) ? PLACES[s] : undefined);
+/** The section that became a place, by every name it had as a section, and where it lives now. */
+const PLACES: Record<string, "/agents"> = { apps: "/agents", agents: "/agents" };
+export const settingsPlace = (s: unknown): "/agents" | undefined => (typeof s === "string" && Object.hasOwn(PLACES, s) ? PLACES[s] : undefined);

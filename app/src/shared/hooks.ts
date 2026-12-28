@@ -2,7 +2,7 @@
 // pure function (nav-counts.ts, needs-you.ts, live.ts, activity.ts), where the rules and their
 // tests are.
 import { useQuery } from "@tanstack/react-query";
-import { usePersonas, useWorkspaces } from "@/components/settings/store";
+import { useWorkspaces } from "@/components/settings/store";
 import { approvalsQuery } from "@/lib/approvals";
 import { workspaceName } from "@/lib/connections";
 import { agentFixJobsQuery, historyQuery, importsQuery, overridesQuery, overviewQuery, projectsQuery, proposalsQuery, skillsQuery, toolJobsQuery } from "@/lib/engine";
@@ -21,7 +21,6 @@ export function useNavCounts(): NavCounts {
   const skills = useQuery(skillsQuery);
   const harnesses = useQuery(harnessesQuery);
   const projects = useQuery(projectsQuery);
-  const personas = usePersonas();
   const agents = useQuery(agentAppsQuery);
   const imports = useQuery(importsQuery);
   const update = useQuery(updateStatusQuery);
@@ -36,7 +35,6 @@ export function useNavCounts(): NavCounts {
     skills: skills.data,
     harnesses: harnesses.data,
     projects: projects.data,
-    personas: personas.data,
     agents: agents.data,
     imports: imports.data,
     update: updateBadge(update.data),

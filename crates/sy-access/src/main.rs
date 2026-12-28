@@ -156,6 +156,9 @@ fn run(args: &[String]) -> Result<(u8, String), String> {
                 .map(|(_, v)| v)
                 .collect();
             let mut params = json!({"target": target, "remotes": remotes});
+            if let Some(f) = flag(args, "--folder") {
+                params["folder"] = json!(f);
+            }
             if let Some(s) = flag(args, "--surface") {
                 params["surface"] = json!(s);
             }
@@ -310,13 +313,18 @@ fn as_identity(args: &[String]) -> Result<(u8, String), String> {
         Some(r) => json!({"kind": "repo", "value": r}),
         None => json!({"kind": "default"}),
     };
-    let params = json!({
-        "target": target,
-        "remotes": remotes,
-        "surface": flag(own, "--surface").unwrap_or("terminal"),
-        "as": identity,
-    });
-    let mut c = sy_access::client::Client::connect(&data(own)?, "sy-access")?;
+    let data = data(own)?;
+    let params = sy_access::workspaces::with_folder(
+        json!({
+            "target": target,
+            "remotes": remotes,
+            "surface": flag(own, "--surface").unwrap_or("terminal"),
+            "as": identity,
+        }),
+        &data,
+        &cwd,
+    );
+    let mut c = sy_access::client::Client::connect(&data, "sy-access")?;
     // Touch ID may wait on you, so the call waits as long as an approval would.
     let _ = c.set_wait(std::time::Duration::from_secs(120));
     let v = c.call("credential.as", params)?;

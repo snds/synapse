@@ -34,7 +34,7 @@ fn start(data: &Path) {
 }
 
 fn refused(data: &Path, remote: &str) -> Refusal {
-    match open(data, "linear", &[remote.to_owned()], "claude-code") {
+    match open(data, "linear", &[remote.to_owned()], data, "claude-code") {
         Err(r) => r,
         Ok(_) => panic!("the relay opened"),
     }
@@ -571,7 +571,16 @@ fn an_update_that_changes_sy_keeps_the_gateway_and_any_other_swap_is_refused() {
     .unwrap();
     let data = d.path().to_path_buf();
     let app = relay_with(
-        move || open(&data, "linear", &[PERSONAL.to_owned()], "claude-code").map(Into::into),
+        move || {
+            open(
+                &data,
+                "linear",
+                &[PERSONAL.to_owned()],
+                &data,
+                "claude-code",
+            )
+            .map(Into::into)
+        },
         None,
     );
     app.send(initialize(1));

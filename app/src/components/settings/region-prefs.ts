@@ -14,7 +14,7 @@ export function useRegionPrefs() {
   const first = usePref<FirstDay>(REGION_KEYS.first_day, "auto", ANY_SCOPE);
   const units = usePref<Units>(REGION_KEYS.units, "auto", ANY_SCOPE);
   const currency = usePref<string | null>(REGION_KEYS.currency, null, ANY_SCOPE);
-  const zone = usePref<string | null>(REGION_KEYS.time_zone, null, ["everywhere", "persona", "device"]);
+  const zone = usePref<string | null>(REGION_KEYS.time_zone, null, ["everywhere", "class", "device"]);
   const extra = usePref<ExtraRegion[]>(REGION_KEYS.extra, [], ANY_SCOPE);
   const prefs: RegionPrefs = {
     language: language.value, formats: formats.value, hour_cycle: hour.value, first_day: first.value,

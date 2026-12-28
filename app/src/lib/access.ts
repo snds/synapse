@@ -1,5 +1,5 @@
 /**
- * Personas & access, read-only (D146): the shapes the service's `access` and `access_resolve`
+ * Identities and access, read-only (D146): the shapes the service's `access` and `access_resolve`
  * methods return, and the words the section shows for them. The rules come from the workspace's
  * own tables; this file only says them in plain words.
  */

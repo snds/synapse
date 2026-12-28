@@ -1,13 +1,12 @@
 import { THEME_WORDS } from "@/lib/prefs-words";
 import brand from "@brand/brand.json";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import { Avatar, AvatarFallback, Button, FilterChip, FilterChipGroup, Input, NativeSelect, NativeSelectOption, Switch, Tooltip, TooltipContent, TooltipTrigger } from "@unicron/ui";
+import { Avatar, AvatarFallback, FilterChip, FilterChipGroup, Input, Switch, Tooltip, TooltipContent, TooltipTrigger } from "@unicron/ui";
 import { useEffect, useState } from "react";
 import { toast } from "@unicron/ui";
 import { Group, More, Row, ScopeMenu, SettingsPage } from "@/components/settings/Controls";
 import { SyncAndBackup } from "@/components/settings/PrefsBackup";
-import { usePersonas, usePref } from "@/components/settings/store";
+import { usePref } from "@/components/settings/store";
 import type { Theme } from "@/components/Shell";
 import { initials } from "@/shared/initials";
 import { profileQuery } from "@/lib/engine";
@@ -37,13 +36,11 @@ function TextPref({ id, prefKey, fallback, kinds, placeholder, type = "text" }: 
   );
 }
 
-/** You: the person, across every device and persona. */
+/** You: the person, across every device and workspace. */
 export function ProfileSection() {
   const profile = useQuery(profileQuery);
   const me = profile.data;
   const name = usePref<string>("profile.name", me?.name ?? "", ["everywhere"]);
-  const personas = usePersonas();
-  const focus = usePref<string | null>("persona.focus", null, ["device", "surface"]);
   return (
     <SettingsPage title="Profile" description={`You, as every ${brand.name} you use knows you. Your profile syncs; each device still knows which one it is.`}>
       <div className="flex items-center gap-4 rounded-lg border bg-card p-4">
@@ -56,23 +53,10 @@ export function ProfileSection() {
         </div>
       </div>
       <Group title="About you">
-        <Row label="Name" htmlFor="profile-name" description={`How ${brand.name} greets you. Each persona keeps its own name for commits.`}
+        <Row label="Name" htmlFor="profile-name" description={`How ${brand.name} greets you.`}
           control={<TextPref id="profile-name" prefKey="profile.name" fallback={me?.name ?? ""} kinds={["everywhere"]} />} />
         <Row label="Email" htmlFor="profile-email" description={`Where ${brand.name} may reach you, if you turn on email notices. Not shared with agents.`}
           control={<TextPref id="profile-email" prefKey="profile.email" fallback="" kinds={["everywhere"]} type="email" placeholder="you@example.com" />} />
-      </Group>
-      <Group title="Persona in focus" description="What this device works as unless a repo says otherwise. A repo's owner always decides its persona; focus only picks the default.">
-        <Row label="On this device" htmlFor="persona-focus"
-          control={
-            <NativeSelect id="persona-focus" value={focus.value ?? ""} onChange={(e) => focus.set(e.target.value || undefined)}>
-              <NativeSelectOption value="">No persona (ask each time)</NativeSelectOption>
-              {personas.data?.map((p) => <NativeSelectOption key={p.id} value={p.id}>{p.label}</NativeSelectOption>)}
-            </NativeSelect>
-          }
-          scope={<ScopeMenu label="persona focus" pref={focus as never} format={(v) => personas.data?.find((p) => p.id === v)?.label ?? String(v)} />}
-        />
-        <Row label="Your personas" description={`${personas.data?.length ?? 0} set up. Each has its own name, email, accounts and walls.`}
-          control={<Button variant="outline" nativeButton={false} render={<Link to="/personas" />}>Manage personas</Button>} />
       </Group>
       <SyncAndBackup />
     </SettingsPage>
@@ -132,7 +116,7 @@ const NOTICES: { key: string; label: string; description: string; on: boolean }[
 
 export function NotificationsSection() {
   return (
-    <SettingsPage title="Notifications" description={`When ${brand.name} taps you on the shoulder. Each can be on everywhere, or only for one persona or on one device.`}>
+    <SettingsPage title="Notifications" description={`When ${brand.name} taps you on the shoulder. Each can be on everywhere, or only in one kind of workspace or on one device.`}>
       <Group>
         {NOTICES.map((n) => <Notice key={n.key} prefKey={n.key} label={n.label} description={n.description} on={n.on} />)}
       </Group>
@@ -153,7 +137,7 @@ function Notice({ prefKey, label, description, on }: { prefKey: string; label: s
 }
 
 function QuietHours() {
-  const pref = usePref<{ from: string; to: string } | null>("notify.quiet", null, ["everywhere", "persona", "device"]);
+  const pref = usePref<{ from: string; to: string } | null>("notify.quiet", null, ["everywhere", "class", "device"]);
   return (
     <div className="flex items-center gap-3 text-sm">
       <Switch aria-label="Quiet hours" checked={!!pref.value} onCheckedChange={(on: boolean) => pref.set(on ? { from: "19:00", to: "08:00" } : undefined)} />

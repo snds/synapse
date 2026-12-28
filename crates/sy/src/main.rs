@@ -10394,13 +10394,17 @@ fn access_doors(args: &[String]) -> (u8, String) {
     let sy = std::env::current_exe()
         .and_then(std::fs::canonicalize)
         .unwrap_or_default();
-    // Commit identity and `sy ssh` come from the policy, for this device.
+    // Commit identity and `sy ssh` come from the policy, for this device and its workspaces.
+    let workspaces = match sy_access::workspaces::load(&access) {
+        Ok(w) => w,
+        Err(e) => return (1, format!("sy access doors: {e}")),
+    };
     let (includes, policy_note) = match sy_access::daemon::load_policy(&access) {
         Ok(policy) => {
             let host = sy_access::run::hostname();
             match sy_access::watch::device_id(&policy, &host) {
                 Some(dev) => (
-                    sy_access::gitconfig::includes(&policy, &dev, &access, &sy),
+                    sy_access::gitconfig::includes(&policy, &dev, &access, &sy, &workspaces),
                     None,
                 ),
                 None => (
@@ -10719,7 +10723,11 @@ fn access_surfaces(args: &[String]) -> (u8, String) {
                     _ => None,
                 })
                 .collect();
-            surfaces::services_for_repos(&access, &policy, &repos)
+            let workspace = match sy_access::workspaces::class_of(&access, root) {
+                Ok(c) => c,
+                Err(e) => return (1, format!("sy access surfaces: {e}")),
+            };
+            surfaces::services_for_repos(&access, &policy, &repos, workspace.as_deref())
         }
     };
     // Synapse's own Health server for a workspace (D194): `sy-health`, so any agent app can hand
@@ -11219,7 +11227,7 @@ fn access_hosted(args: &[String]) -> (u8, String) {
             > 1
         {
             out.push(
-                "      A mixed environment is allowed (D145): each repo keeps its own persona's identity and walls."
+                "      A mixed environment is allowed (D145): each repo keeps its own account and rules."
                     .to_owned(),
             );
         }
@@ -11351,7 +11359,7 @@ fn mcp_relay(args: &[String]) -> (u8, String) {
         // relay stays up when refused, and connects once access is back.
         let mut first = None;
         if std::io::stdin().is_terminal() {
-            match sy_access::relay::open(&data, service, &remotes, &surface) {
+            match sy_access::relay::open(&data, service, &remotes, &cwd, &surface) {
                 Ok(c) => first = Some(c),
                 Err(r) => {
                     eprintln!("{}", r.line(service));
@@ -11372,7 +11380,7 @@ fn mcp_relay(args: &[String]) -> (u8, String) {
             service,
             open: Box::new(move || match first.take() {
                 Some(c) => Ok(c.into()),
-                None => sy_access::relay::open(&d, &svc, &remotes, &surface).map(Into::into),
+                None => sy_access::relay::open(&d, &svc, &remotes, &cwd, &surface).map(Into::into),
             }),
             app,
             out: std::io::stdout().lock(),
@@ -11645,7 +11653,7 @@ fn render_decision(d: &sy_access::engine::Decision, json: bool) -> (u8, String) 
 /// from its own policy and this device, with its own rules on top (D110). It reads the policy
 /// file only: nothing is handed out, nothing is logged, and the process needn't be running.
 fn explain(args: &[String]) -> (u8, String) {
-    use sy_access::engine::{Request, Step, Target, decide};
+    use sy_access::engine::{Request, Step, Target, decide_in};
     let Ok(data) = access_dir(args) else {
         return (2, "sy explain: no data folder".to_owned());
     };
@@ -11673,26 +11681,26 @@ fn explain(args: &[String]) -> (u8, String) {
     let pos = positionals(args, &["--access", "--service", "--device"]);
     let named = pos.first().copied();
     let is_url = |s: &str| s.contains("://") || (s.contains('@') && s.contains(':'));
-    let (target, remotes) = match (
+    let here = std::env::current_dir().unwrap_or_default();
+    let (target, remotes, at) = match (
         named,
         flag(args, "--service"),
         args.iter().any(|a| a == "--default"),
     ) {
-        (None, Some(s), false) => (Target::Service(s.to_owned()), vec![]),
-        (None, None, true) => (Target::Default, vec![]),
-        (Some(u), None, false) if is_url(u) => (Target::Repo(u.to_owned()), vec![u.to_owned()]),
+        (None, Some(s), false) => (Target::Service(s.to_owned()), vec![], Some(here)),
+        (None, None, true) => (Target::Default, vec![], Some(here)),
+        (Some(u), None, false) if is_url(u) => {
+            (Target::Repo(u.to_owned()), vec![u.to_owned()], None)
+        }
         (folder, None, false) => {
-            let dir = folder.map_or_else(
-                || std::env::current_dir().unwrap_or_default(),
-                std::path::PathBuf::from,
-            );
+            let dir = folder.map_or(here, std::path::PathBuf::from);
             let remotes = match sy_access::policy::remotes_in(&dir) {
                 Ok(r) => r,
                 Err(e) => return (2, format!("sy explain: {e}")),
             };
             match remotes.first() {
-                Some(r) => (Target::Repo(r.clone()), remotes),
-                None => (Target::Default, remotes),
+                Some(r) => (Target::Repo(r.clone()), remotes, Some(dir)),
+                None => (Target::Default, remotes, Some(dir)),
             }
         }
         _ => {
@@ -11703,7 +11711,14 @@ fn explain(args: &[String]) -> (u8, String) {
             );
         }
     };
-    let mut d = decide(
+    let workspace = match at
+        .map(|f| sy_access::workspaces::class_of(&data, &f))
+        .transpose()
+    {
+        Ok(c) => c.flatten(),
+        Err(e) => return (2, format!("sy explain: {e}")),
+    };
+    let mut d = decide_in(
         &policy,
         &Request {
             target,
@@ -11712,6 +11727,7 @@ fn explain(args: &[String]) -> (u8, String) {
             surface: Some("terminal".into()),
             as_identity: None,
         },
+        workspace.as_deref(),
     );
     if let Some(reason) = d
         .released()

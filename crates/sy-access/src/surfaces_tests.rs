@@ -555,14 +555,14 @@ fn a_projects_services_are_the_ones_its_repos_routes_cover() {
         name: "app".into(),
     };
     assert_eq!(
-        services_for_repos(d.path(), &policy, &[repo("snds")]),
+        services_for_repos(d.path(), &policy, &[repo("snds")], None),
         ["linear"]
     );
     assert_eq!(
-        services_for_repos(d.path(), &policy, &[repo("acme-employer")]),
+        services_for_repos(d.path(), &policy, &[repo("acme-employer")], None),
         ["jira"]
     );
-    assert!(services_for_repos(d.path(), &policy, &[repo("someone")]).is_empty());
+    assert!(services_for_repos(d.path(), &policy, &[repo("someone")], None).is_empty());
 }
 
 #[test]

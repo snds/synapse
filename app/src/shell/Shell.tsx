@@ -68,7 +68,7 @@ const APP_THEME = typeof document === "undefined" ? undefined : document.documen
  * index.html and kept here), and the `dark` class picks the ground: with it graphite, without it
  * stone. The stored values stay light, dark and system; the names shown are Stone, Graphite and
  * System. The window buttons (syncWindowTheme) and the toaster follow. It's a preference like any
- * other (D149), so it can differ by device or persona; this device's last choice is kept for the
+ * other (D149), so it can differ by device or by the workspace's class; this device's last choice is kept for the
  * first paint.
  */
 export function useAppTheme(): [Theme, (t: Theme) => void] {

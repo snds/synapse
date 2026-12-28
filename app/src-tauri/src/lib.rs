@@ -156,6 +156,9 @@ const ALLOWED: &[&str] = &[
     // The workspaces this device knows, opening one, and a new one's default folder (X16 fixes).
     "workspaces",
     "workspace_open",
+    // What a workspace is used for, and taking one off this device's list (D278).
+    "workspace_update",
+    "workspace_forget",
     "create_dest",
     // The first skills drafted from what the person said about their work (X16 fixes).
     "skills_draft",

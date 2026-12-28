@@ -45,16 +45,10 @@
   /* Critical, failed, refused: Unicron's critical pair. */
   --danger-surface: var(--critical-soft);
   --danger-text: var(--small-critical);
-  /* Persona marks (D150): one colour per persona, the same on every screen that names it. Each is
-     a swatch (tokens 1.0, twelve swatches solved for both grounds); the colour menu shows the
-     swatch's own name (lib/prefs-words.ts). Blue is swatch 09, not azure 08, which sits beside the
-     live teal; rose is plum 11, not red 01, which reads as critical, nor rose 12, three degrees
-     from the magenta identity (Synapse 11). The stored values are unchanged. */
-  --persona-blue: var(--swatch-09);
-  --persona-green: var(--swatch-05);
-  --persona-amber: var(--swatch-02);
-  --persona-violet: var(--swatch-10);
-  --persona-rose: var(--swatch-11);
+  /* A workspace's class (D278): one colour each, the same on every screen that marks it, from the
+     swatches (tokens 1.0). Personal is blue 09, not azure 08, which sits beside the live teal. */
+  --class-personal: var(--swatch-09);
+  --class-employer: var(--swatch-02);
 
   /* ---- Status roles Unicron has no pair for: Health's severities below critical, the project
      health labels, passed and neutral. One hue per status, from Unicron's hue angles; lightness
@@ -131,11 +125,8 @@
   --color-neutral-text: var(--neutral-text);
   --color-brand-surface: var(--brand-surface);
   --color-brand-text: var(--brand-text);
-  --color-persona-blue: var(--persona-blue);
-  --color-persona-green: var(--persona-green);
-  --color-persona-amber: var(--persona-amber);
-  --color-persona-violet: var(--persona-violet);
-  --color-persona-rose: var(--persona-rose);
+  --color-class-personal: var(--class-personal);
+  --color-class-employer: var(--class-employer);
 }
 
 /* ---- Arrival (D107): what a link pointed at, ringed for a moment, then the ring fades. ---- */

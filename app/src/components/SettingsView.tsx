@@ -43,9 +43,8 @@ function deviceGroup(): string {
   return /Mac/.test(ua) ? "This Mac" : /Windows/.test(ua) ? "This PC" : "This computer";
 }
 
-/** The places that sit at the top of "You" (cross-app decisions §8; Y-29): they open their own place. */
+/** The place that sits at the top of "You" (cross-app decisions §8; Y-29): it opens itself. */
 const YOU_PLACES = [
-  { value: "personas", label: "Personas", icon: "user--multiple", to: "/personas" },
   { value: "agents", label: "Agents", icon: "bot", to: "/agents" },
 ] as const;
 
@@ -53,7 +52,7 @@ const YOU_PLACES = [
  * Settings (D150; Y-29 on Unicron's SettingsFrame): everything about you, the workspace, its
  * connections and this device that a person can change by hand. A section list of 204 beside one
  * content column up to 720 on a desktop; on a phone and at medium width the list, each section
- * pushed. "You" starts with Personas and Agents, places of their own, so a phone reaches them
+ * pushed. "You" starts with Agents, a place of its own, so a phone reaches it
  * from the top-right button's screen. Where each value applies is on the value (D149).
  */
 export function SettingsView() {

@@ -1,4 +1,4 @@
-// Skip to a persona or blank (L6.6): a card's lines, the line under the grid, the skeleton's rows.
+// Skip to a kit or blank (L6.6): a card's lines, the line under the grid, the skeleton's rows.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { StartCard } from "../generated/StartCard.ts";
@@ -19,7 +19,7 @@ test("a card says how many skills, the first three, two connectors and its gate"
   assert.deepEqual(evidence(card({ skills: 1, skill_names: [], connectors: [], gate: "validate-data, plus reproducibility" })), ["1 skill", "validate-data, plus reproducibility"]);
 });
 
-test("the line under the grid names the shared base and the lightest persona", () => {
+test("the line under the grid names the shared base and the lightest kit", () => {
   const o: StartOptions = { personas: [card({}), card({ id: "data", default: false, name: "Data" })], base: { skills: ["docx", "pdf"], connectors: ["fetch"], defaults: [] } };
   assert.equal(shared(o), "All include AGENTS.md, 2 skills (docx, pdf) and the fetch connector. Lightest: Everyday agent user.");
   assert.equal(shared({ personas: [], base: { skills: [], connectors: [], defaults: [] } }), "All include AGENTS.md.");
@@ -31,7 +31,7 @@ test("a skeleton part is a file or a folder, with what it is for", () => {
   assert.equal(partRow({ id: "new", path: "x", files: ["x"] }).use, "Other files");
 });
 
-test("an index has two digits, and a pick is blank or a persona the options list", () => {
+test("an index has two digits, and a pick is blank or a kit the options list", () => {
   assert.equal(index(3), "03");
   const o: StartOptions = { personas: [card({})], base: { skills: [], connectors: [], defaults: [] } };
   assert.ok(isPick("blank", undefined));

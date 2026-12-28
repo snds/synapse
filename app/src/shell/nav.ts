@@ -10,7 +10,7 @@ import type { IconName } from "@unicron/ui";
  * ones (Overview, Checks, Knowledge).
  */
 export type Place =
-  | "home" | "library" | "graph" | "skills" | "health" | "harnesses" | "projects" | "history" | "personas" | "agents"
+  | "home" | "library" | "graph" | "skills" | "health" | "harnesses" | "projects" | "history" | "agents"
   | "settings" | "search" | "welcome" | "create" | "import" | "merge" | "devices"
   | "sources"
   | "workspace"
@@ -24,7 +24,7 @@ export type PlaceItem = {
   under?: Place;
   /**
    * A place with no sidebar item of its own (tray design G8): the sidebar shows `at` as current
-   * there. History and Coordination sit with Projects, Personas with Settings, Workspace with
+   * there. History and Coordination sit with Projects, Workspace with
    * Knowledge. The command menu still lists them and their addresses still open.
    */
   at?: Place;
@@ -53,8 +53,6 @@ export const PLACES: { group: string; items: PlaceItem[] }[] = [
     { id: "health", label: "Checks", icon: "checkmark--outline" },
     // The Workspace place (L3.10): structure by kind, summaries, projects.
     { id: "workspace", label: "Workspace", icon: "folder", at: "library" },
-    // Personas were dropped (D278): their page stays reachable while workspaces take over in Settings.
-    { id: "personas", label: "Personas", icon: "user--avatar", at: "settings" },
   ] },
   { group: "Work", items: [
     { id: "projects", label: "Projects", icon: "roadmap" },
@@ -84,7 +82,7 @@ export const placeLabel = (p: Place): string => ITEMS.find((i) => i.id === p)?.l
 /** Each place's address. Checks and Knowledge keep the addresses they had, so old links work. */
 export const ADDRESS: Record<Place, string> = {
   home: "/", library: "/library", graph: "/graph", skills: "/skills", health: "/health", harnesses: "/harnesses",
-  projects: "/projects", history: "/history", personas: "/personas", agents: "/agents", settings: "/settings",
+  projects: "/projects", history: "/history", agents: "/agents", settings: "/settings",
   search: "/search", welcome: "/welcome", create: "/start", import: "/import", merge: "/merge",
   devices: "/devices",
   sources: "/sources",

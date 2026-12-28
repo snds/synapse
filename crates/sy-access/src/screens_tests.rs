@@ -108,6 +108,7 @@ fn no_policy_and_a_broken_one_are_said_plainly() {
             "x",
             crate::engine::Target::Default,
             vec![],
+            None,
             None
         )
         .unwrap_err()
@@ -124,6 +125,7 @@ fn the_tester_decides_without_handing_anything_out() {
         crate::engine::Target::Repo("https://github.com/snds/app.git".into()),
         vec!["https://github.com/snds/app.git".into()],
         None,
+        None,
     )
     .unwrap();
     assert_eq!(dec.released(), Some("gh-personal"));
@@ -136,6 +138,7 @@ fn the_tester_decides_without_handing_anything_out() {
         "unknown-host",
         crate::engine::Target::Default,
         vec![],
+        None,
         None,
     )
     .unwrap_err();

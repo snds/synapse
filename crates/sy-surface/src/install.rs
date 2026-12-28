@@ -130,10 +130,10 @@ pub fn block_for(workspace: &Path, instance: Option<&Instance>) -> String {
     let persona = instance
         .map(|i| {
             format!(
-                "This install ({}) is for the {} persona ({}). Work only with its accounts and repos; the access process refuses the others.\n",
+                "This install ({}) is for {} work ({}). Use only its accounts and repos; the access process refuses the others.\n",
                 i.id,
-                i.persona,
-                i.class.as_deref().unwrap_or("its class")
+                i.class.as_deref().unwrap_or(&i.persona),
+                i.persona
             )
         })
         .unwrap_or_default();
@@ -374,7 +374,7 @@ pub fn plan_for(
                         out.skipped.push(Skipped {
                             path: path.display().to_string(),
                             why: format!(
-                                "the skill belongs to the {p} persona, and this install is {}'s",
+                                "the skill is for {p}, and this install is for {}",
                                 i.persona
                             ),
                         });

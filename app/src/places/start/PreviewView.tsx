@@ -132,7 +132,7 @@ export function Preview({ pick }: { pick: string }) {
   const persona = options.data?.personas.find((x) => x.id === pick);
   // Two parts: the name for the contract, then the files and where they go.
   const step: FlowStep = { ...(interview ? { current: 4, total: 4 } : { current: 2, total: 2 }), title: "Preview", sub: { current: given ? 2 : 1, total: 2 } };
-  const back = interview ? "setup" : pick === "blank" ? "blank" : "personas";
+  const back = interview ? "setup" : pick === "blank" ? "blank" : "kits";
   const canWrite = !!p && !preview.isFetching && isFullPath(dest) && !write.isPending;
 
   return (
@@ -153,7 +153,7 @@ export function Preview({ pick }: { pick: string }) {
         line={p ? summary(p.files, dest, git) : interview ? "Your tailored setup." : (persona?.name ?? (pick === "blank" ? "A blank workspace." : pick))}
       />
       {options.data && !interview && !isPick(pick, options.data) ? (
-        <EmptyState overline="Start · not found" title={`No starter kit called ${pick}.`} body="Pick one of the nine." actionLabel="See the kits" onAction={() => void navigate({ to: PATH, search: { view: "personas" } })} />
+        <EmptyState overline="Start · not found" title={`No starter kit called ${pick}.`} body="Pick one of the nine." actionLabel="See the kits" onAction={() => void navigate({ to: PATH, search: { view: "kits" } })} />
       ) : !given ? (
         <form
           className="flex max-w-180 flex-wrap items-end gap-3"

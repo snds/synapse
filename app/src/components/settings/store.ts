@@ -3,26 +3,21 @@ import { useCallback, useMemo, useState } from "react";
 import { toast } from "@unicron/ui";
 import { api, overviewQuery, profileQuery, sampleOnly, SOURCE } from "@/lib/engine";
 import type { AccessOverview } from "@/lib/access";
-import { accountsFrom, personasFrom, type GitAccount, type Persona, type Upkeep, type WorkspaceInfo } from "@/lib/connections";
+import { accountsFrom, type GitAccount, type Upkeep, type WorkspaceInfo } from "@/lib/connections";
 import { entryAt, putEntry, resolve, sameScope, type PrefContext, type PrefEntry, type Scope, type ScopeKinds } from "@/lib/prefs";
 
 type PrefList = { entries: PrefEntry[]; device: string };
 
 export const prefsQuery = { queryKey: ["prefs"], queryFn: () => api<PrefList>("prefs") };
 
-/** The persona this device is focused on, read without a persona (it decides the persona). */
-function focusOf(list: PrefList | undefined, device: string): string | null {
-  if (!list) return null;
-  return resolve<string | null>(list.entries, "persona.focus", { device, surface: "desktop", persona: null }, null).value;
-}
-
 /** Every preference, the context this window reads them in, and one way to change them. */
 export function usePrefs() {
   const queries = useQueryClient();
   const list = useQuery(prefsQuery);
   const profile = useQuery(profileQuery);
+  const cls = useWorkspaces().data?.find((w) => w.open)?.class ?? null;
   const device = list.data?.device ?? profile.data?.device ?? "this-device";
-  const ctx: PrefContext = useMemo(() => ({ device, surface: "desktop", persona: focusOf(list.data, device) }), [device, list.data]);
+  const ctx: PrefContext = useMemo(() => ({ device, surface: "desktop", class: cls }), [device, cls]);
   const set = useMutation({
     mutationFn: (v: { key: string; scope: Scope; value: unknown }) => api<PrefList>("set_pref", { key: v.key, scope: v.scope, value: v.value ?? null }),
     // Show the change at once; the service's answer replaces it.
@@ -76,7 +71,7 @@ export function usePref<T>(key: string, fallback: T, kinds: ScopeKinds) {
 /** Everywhere if allowed, else the narrowest that names this context. */
 export function widestScope(kinds: ScopeKinds, ctx: PrefContext): Scope {
   if (kinds.includes("everywhere")) return { kind: "everywhere" };
-  if (kinds.includes("persona") && ctx.persona) return { kind: "persona", id: ctx.persona };
+  if (kinds.includes("class") && ctx.class) return { kind: "class", id: ctx.class };
   if (kinds.includes("surface")) return { kind: "surface", id: ctx.surface };
   return { kind: "device", id: ctx.device };
 }
@@ -89,13 +84,6 @@ export function widestScope(kinds: ScopeKinds, ctx: PrefContext): Scope {
 export const WRITES_HERE = SOURCE === "sample";
 export function laterWhy(what: string): string | undefined {
   return WRITES_HERE ? undefined : `${what} from the app comes with Stage 4.`;
-}
-
-export function usePersonas() {
-  return useQuery({
-    queryKey: ["personas"],
-    queryFn: async () => (SOURCE === "sample" ? sampleOnly<Persona[]>("personas") : personasFrom(await api<AccessOverview>("access"))),
-  });
 }
 
 export function useAccounts() {
@@ -121,11 +109,11 @@ export function useUpkeep() {
 
 /**
  * A write to one of the lists above, refreshing it after. `why` is set while the engine can't take
- * it: the control shows disabled with it (`Later`).
+ * it: the control shows disabled with it (`Later`). `taken` marks one the service takes today.
  */
-export function useWrite<T>(list: string, method: string, what: string) {
+export function useWrite<T>(list: string, method: string, what: string, taken = false) {
   const queries = useQueryClient();
-  const why = laterWhy(what);
+  const why = taken ? undefined : laterWhy(what);
   const mutation = useMutation({
     mutationFn: async (params: Record<string, unknown>) => {
       // A disabled control never calls this; a stray call changes nothing.
@@ -133,7 +121,8 @@ export function useWrite<T>(list: string, method: string, what: string) {
       return api<T>(method, params);
     },
     onSuccess: (r) => {
-      if (r !== null) queries.setQueryData([list], r);
+      // Some lists are kept per open workspace: every copy takes the answer.
+      if (r !== null) queries.setQueriesData({ queryKey: [list] }, r);
       void queries.invalidateQueries({ queryKey: [list] });
     },
     onError: (e) => toast.error(`${what} didn't work: ${String(e)}`),

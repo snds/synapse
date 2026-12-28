@@ -117,7 +117,7 @@ function TryRepo() {
 }
 
 /**
- * Personas & access (D146), read-only: the workspace's identities and owner rules as its tables
+ * Identities and access (D146), read-only: the workspace's identities and owner rules as its tables
  * declare them, what this device holds, and the handoff hook's question. Signing in and switching
  * stay in your own terminal until Stage 4's Broker.
  */

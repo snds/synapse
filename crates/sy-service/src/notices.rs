@@ -64,7 +64,7 @@ pub fn quiet(hours: &Value, now: u32) -> bool {
 }
 
 /// Whether Settings → Notifications lets this kind notify now, for `who` (this device, the tray,
-/// the persona in focus). `now` is the local time in minutes after midnight.
+/// the open workspace's class). `now` is the local time in minutes after midnight.
 pub fn allowed(kind: &str, prefs: &[Value], who: &Reader, now: u32) -> bool {
     // Quiet hours hold every kind but a stop (G12): with the service down, nothing else can say so.
     if kind != STOPPED && resolve(prefs, QUIET, who).is_some_and(|h| quiet(h, now)) {
@@ -88,7 +88,7 @@ pub fn post_from_app(kind: &str, data: &Value) {
         return;
     }
     let prefs = crate::prefs::current();
-    let who = Reader::service(&prefs, crate::profile::current().device);
+    let who = Reader::service(crate::profile::current().device);
     let now = {
         use chrono::Timelike;
         let t = chrono::Local::now();
@@ -473,7 +473,7 @@ mod tests {
         Reader {
             device: "desk".to_owned(),
             surface: "tray",
-            persona: None,
+            class: None,
         }
     }
 
