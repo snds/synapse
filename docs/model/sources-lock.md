@@ -97,7 +97,8 @@ A symlink inside an item is refused, because it could point anywhere.
 
 `LockEntry::check` compares an adopted copy with its pin.
 The answer is one of: it matches, it differs, it is missing, or the item is linked rather than copied.
-A copy still matches when the only change is the permanent ID line Create adds to a markdown file.
+A copy still matches when the only change is what Create adds to a markdown file.
+That is its permanent ID line and, for a skill without them, a `tier` and the `metadata` block they sit in.
 A difference is drift, not an error (D234).
 Listening for upstream changes is L2.3 ([listener.md](listener.md)); the drift audit is L2.5 ([drift.md](drift.md), security review LS5).
 

@@ -214,6 +214,23 @@ fn putting_back_restores_the_pinned_bytes_and_keeps_the_id() {
     );
 }
 
+/// Setup gives a skill with no `metadata` a whole block, not just an ID line. That isn't drift,
+/// and putting back an edited copy keeps the block.
+#[test]
+fn the_block_setup_adds_to_a_copied_skill_is_not_drift() {
+    let x = adopted(&[("LICENSE", MIT), ("skills/tdd/SKILL.md", SKILL)], false);
+    let with = sy_model::id::with_id_for_copy(SKILL, "n-7f3k9q2m");
+    assert!(with.contains("tier: cross-cutting"));
+    std::fs::write(copy(&x), &with).unwrap();
+    assert_eq!(kinds(&x, None), []);
+
+    std::fs::write(copy(&x), with.replace("Red, green", "Green")).unwrap();
+    assert_eq!(kinds(&x, None), [Kind::Local]);
+    let p = drift::put_back(&x.ws, &read(&x.ws), "up", "skills/tdd", &x.cx).unwrap();
+    apply(&x, &p);
+    assert_eq!(std::fs::read_to_string(copy(&x)).unwrap(), with);
+}
+
 /// LS5: upstream drift is read from the listener's last listing. When upstream moved and the
 /// copy was edited too, both show, each as what it is; putting back still rebuilds the pin, read
 /// at its own commit.

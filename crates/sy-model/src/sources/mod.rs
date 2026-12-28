@@ -698,20 +698,13 @@ impl LockEntry {
             if origin::hash_of(&v) == self.hash {
                 return Ok(Some(v));
             }
-            // The ID line too, on each markdown file that has one.
-            let mut undone = v.clone();
-            let mut any = false;
-            for (k, b) in &v {
-                if (k.is_empty() || k.ends_with(".md"))
-                    && let Ok(t) = std::str::from_utf8(b)
-                    && let Some((before, _)) = crate::id::without_id(t)
+            // What Create added too, on each markdown file that has it.
+            for undo in UNDO {
+                if let Some(before) = undone(&v, undo)
+                    && origin::hash_of(&before) == self.hash
                 {
-                    undone.insert(k.clone(), before.into_bytes());
-                    any = true;
+                    return Ok(Some(before));
                 }
-            }
-            if any && origin::hash_of(&undone) == self.hash {
-                return Ok(Some(undone));
             }
         }
         Ok(None)
@@ -733,9 +726,37 @@ pub fn hash_pin(hash: &str) -> String {
 /// The prefix of a [`hash_pin`] version.
 pub const HASH_PIN: &str = "hash:";
 
+/// How to take back what Create added to a markdown file: the ID line alone, or everything a
+/// copied skill gains. A text can look like either, so each is tried.
+type Undo = fn(&str) -> Option<String>;
+const UNDO: [Undo; 2] = [
+    |t| crate::id::without_id(t).map(|(before, _)| before),
+    |t| crate::id::without_copy_fields(t).or_else(|| crate::id::without_id(t).map(|(b, _)| b)),
+];
+
+/// `files` with `undo` done on each markdown file it fits (a single file's name is empty). None
+/// when it fits none.
+fn undone(
+    files: &std::collections::BTreeMap<String, Vec<u8>>,
+    undo: Undo,
+) -> Option<std::collections::BTreeMap<String, Vec<u8>>> {
+    let mut out = files.clone();
+    let mut any = false;
+    for (k, b) in files {
+        if (k.is_empty() || k.ends_with(".md"))
+            && let Ok(t) = std::str::from_utf8(b)
+            && let Some(before) = undo(t)
+        {
+            out.insert(k.clone(), before.into_bytes());
+            any = true;
+        }
+    }
+    any.then_some(out)
+}
+
 /// The content hashes an item at `path` would have had before Create gave its markdown files a
-/// permanent ID ([`crate::id::with_id`]). Create adds that line to every markdown file it writes,
-/// adopted copies too, while the pin is the hash of the source's bytes (L2.5, L6.8). Empty when no
+/// permanent ID ([`crate::id::with_id`], or [`crate::id::with_id_for_copy`] for a copied skill).
+/// Create adds that to every markdown file it writes, adopted copies too, while the pin is the hash of the source's bytes (L2.5, L6.8). Empty when no
 /// markdown file in it has such a line.
 pub fn hashes_without_ids(path: &Path) -> std::io::Result<Vec<String>> {
     let md = |p: &str| p.ends_with(".md");
@@ -750,7 +771,9 @@ pub fn hashes_without_ids(path: &Path) -> std::io::Result<Vec<String>> {
         };
         return Ok(crate::id::undo_with_id(text)
             .into_iter()
-            .map(|(before, _)| bytes_hash(before.as_bytes()))
+            .map(|(before, _)| before)
+            .chain(crate::id::without_copy_fields(text))
+            .map(|before| bytes_hash(before.as_bytes()))
             .collect());
     }
     if !meta.is_dir() {
@@ -758,30 +781,22 @@ pub fn hashes_without_ids(path: &Path) -> std::io::Result<Vec<String>> {
     }
     let mut rels = Vec::new();
     walk(path, "", &mut rels)?;
-    let mut files: Vec<(String, Vec<u8>)> = Vec::new();
-    let mut undone = false;
+    let mut files = std::collections::BTreeMap::new();
     for rel in rels {
         let bytes = crate::text::read_capped(path.join(&rel))?;
-        let before = md(&rel)
-            .then(|| std::str::from_utf8(&bytes).ok())
-            .flatten()
-            .and_then(crate::id::without_id);
-        match before {
-            Some((b, _)) => {
-                undone = true;
-                files.push((rel, b.into_bytes()));
-            }
-            None => files.push((rel, bytes)),
-        }
+        files.insert(rel, bytes);
     }
-    if !undone {
-        return Ok(Vec::new());
-    }
-    let refs: Vec<(&str, &[u8])> = files
-        .iter()
-        .map(|(r, b)| (r.as_str(), b.as_slice()))
-        .collect();
-    Ok(vec![folder_hash(&refs)])
+    Ok(UNDO
+        .into_iter()
+        .filter_map(|undo| undone(&files, undo))
+        .map(|files| {
+            let refs: Vec<(&str, &[u8])> = files
+                .iter()
+                .map(|(r, b)| (r.as_str(), b.as_slice()))
+                .collect();
+            folder_hash(&refs)
+        })
+        .collect())
 }
 
 #[cfg(test)]
