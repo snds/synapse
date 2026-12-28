@@ -44,6 +44,8 @@ The integration's own record says:
 A part with a known licence is copied in.
 One without is linked: only its place and commit are saved, and each device downloads its own copy.
 
+A part marked `kept` is a local fork: it stays at its pin, and no update is offered until the person takes one.
+
 An item in an integration's source is on only when it is a part that's on, or was adopted on its own.
 So an update never brings in something nobody picked.
 

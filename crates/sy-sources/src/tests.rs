@@ -224,6 +224,23 @@ fn an_integration_is_added_set_listed_and_undone() {
     let i = &w.call("integrations_list", json!({}))["integrations"][0];
     assert_eq!(i["chats"], json!(false));
 
+    // A second check within 15 minutes answers with the first one.
+    let now = |w: &Ws| w.call("integrations_check", json!({}))["integrations"][0]["update"].clone();
+    assert_eq!(now(&w)["changes"], json!([]));
+    write(
+        &w.up,
+        "skills/new/SKILL.md",
+        "---\nname: new\ndescription: New.\n---\nNew.\n",
+    );
+    assert_eq!(now(&w)["changes"], json!([]));
+
+    let gone = w.call("integrations_remove", json!({ "id": i["id"] }));
+    let gone = gone["proposal"]["id"].as_str().unwrap().to_owned();
+    w.call("apply", json!({ "id": gone }));
+    assert!(!w.root.join("skills/tdd/SKILL.md").exists());
+    w.call("undo", json!({ "id": gone }));
+    assert!(w.root.join("skills/tdd/SKILL.md").exists());
+
     w.call("undo", json!({ "id": set }));
     w.call("undo", json!({ "id": id }));
     assert!(!w.root.join("skills/tdd/SKILL.md").exists());

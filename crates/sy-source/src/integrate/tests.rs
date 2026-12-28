@@ -240,3 +240,155 @@ fn a_group_permission_covers_its_parts_and_null_follows_the_group_again() {
     let titled = serde_json::from_value(serde_json::json!({"projects": ["Secret plan"]})).unwrap();
     assert!(set(&lock, &id, &titled).is_err());
 }
+
+/// Adds everything, then writes the proposal's files as applying it would.
+fn added(w: &Ws) -> SourcesLock {
+    let a = w.add(&SourcesLock::default(), &w.what()).unwrap();
+    for c in &a.proposal.as_ref().unwrap().changes {
+        write(&w.root(), &c.path, std::str::from_utf8(&c.after).unwrap());
+    }
+    lock_of(&a)
+}
+
+fn found(w: &Ws, lock: &SourcesLock) -> Vec<update::PartChange> {
+    let id = &lock.integrations[0].id;
+    update::check(lock, id, &w.cx, "2026-12-28")
+        .unwrap()
+        .changes
+}
+
+fn updated(
+    w: &Ws,
+    lock: &SourcesLock,
+    choices: &[(&str, update::Choice)],
+) -> Result<Added, String> {
+    let what = update::Update {
+        id: lock.integrations[0].id.clone(),
+        choices: choices.iter().map(|(p, c)| ((*p).to_owned(), *c)).collect(),
+        ..update::Update::default()
+    };
+    update::update(&w.root(), &w.cx, lock, None, &what, "2026-12-28")
+}
+
+const TDD2: &str = "---\nname: tdd\ndescription: Test first.\n---\nTest first, always.\n";
+const APACHE: &str = "Apache License\nVersion 2.0, January 2004\nhttp://www.apache.org/licenses/";
+
+#[test]
+fn a_plain_change_updates_and_a_new_part_stays_off() {
+    let w = ws(&[("skills/tdd/SKILL.md", TDD), ("skills/tdd/LICENSE", MIT)]);
+    let lock = added(&w);
+    assert_eq!(found(&w, &lock), []);
+    let up = w.d.path().join("up");
+    write(&up, "skills/tdd/SKILL.md", TDD2);
+    write(&up, "cli/package.json", CLI);
+    let c = found(&w, &lock);
+    let got: Vec<_> = c.iter().map(|c| (c.what, c.decide)).collect();
+    assert_eq!(
+        got,
+        [(update::What::Changed, None), (update::What::New, None)]
+    );
+
+    let a = updated(&w, &lock, &[]).unwrap();
+    assert!(files(&a).contains(&"skills/tdd/SKILL.md"));
+    let new = lock_of(&a);
+    let on: Vec<_> = new.integrations[0].parts.iter().map(|p| p.on).collect();
+    assert_eq!(on, [true, false]);
+    assert_eq!(found(&w, &new), []);
+    let last = update::Checked {
+        commit: None,
+        changes: c,
+    };
+    let still = |l: &SourcesLock| update::pending(l, &l.integrations[0], &last).len();
+    assert_eq!((still(&lock), still(&new)), (2, 0));
+}
+
+#[test]
+fn a_changed_licence_waits_and_a_fork_is_left_alone_until_asked() {
+    use update::{Choice, Decide};
+    let w = ws(&[("skills/tdd/SKILL.md", TDD), ("skills/tdd/LICENSE", MIT)]);
+    let lock = added(&w);
+    write(&w.d.path().join("up"), "skills/tdd/LICENSE", APACHE);
+    let c = &found(&w, &lock)[0];
+    assert_eq!(c.decide, Some(Decide::Licence));
+    assert_eq!(c.can, [Choice::Take, Choice::Keep, Choice::Off]);
+    // With no answer nothing changes.
+    assert!(updated(&w, &lock, &[]).unwrap().proposal.is_none());
+
+    let kept = lock_of(&updated(&w, &lock, &[("skill-tdd", Choice::Keep)]).unwrap());
+    let part = &kept.integrations[0].parts[0];
+    assert_eq!(
+        (part.kept.as_deref(), part.licence.as_str()),
+        (Some("2026-12-28"), "MIT")
+    );
+    assert_eq!(found(&w, &kept), []);
+    let live = lock_of(&updated(&w, &kept, &[("skill-tdd", Choice::Take)]).unwrap());
+    let part = &live.integrations[0].parts[0];
+    assert_eq!(
+        (part.kept.as_deref(), part.licence.as_str()),
+        (None, "Apache-2.0")
+    );
+    assert_eq!(live.entries[0].licence, "Apache-2.0");
+}
+
+#[test]
+fn a_copy_never_becomes_an_unlicensed_one() {
+    use update::Choice;
+    let w = ws(&[("skills/tdd/SKILL.md", TDD), ("skills/tdd/LICENSE", MIT)]);
+    let lock = added(&w);
+    std::fs::remove_file(w.d.path().join("up/skills/tdd/LICENSE")).unwrap();
+    assert_eq!(found(&w, &lock)[0].can, [Choice::Keep, Choice::Off]);
+    let e = updated(&w, &lock, &[("skill-tdd", Choice::Take)]).unwrap_err();
+    assert!(e.contains("can't be copied"), "{e}");
+}
+
+#[test]
+fn a_part_that_is_gone_can_be_kept_and_one_left_off_can_be_taken_later() {
+    use update::{Choice, Decide};
+    let w = ws(&[("skills/tdd/SKILL.md", TDD), ("skills/bare/SKILL.md", BARE)]);
+    let what = Add {
+        parts: Some(vec!["skill-bare".into()]),
+        ..w.what()
+    };
+    let lock = lock_of(&w.add(&SourcesLock::default(), &what).unwrap());
+    let later = lock_of(&updated(&w, &lock, &[("skill-tdd", Choice::Take)]).unwrap());
+    assert_eq!(later.entries.len(), 2);
+
+    std::fs::remove_dir_all(w.d.path().join("up/skills/bare")).unwrap();
+    assert_eq!(found(&w, &lock)[0].decide, Some(Decide::Gone));
+    let e = updated(&w, &lock, &[("skill-bare", Choice::Take)]).unwrap_err();
+    assert!(e.contains("gone"), "{e}");
+}
+
+#[test]
+fn removing_takes_its_files_and_leaves_an_edited_copy() {
+    let w = ws(&[
+        ("LICENSE", MIT),
+        ("skills/tdd/SKILL.md", TDD),
+        ("skills/bare/SKILL.md", BARE),
+    ]);
+    let lock = added(&w);
+    write(&w.root(), "skills/bare/SKILL.md", "Mine now.\n");
+    let id = lock.integrations[0].id.clone();
+    let (p, stays) = update::remove(&w.root(), &lock, &id, "2026-12-28").unwrap();
+    assert_eq!(stays, ["skills/bare"]);
+    let gone: Vec<_> = p.changes.iter().filter(|c| c.removes).collect();
+    assert_eq!(gone.len(), 1);
+    assert_eq!(gone[0].path, "skills/tdd/SKILL.md");
+    let after = &p.changes.iter().find(|c| c.path == FILE).unwrap().after;
+    let new = sy_model::sources::parse(std::str::from_utf8(after).unwrap()).unwrap();
+    assert!(new.integrations.is_empty() && new.sources.is_empty());
+    assert!(new.entries[0].detached.is_some());
+}
+
+#[test]
+fn a_folder_named_workspace_gets_another_id() {
+    let lock = SourcesLock::default();
+    let new = crate::new_source(
+        &lock,
+        SourceKind::GitRepo,
+        "/x/workspace",
+        None,
+        "2026-12-28",
+    );
+    assert_eq!(new.unwrap().id, "workspace-2");
+}

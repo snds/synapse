@@ -16,6 +16,8 @@
 //!
 //! **Overlap is allowed.** A copy whose place is taken lands beside it, under its own name.
 
+pub mod update;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -24,7 +26,7 @@ use sy_model::layout::Layout;
 use sy_model::sources::integration::{
     Every, Integration, Part, PartKind, Permission, Permissions, Projects, Review,
 };
-use sy_model::sources::{FILE, SourceKind, SourcesLock};
+use sy_model::sources::{FILE, Mode, SourceKind, SourcesLock};
 use sy_write::Proposal;
 
 use crate::adopt::{self, Adopted, Answer, Ask, Tool};
@@ -117,30 +119,9 @@ fn build(
     let mut adopted: Vec<Adopted> = Vec::new();
     let mut asks = Vec::new();
     for p in &seen.parts {
-        let (from, commit) = match &p.from {
-            None => (main.clone(), seen.commit.clone()),
-            Some(c) => {
-                let commit = seen.companions.iter().find(|x| x.location == *c);
-                (
-                    source(&mut new, c, None, today)?,
-                    commit.and_then(|x| x.commit.clone()),
-                )
-            }
-        };
+        let (from, commit) = place_of(&mut new, &main, seen, p, today)?;
         let on = picked.contains(p.id.as_str());
-        let part = Part {
-            id: p.id.clone(),
-            kind: p.kind,
-            name: p.name.clone(),
-            on,
-            source: from,
-            path: p.path.clone(),
-            published: p.published.clone(),
-            version: p.version.clone(),
-            commit,
-            licence: p.licence.clone(),
-            permission: None,
-        };
+        let part = part_of(p, from, commit, on);
         // One left off is only named, so it can be switched on later without copying it now.
         if on && p.kind.item().is_some() {
             take(
@@ -148,7 +129,7 @@ fn build(
                 cx,
                 &mut new,
                 layout,
-                what,
+                &what.consent,
                 &part,
                 today,
                 &mut adopted,
@@ -170,12 +151,7 @@ fn build(
         permissions: Permissions::default(),
         parts,
     };
-    // Its parts reach agents through the integration's own switches from here on.
-    for s in &mut new.sources {
-        if integration.sources().contains(s.id.as_str()) {
-            s.muted = false;
-        }
-    }
+    unmute(&mut new, &integration);
     new.integrations.push(integration.clone());
     let mut out = Added {
         proposal: None,
@@ -184,9 +160,54 @@ fn build(
         adopted,
     };
     if out.asks.is_empty() {
-        out.proposal = Some(proposal(root, &new, &out)?);
+        out.proposal = proposal(root, &new, &out, "Add")?;
     }
     Ok(out)
+}
+
+/// The integration's parts reach agents through its own switches, not its sources' mute.
+fn unmute(lock: &mut SourcesLock, i: &Integration) {
+    let of = i.sources();
+    for s in lock
+        .sources
+        .iter_mut()
+        .filter(|s| of.contains(s.id.as_str()))
+    {
+        s.muted = false;
+    }
+}
+
+/// The source a part is in, connected when it isn't yet, and the commit it was read at.
+fn place_of(
+    lock: &mut SourcesLock,
+    main: &str,
+    seen: &Look,
+    p: &look::Part,
+    today: &str,
+) -> Result<(String, Option<String>), String> {
+    let Some(c) = &p.from else {
+        return Ok((main.to_owned(), seen.commit.clone()));
+    };
+    let read = seen.companions.iter().find(|x| x.location == *c);
+    let commit = read.and_then(|x| x.commit.clone());
+    Ok((source(lock, c, None, today)?, commit))
+}
+
+fn part_of(p: &look::Part, source: String, commit: Option<String>, on: bool) -> Part {
+    Part {
+        id: p.id.clone(),
+        kind: p.kind,
+        name: p.name.clone(),
+        on,
+        source,
+        path: p.path.clone(),
+        published: p.published.clone(),
+        version: p.version.clone(),
+        commit,
+        licence: p.licence.clone(),
+        permission: None,
+        kept: None,
+    }
 }
 
 /// The parts to switch on.
@@ -233,34 +254,51 @@ fn source(
     Ok(s.id)
 }
 
-/// Adopts one part through the gate: copied when its licence is known, else linked.
+/// Adopts one part through the gate: copied when its licence is known, else linked. One that is
+/// adopted already is updated in place, unless it is the same.
 #[allow(clippy::too_many_arguments)]
 fn take(
     root: &Path,
     cx: &Context,
     lock: &mut SourcesLock,
     layout: Option<&Layout>,
-    what: &Add,
+    consent: &[String],
     part: &Part,
     today: &str,
     adopted: &mut Vec<Adopted>,
     asks: &mut Vec<PartAsk>,
 ) -> Result<(), String> {
+    let Some(kind) = part.kind.item() else {
+        return Ok(());
+    };
     let here =
         |e: &sy_model::sources::LockEntry| e.item.source == part.source && e.item.path == part.path;
-    if lock.entries.iter().any(|e| here(e) && e.active()) {
-        return Ok(());
+    let held = lock.entries.iter().find(|e| here(e) && e.active());
+    let held = held.map(|e| (e.mode == Mode::Link, e.hash.clone()));
+    if let Some((_, hash)) = &held {
+        let s = lock
+            .source(&part.source)
+            .ok_or("its source isn't connected")?;
+        let l = crate::list(s, cx).map_err(|e| e.to_string())?;
+        let item = l.items.iter().find(|x| x.path == part.path);
+        if item.is_some_and(|x| x.hash.as_ref() == Some(hash)) {
+            // Only its licence moved: its pin says so too.
+            for e in lock.entries.iter_mut().filter(|e| here(e)) {
+                e.licence.clone_from(&part.licence);
+            }
+            return Ok(());
+        }
     }
     let mut ask = Ask {
         source: part.source.clone(),
         item: part.path.clone(),
-        link: matches!(part.licence.as_str(), "NONE" | "NOASSERTION"),
+        link: held.as_ref().map_or_else(
+            || matches!(part.licence.as_str(), "NONE" | "NOASSERTION"),
+            |(link, _)| *link,
+        ),
         place: None,
     };
-    if !ask.link {
-        let Some(kind) = part.kind.item() else {
-            return Ok(());
-        };
+    if !ask.link && held.is_none() {
         let item = Item::new(part.path.clone(), kind, part.name.clone());
         let place = adopt::default_place(root, layout, &item)?;
         let landed = |p: &str| {
@@ -277,7 +315,7 @@ fn take(
         );
     }
     let mut gate = adopt::preview(root, cx, lock, layout, &ask)?;
-    if !ask.link && gate.files.iter().any(|f| f.binary) {
+    if !ask.link && held.is_none() && gate.files.iter().any(|f| f.binary) {
         // A copy holds only text, so one with a picture or a font is read in place.
         ask.link = true;
         ask.place = None;
@@ -290,10 +328,8 @@ fn take(
         ));
     }
     let id = |t: &Tool| format!("{}/{}", part.id, t.id);
-    let (yes, no): (Vec<&Tool>, Vec<&Tool>) = gate
-        .tools
-        .iter()
-        .partition(|t| what.consent.contains(&id(t)));
+    let (yes, no): (Vec<&Tool>, Vec<&Tool>) =
+        gate.tools.iter().partition(|t| consent.contains(&id(t)));
     if !no.is_empty() {
         asks.extend(no.into_iter().map(|t| PartAsk {
             id: id(t),
@@ -307,6 +343,7 @@ fn take(
         consent: yes.into_iter().map(|t| t.id.clone()).collect(),
     };
     let a = adopt::propose(root, cx, lock, layout, &ask, &answer, today)?;
+    lock.entries.retain(|e| !here(e));
     lock.entries.push(a.entry.clone());
     adopted.push(a);
     Ok(())
@@ -325,9 +362,14 @@ fn capped(s: &str, max: usize) -> String {
 }
 
 /// The one proposal: every adopted part's files, and the lock once.
-fn proposal(root: &Path, new: &SourcesLock, a: &Added) -> Result<Proposal, String> {
+fn proposal(
+    root: &Path,
+    new: &SourcesLock,
+    a: &Added,
+    verb: &str,
+) -> Result<Option<Proposal>, String> {
     let i = &a.integration;
-    let title = format!("Add {}", i.name);
+    let title = format!("{verb} {}", i.name);
     let count = |on: bool| i.parts.iter().filter(|p| p.on == on).count();
     let mut why = vec![format!("{} parts on, {} off.", count(true), count(false))];
     let named = |copied: bool| -> Vec<String> {
@@ -359,11 +401,11 @@ fn proposal(root: &Path, new: &SourcesLock, a: &Added) -> Result<Proposal, Strin
     changes.retain(|c| seen.insert(c.path.clone()));
     let lock = sy_write::sources::propose(root, new, &title, &why)?;
     changes.extend(lock.map(|p| p.changes).unwrap_or_default());
-    Ok(Proposal {
+    Ok((!changes.is_empty()).then_some(Proposal {
         title,
         why,
         changes,
-    })
+    }))
 }
 
 /// A change to an integration's settings: what is left out stays as it is.

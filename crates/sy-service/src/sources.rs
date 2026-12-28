@@ -1189,7 +1189,12 @@ pub fn call(
         }
         // Adding and changing an integration are the standalone engine's too, saved as proposals
         // in this service's own store.
-        "integrations_list" | "integrations_add" | "integrations_set" => {
+        "integrations_list"
+        | "integrations_add"
+        | "integrations_set"
+        | "integrations_check"
+        | "integrations_update"
+        | "integrations_remove" => {
             let store = store.ok_or("this service keeps no proposals")?;
             let mut answer = sy_sources::Engine::with(
                 &root,

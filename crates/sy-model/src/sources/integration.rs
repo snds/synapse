@@ -182,6 +182,9 @@ pub struct Part {
     /// Its own permission, when it isn't its group's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub permission: Option<Permission>,
+    /// The day the person kept this version: a local fork, offered no updates.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kept: Option<String>,
 }
 
 /// One repository a person added.
@@ -251,6 +254,9 @@ pub(super) fn problems(lock: &SourcesLock) -> Vec<String> {
         let at = format!("integration {} ({})", n + 1, i.id);
         if !seen.insert(i.id.as_str()) {
             out.push(format!("{at}: another integration already has this id"));
+        }
+        if i.id == "workspace" {
+            out.push(format!("{at}: that id stands for the workspace itself"));
         }
         for s in i.sources() {
             if lock.source(s).is_none() {

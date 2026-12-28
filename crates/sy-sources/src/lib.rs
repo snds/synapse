@@ -23,10 +23,11 @@ use sy_model::layout::Layout;
 use sy_model::node::NodeType;
 use sy_model::sources::{SourceKind, SourcesLock};
 use sy_source::adopt::{self, Adopted, Answer, Ask};
-use sy_source::integrate::{self, Add, Settings};
+use sy_source::integrate::{self, Add, Added, Settings, update};
 use sy_write::Proposal;
 use sy_write::store::{Fence, Saved, State, Store};
 
+mod checks;
 pub mod mcp;
 
 /// What a method does to the workspace.
@@ -151,6 +152,39 @@ pub const METHODS: &[Method] = &[
                 "Only what changes; the rest stays as it is.",
             ),
         ],
+    },
+    Method {
+        name: "integrations_check",
+        about: "Look for updates to one integration, or all of them. Within 15 minutes of the last check it answers with that one. Proposes nothing.",
+        effect: Effect::Reads,
+        params: &[("id", "string", false, "One integration; all when left out.")],
+    },
+    Method {
+        name: "integrations_update",
+        about: "Update an integration, as one proposal. A change that needs an answer waits until choices has one: take, keep (a local fork), or off. Also switches on a part whose files aren't here yet (take).",
+        effect: Effect::Proposes,
+        params: &[
+            ("id", "string", true, "The integration's id."),
+            (
+                "commit",
+                "string",
+                false,
+                "The commit integrations_check found.",
+            ),
+            ("choices", "object", false, "By part id: take, keep or off."),
+            (
+                "consent",
+                "array",
+                false,
+                "The asks the person said yes to, by id.",
+            ),
+        ],
+    },
+    Method {
+        name: "integrations_remove",
+        about: "Remove an integration, as one proposal: its settings, links, and copies. A copy someone edited stays.",
+        effect: Effect::Proposes,
+        params: &[("id", "string", true, "The integration's id.")],
     },
     Method {
         name: "adopt_preview",
@@ -381,6 +415,24 @@ impl Engine {
         p.map_or(Ok(Value::Null), |p| self.save(p))
     }
 
+    /// Where the last check of each integration is kept, beside the listener's state.
+    fn checks_path(&self) -> PathBuf {
+        self.state.with_extension("integrations.json")
+    }
+
+    /// Saves an add or an update with the fence its adopted parts need.
+    fn save_added(&self, a: &Added, layout: &Layout, now: &str) -> Result<Value, String> {
+        let saved = match &a.proposal {
+            None => Value::Null,
+            Some(p) => {
+                let fence = adopt_fence(&self.root, layout, p, &a.adopted, now)?;
+                fence.check(p.effective().map(|c| c.path.as_str()))?;
+                saved_json(&self.store.save_fenced(p, now, &fence)?)
+            }
+        };
+        Ok(json!({ "proposal": saved, "integration": a.integration, "asks": a.asks }))
+    }
+
     /// Runs one method.
     pub fn call(&self, name: &str, params: &Value) -> Result<Value, String> {
         let s = |k: &str| {
@@ -431,7 +483,8 @@ impl Engine {
             }
             "integrations_list" => {
                 let lock = self.lock_or_new()?;
-                Ok(json!({ "integrations": integrations_json(&lock) }))
+                let seen = checks::read(&self.checks_path());
+                Ok(json!({ "integrations": integrations_json(&lock, &seen) }))
             }
             "integrations_add" => {
                 let layout = self.layout()?;
@@ -440,15 +493,33 @@ impl Engine {
                     serde_json::from_value(params.clone()).map_err(|e| e.to_string())?;
                 let lock = self.lock_or_new()?;
                 let a = integrate::add(root, &self.cx, &lock, Some(&layout), &what, &day)?;
-                let saved = match &a.proposal {
-                    None => Value::Null,
-                    Some(p) => {
-                        let fence = adopt_fence(root, &layout, p, &a.adopted, &now)?;
-                        fence.check(p.effective().map(|c| c.path.as_str()))?;
-                        saved_json(&self.store.save_fenced(p, &now, &fence)?)
-                    }
-                };
-                Ok(json!({ "proposal": saved, "integration": a.integration, "asks": a.asks }))
+                self.save_added(&a, &layout, &now)
+            }
+            "integrations_update" => {
+                let layout = self.layout()?;
+                let what: update::Update =
+                    serde_json::from_value(params.clone()).map_err(|e| e.to_string())?;
+                let lock = self.lock()?;
+                let a = update::update(root, &self.cx, &lock, Some(&layout), &what, &day)?;
+                self.save_added(&a, &layout, &now())
+            }
+            "integrations_check" => {
+                let lock = self.lock_or_new()?;
+                let one = opt("id");
+                if let Some(id) = one
+                    && !lock.integrations.iter().any(|i| i.id == id)
+                {
+                    return Err(format!("no integration {id}"));
+                }
+                let now = chrono::Utc::now();
+                let seen = checks::run(&lock, one, &self.cx, &self.checks_path(), now)?;
+                let mut all = integrations_json(&lock, &seen);
+                all.retain(|v| one.is_none_or(|id| v["id"] == id));
+                Ok(json!({ "integrations": all }))
+            }
+            "integrations_remove" => {
+                let (p, stays) = update::remove(root, &self.lock()?, s("id")?, &day)?;
+                Ok(json!({ "proposal": self.save(&p)?, "kept": stays }))
             }
             "integrations_set" => {
                 let to: Settings = serde_json::from_value(
@@ -648,10 +719,14 @@ impl Engine {
 }
 
 /// The integrations as `integrations_list` answers them: each part with the permission that holds
-/// for it, its group, and whether its files are copied or linked.
-fn integrations_json(lock: &SourcesLock) -> Vec<Value> {
+/// for it, its group, and whether its files are copied or linked. `update` is its last check, with
+/// the changes still open. A part whose licence changed is `paused` until the person answers.
+fn integrations_json(lock: &SourcesLock, seen: &checks::Checks) -> Vec<Value> {
     let one = |i: &sy_model::sources::integration::Integration| {
         let mut v = json!(i);
+        let last = seen.get(&i.id);
+        let open = last.and_then(|l| l.found.as_ref());
+        let open = open.map_or_else(Vec::new, |c| update::pending(lock, i, c));
         for (p, out) in i
             .parts
             .iter()
@@ -659,6 +734,10 @@ fn integrations_json(lock: &SourcesLock) -> Vec<Value> {
         {
             out["group"] = json!(p.kind.group());
             out["allowed"] = json!(i.permission(p));
+            let licence = |c: &update::PartChange| {
+                c.part == p.id && c.decide == Some(update::Decide::Licence)
+            };
+            out["paused"] = json!(open.iter().any(licence));
             let entry = lock
                 .entries
                 .iter()
@@ -666,6 +745,14 @@ fn integrations_json(lock: &SourcesLock) -> Vec<Value> {
             if let Some(e) = entry.filter(|_| p.kind.item().is_some()) {
                 out["mode"] = json!(e.mode);
             }
+        }
+        if let Some(l) = last {
+            v["update"] = json!({
+                "checked": l.checked,
+                "commit": l.found.as_ref().and_then(|c| c.commit.as_deref()),
+                "changes": open,
+                "failed": l.failed,
+            });
         }
         v["location"] = json!(lock.source(&i.id).map(|s| s.location.as_str()));
         v

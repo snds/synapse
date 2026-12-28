@@ -521,7 +521,8 @@ pub fn new_source(
     };
     let mut id = base.clone();
     let mut n = 2;
-    while lock.source(&id).is_some() {
+    // "workspace" stands for the workspace itself in the lock.
+    while id == "workspace" || lock.source(&id).is_some() {
         let tail = format!("-{n}");
         let keep = base.len().min(64 - tail.len());
         id = format!("{}{tail}", base[..keep].trim_end_matches('-'));

@@ -26,6 +26,9 @@ It also returns what the checks found. Each check is `ok`, `warn`, `stop` or `un
 | `call <ws> integrations_list` | `integrations_list` | reads |
 | `call <ws> integrations_add '{…}'` | `integrations_add` | proposes |
 | `call <ws> integrations_set '{…}'` | `integrations_set` | proposes |
+| `call <ws> integrations_check` | `integrations_check` | reads |
+| `call <ws> integrations_update '{…}'` | `integrations_update` | proposes |
+| `call <ws> integrations_remove '{…}'` | `integrations_remove` | proposes |
 | `connect <ws> <location> [--kind K] [--ref R]` | `sources_connect` | proposes |
 | `adopt <ws> <source> <item> [--link] [--place P]` | `adopt_preview` | reads (the gate) |
 | `adopt … --hash H [--consent A,B]` | `adopt_propose` | proposes |

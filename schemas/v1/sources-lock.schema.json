@@ -246,6 +246,11 @@
                     "ask-first",
                     "never"
                   ]
+                },
+                "kept": {
+                  "type": "string",
+                  "format": "date",
+                  "description": "The day the person kept this version: a local fork, offered no updates."
                 }
               }
             }
