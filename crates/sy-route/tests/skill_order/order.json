@@ -1,0 +1,4658 @@
+{
+ "doc": "Shared skill-order cases. Spec: 02-shared-references/skill-order-spec.md. Settings not given take the defaults.",
+ "version": 1,
+ "defaults": {
+  "stack": [
+   [
+    "openui"
+   ],
+   [
+    "flowkit"
+   ],
+   [
+    "motion"
+   ],
+   [
+    "plotbox"
+   ],
+   [
+    "gridtool"
+   ],
+   [
+    "workspace"
+   ]
+  ],
+  "lead_when_fits": "on for every integration",
+  "project": "store"
+ },
+ "workspace": {
+  "skills": {
+   "design-foundations": {
+    "tier": "foundation",
+    "triggers": [
+     "color theory"
+    ]
+   },
+   "ai-design-systems": {
+    "tier": "hub",
+    "triggers": [
+     "generative ui",
+     "gen ui"
+    ],
+    "requires": [
+     "design-foundations"
+    ],
+    "governed_by": [
+     "qa"
+    ],
+    "bans_heading": "Done-gates and bans"
+   },
+   "ui-shots": {
+    "tier": "spoke",
+    "triggers": [
+     "screenshot board"
+    ],
+    "requires": [
+     "ai-design-systems"
+    ]
+   },
+   "chart-craft": {
+    "tier": "hub",
+    "triggers": [
+     "bar chart",
+     "chart"
+    ],
+    "governed_by": [
+     "qa"
+    ]
+   },
+   "motion-craft": {
+    "tier": "hub",
+    "triggers": [
+     "page transition"
+    ],
+    "governed_by": [
+     "a11y-visual"
+    ]
+   },
+   "figma": {
+    "tier": "hub",
+    "triggers": [
+     "figma component"
+    ]
+   },
+   "glass-look": {
+    "tier": "spoke",
+    "triggers": [
+     "glass effect"
+    ],
+    "governed_by": [
+     "their-own-check"
+    ],
+    "linked": true
+   }
+  },
+  "gates": {
+   "review": "01-frameworks/06-qa-operating-model.md"
+  }
+ },
+ "integrations": {
+  "openui": {
+   "names": {
+    "OpenUI": [
+     "app"
+    ]
+   },
+   "parts": {
+    "app": "skill",
+    "review": "skill",
+    "docs": "reference"
+   },
+   "phrases": [
+    {
+     "text": "generative UI",
+     "strength": "strong",
+     "parts": [
+      "app"
+     ]
+    },
+    {
+     "text": "dashboard",
+     "strength": "weak",
+     "parts": [
+      "app"
+     ]
+    },
+    {
+     "text": "live app canvas",
+     "strength": "strong",
+     "parts": [
+      "app"
+     ]
+    },
+    {
+     "text": "interface critique",
+     "strength": "strong",
+     "parts": [
+      "review",
+      "docs"
+     ]
+    }
+   ],
+   "not_for": [
+    "figma component"
+   ]
+  },
+  "flowkit": {
+   "names": {
+    "FlowKit": [
+     "flows"
+    ]
+   },
+   "parts": {
+    "flows": "skill",
+    "moves": "skill"
+   },
+   "phrases": [
+    {
+     "text": "generative ui",
+     "strength": "strong",
+     "parts": [
+      "flows"
+     ]
+    },
+    {
+     "text": "page transition",
+     "strength": "strong",
+     "parts": [
+      "moves"
+     ]
+    }
+   ]
+  },
+  "motion": {
+   "names": {
+    "Motion": [
+     "presets"
+    ]
+   },
+   "parts": {
+    "presets": "skill"
+   },
+   "name_is_everyday_word": true,
+   "phrases": [
+    {
+     "text": "spring preset",
+     "strength": "strong",
+     "parts": [
+      "presets"
+     ]
+    }
+   ]
+  },
+  "plotbox": {
+   "names": {
+    "PlotBox": [
+     "plots"
+    ]
+   },
+   "parts": {
+    "plots": "skill"
+   },
+   "phrases": [
+    {
+     "text": "bar chart race",
+     "strength": "strong",
+     "parts": [
+      "plots"
+     ]
+    }
+   ],
+   "covers": [
+    "chart-craft"
+   ]
+  },
+  "gridtool": {
+   "names": {
+    "GridTool": [
+     "render"
+    ]
+   },
+   "parts": {
+    "render": "tool"
+   },
+   "phrases": [
+    {
+     "text": "bar chart",
+     "strength": "strong",
+     "parts": [
+      "render"
+     ]
+    },
+    {
+     "text": "contact sheet",
+     "strength": "strong",
+     "parts": [
+      "render"
+     ]
+    }
+   ]
+  }
+ },
+ "workspace_keys": [
+  {
+   "path": "/srv/projects/workspace",
+   "key": "3846e320cce52393"
+  },
+  {
+   "path": "\\\\?\\D:\\projects\\workspace",
+   "key": "c2f8744deab37262"
+  }
+ ],
+ "word_forms": [
+  {
+   "a": "generative UIs",
+   "b": "generative ui",
+   "same": true
+  },
+  {
+   "a": "generative-UI",
+   "b": "generative ui",
+   "same": true
+  },
+  {
+   "a": "dashboards",
+   "b": "dashboard",
+   "same": true
+  },
+  {
+   "a": "libraries",
+   "b": "library",
+   "same": true
+  },
+  {
+   "a": "designing",
+   "b": "design",
+   "same": true
+  },
+  {
+   "a": "planned",
+   "b": "plan",
+   "same": true
+  },
+  {
+   "a": "generating",
+   "b": "generate",
+   "same": true
+  },
+  {
+   "a": "Colours",
+   "b": "color",
+   "same": true
+  },
+  {
+   "a": "page transitions",
+   "b": "page transition",
+   "same": true
+  },
+  {
+   "a": "patches",
+   "b": "patch",
+   "same": true
+  },
+  {
+   "a": "generic UI",
+   "b": "generative ui",
+   "same": false
+  },
+  {
+   "a": "generating UI",
+   "b": "generative ui",
+   "same": false
+  },
+  {
+   "a": "general UI",
+   "b": "generative ui",
+   "same": false
+  },
+  {
+   "a": "canvas",
+   "b": "canva",
+   "same": false
+  },
+  {
+   "a": "settings",
+   "b": "set",
+   "same": false
+  },
+  {
+   "a": "string",
+   "b": "str",
+   "same": false
+  },
+  {
+   "a": "status",
+   "b": "statu",
+   "same": false
+  },
+  {
+   "a": "iOS",
+   "b": "io",
+   "same": false
+  },
+  {
+   "a": "cookies",
+   "b": "cookie",
+   "same": true
+  },
+  {
+   "a": "movies",
+   "b": "movie",
+   "same": true
+  },
+  {
+   "a": "keys",
+   "b": "key",
+   "same": true
+  },
+  {
+   "a": "ties",
+   "b": "tie",
+   "same": true
+  },
+  {
+   "a": "caches",
+   "b": "cache",
+   "same": true
+  },
+  {
+   "a": "studying",
+   "b": "study",
+   "same": true
+  },
+  {
+   "a": "C++",
+   "b": "c",
+   "same": false
+  },
+  {
+   "a": "C#",
+   "b": "c",
+   "same": false
+  },
+  {
+   "a": "C++",
+   "b": "C#",
+   "same": false
+  },
+  {
+   "a": "C#.",
+   "b": "c#",
+   "same": true
+  },
+  {
+   "a": ".NET",
+   "b": "net",
+   "same": false
+  },
+  {
+   "a": "generative—UI",
+   "b": "generative ui",
+   "same": true
+  }
+ ],
+ "cases": [
+  {
+   "id": "today-no-integrations",
+   "request": "Build a generative UI for the store",
+   "settings": {
+    "on": []
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "design-foundations",
+     "ai-design-systems"
+    ],
+    "leads": [],
+    "backup": [],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "With nothing on, the answer is today's."
+  },
+  {
+   "id": "today-exact-only",
+   "request": "Build generative UIs for the store",
+   "settings": {
+    "on": []
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [],
+    "leads": [],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "With nothing on, workspace triggers keep today's exact matching."
+  },
+  {
+   "id": "lead-by-phrase",
+   "request": "Build a generative UI for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "openui"
+     }
+    ],
+    "backup": [
+     "ai-design-systems"
+    ],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [
+     "ai-design-systems"
+    ],
+    "suggest": [],
+    "ask": null,
+    "lines": [
+     "\"generative ui\" → OpenUI leads; backup: ai-design-systems"
+    ]
+   },
+   "why": "The integration leads; the skill's check and bans stay."
+  },
+  {
+   "id": "plural-finds-counterpart",
+   "request": "Build generative UIs for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "openui"
+     }
+    ],
+    "backup": [
+     "ai-design-systems"
+    ],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [
+     "ai-design-systems"
+    ],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "The skill that shares the phrase counts as matched, so its check isn't lost."
+  },
+  {
+   "id": "hyphen",
+   "request": "Build a generative-UI store",
+   "settings": {
+    "on": [
+     "openui"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "openui"
+     }
+    ],
+    "backup": [
+     "ai-design-systems"
+    ],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [
+     "ai-design-systems"
+    ],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "Hyphens read as spaces."
+  },
+  {
+   "id": "generic-is-not-generative",
+   "request": "Build a generic UI for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [],
+    "leads": [],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "Endings must not join different words."
+  },
+  {
+   "id": "generating-needs-synonym",
+   "request": "Try generating UIs for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [],
+    "leads": [],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": {
+     "term": "generating UIs",
+     "phrase": "generative ui",
+     "integrations": [
+      "openui"
+     ],
+     "how": "card"
+    }
+   },
+   "why": "Not matched without a synonym. Nothing else matched, so a card asks."
+  },
+  {
+   "id": "synonym",
+   "request": "Try generating UIs for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "synonyms": {
+     "openui": {
+      "generating UI": "generative UI"
+     }
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "openui"
+     }
+    ],
+    "backup": [
+     "ai-design-systems"
+    ],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [
+     "ai-design-systems"
+    ],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "A synonym does the job of the phrase it stands for, so the skill's check and bans stay."
+  },
+  {
+   "id": "near-wording-does-not-lead",
+   "request": "Generate a UI audit for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [],
+    "leads": [],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "Similar wording for another job."
+  },
+  {
+   "id": "ing-ending",
+   "request": "Show live app canvases while we work",
+   "settings": {
+    "on": [
+     "openui"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app"
+    ],
+    "leads": [
+     {
+      "phrase": "live app canvas",
+      "lead": "openui"
+     }
+    ],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "Plural of a phrase's last word."
+  },
+  {
+   "id": "weak-only-suggests",
+   "request": "Build a dashboard for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [],
+    "leads": [],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [
+     "openui"
+    ],
+    "ask": null
+   },
+   "why": "A weak phrase can't win the lead."
+  },
+  {
+   "id": "hand-marked-strong",
+   "request": "Build a dashboard for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "strength": {
+     "openui": {
+      "dashboard": "strong"
+     }
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app"
+    ],
+    "leads": [
+     {
+      "phrase": "dashboard",
+      "lead": "openui"
+     }
+    ],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "Sean can mark a weak phrase strong."
+  },
+  {
+   "id": "named-short-request",
+   "request": "Use OpenUI",
+   "settings": {
+    "on": [
+     "openui"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app"
+    ],
+    "leads": [
+     {
+      "phrase": "openui",
+      "lead": "openui"
+     }
+    ],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "A name counts even in a very short request."
+  },
+  {
+   "id": "not-for",
+   "request": "Build a generative UI from this Figma component",
+   "settings": {
+    "on": [
+     "openui"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "design-foundations",
+     "ai-design-systems",
+     "figma"
+    ],
+    "leads": [],
+    "backup": [],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "A 'not for' phrase makes the integration step back."
+  },
+  {
+   "id": "name-beats-not-for",
+   "request": "Use OpenUI on this Figma component",
+   "settings": {
+    "on": [
+     "openui"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app",
+     "figma"
+    ],
+    "leads": [
+     {
+      "phrase": "openui",
+      "lead": "openui"
+     }
+    ],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "Naming it wins over 'not for'."
+  },
+  {
+   "id": "turned-down",
+   "request": "Build a generative UI without OpenUI",
+   "settings": {
+    "on": [
+     "openui"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "design-foundations",
+     "ai-design-systems"
+    ],
+    "leads": [],
+    "backup": [],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "Turned down in the request."
+  },
+  {
+   "id": "turned-down-curly",
+   "request": "Build a generative UI, but don’t use the OpenUI skill",
+   "settings": {
+    "on": [
+     "openui"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "design-foundations",
+     "ai-design-systems"
+    ],
+    "leads": [],
+    "backup": [],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "Curly apostrophe, and 'the' before the name."
+  },
+  {
+   "id": "instead-of",
+   "request": "Use FlowKit instead of OpenUI for this generative UI",
+   "settings": {
+    "on": [
+     "openui",
+     "flowkit"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "flowkit:flows"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "flowkit"
+     }
+    ],
+    "backup": [
+     "ai-design-systems"
+    ],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [
+     "ai-design-systems"
+    ],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "One named, one turned down."
+  },
+  {
+   "id": "two-integrations-stack",
+   "request": "Build a generative UI for the store",
+   "settings": {
+    "on": [
+     "openui",
+     "flowkit"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "openui"
+     }
+    ],
+    "backup": [
+     "flowkit:flows",
+     "ai-design-systems"
+    ],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [
+     "ai-design-systems"
+    ],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "Same phrase: the higher one leads."
+  },
+  {
+   "id": "two-integrations-reordered",
+   "request": "Build a generative UI for the store",
+   "settings": {
+    "on": [
+     "openui",
+     "flowkit"
+    ],
+    "stack": [
+     [
+      "flowkit"
+     ],
+     [
+      "openui"
+     ],
+     [
+      "workspace"
+     ]
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "flowkit:flows"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "flowkit"
+     }
+    ],
+    "backup": [
+     "openui:app",
+     "ai-design-systems"
+    ],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [
+     "ai-design-systems"
+    ],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "Moving it up changes the lead."
+  },
+  {
+   "id": "named-beats-stack",
+   "request": "Build a generative UI with FlowKit",
+   "settings": {
+    "on": [
+     "openui",
+     "flowkit"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "flowkit:flows"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "flowkit"
+     }
+    ],
+    "backup": [
+     "openui:app",
+     "ai-design-systems"
+    ],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [
+     "ai-design-systems"
+    ],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "Naming beats stack order."
+  },
+  {
+   "id": "skill-named",
+   "request": "Build a generative UI with ai-design-systems",
+   "settings": {
+    "on": [
+     "openui"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "design-foundations",
+     "ai-design-systems"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "ai-design-systems"
+     }
+    ],
+    "backup": [
+     "openui:app"
+    ],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "A workspace skill can be named too."
+  },
+  {
+   "id": "switch-off-workspace-leads",
+   "request": "Build a generative UI for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "lead_when_fits": {
+     "openui": false
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "design-foundations",
+     "ai-design-systems"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "ai-design-systems"
+     }
+    ],
+    "backup": [
+     "openui:app"
+    ],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "'Prefer when it fits' off: the workspace skill leads."
+  },
+  {
+   "id": "switch-off-fills-gap",
+   "request": "Open a live app canvas for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "lead_when_fits": {
+     "openui": false
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app"
+    ],
+    "leads": [
+     {
+      "phrase": "live app canvas",
+      "lead": "openui"
+     }
+    ],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "Switch off, but no workspace skill does the job."
+  },
+  {
+   "id": "below-workspace-still-leads",
+   "request": "Build a generative UI with a page transition",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "stack": [
+     [
+      "workspace"
+     ],
+     [
+      "openui"
+     ]
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "motion-craft",
+     "openui:app"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "openui"
+     }
+    ],
+    "backup": [
+     "ai-design-systems"
+    ],
+    "checks": [
+     "qa",
+     "a11y-visual"
+    ],
+    "bans_from": [
+     "ai-design-systems"
+    ],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "Leads from below; loads in stack order."
+  },
+  {
+   "id": "no-overlap-both-load",
+   "request": "Open a live app canvas with a page transition",
+   "settings": {
+    "on": [
+     "openui"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app",
+     "motion-craft"
+    ],
+    "leads": [
+     {
+      "phrase": "live app canvas",
+      "lead": "openui"
+     }
+    ],
+    "backup": [],
+    "checks": [
+     "a11y-visual"
+    ],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "Different jobs both load."
+  },
+  {
+   "id": "load-together",
+   "request": "Build a generative UI for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "stack": [
+     [
+      "openui",
+      "workspace"
+     ]
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app",
+     "design-foundations",
+     "ai-design-systems"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "openui"
+     }
+    ],
+    "backup": [],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "A group loads both; the integration still leads."
+  },
+  {
+   "id": "backup-needed-by-another",
+   "request": "Make a screenshot board of the generative UI",
+   "settings": {
+    "on": [
+     "openui"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app",
+     "design-foundations",
+     "ai-design-systems",
+     "ui-shots"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "openui"
+     }
+    ],
+    "backup": [],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "A loaded skill requires the backup, so it loads and the integration leads."
+  },
+  {
+   "id": "longer-phrase-wins",
+   "request": "Make a bar chart race for the store",
+   "settings": {
+    "on": [
+     "plotbox"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "plotbox:plots"
+    ],
+    "leads": [
+     {
+      "phrase": "bar chart race",
+      "lead": "plotbox"
+     }
+    ],
+    "backup": [
+     "chart-craft"
+    ],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [
+     "chart-craft"
+    ],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "Listed as covered, and the skill matched. It has no bans heading, so it loads whole for its bans."
+  },
+  {
+   "id": "covered-skill-did-not-match",
+   "request": "Use PlotBox for the store",
+   "settings": {
+    "on": [
+     "plotbox"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "plotbox:plots"
+    ],
+    "leads": [
+     {
+      "phrase": "plotbox",
+      "lead": "plotbox"
+     }
+    ],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "A covered skill that didn't match isn't a backup."
+  },
+  {
+   "id": "everyday-name-ignored",
+   "request": "Add motion to the store header",
+   "settings": {
+    "on": [
+     "motion"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [],
+    "leads": [],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "An everyday word needs 'use' or 'with' before it."
+  },
+  {
+   "id": "everyday-name-used",
+   "request": "Animate the store header using Motion",
+   "settings": {
+    "on": [
+     "motion"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "motion:presets"
+    ],
+    "leads": [
+     {
+      "phrase": "motion",
+      "lead": "motion"
+     }
+    ],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "'Using' makes it a name."
+  },
+  {
+   "id": "muted",
+   "request": "Use OpenUI for this generative UI",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "not_live": {
+     "openui": "muted"
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "design-foundations",
+     "ai-design-systems"
+    ],
+    "leads": [],
+    "backup": [],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "Not live, even when named."
+  },
+  {
+   "id": "parked",
+   "request": "Build a generative UI for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "not_live": {
+     "openui": "parked"
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "design-foundations",
+     "ai-design-systems"
+    ],
+    "leads": [],
+    "backup": [],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "Parked items never route."
+  },
+  {
+   "id": "off-for-project",
+   "request": "Build a generative UI for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "project": "unicron",
+    "where": {
+     "openui": {
+      "projects": [
+       "store"
+      ],
+      "outside": true
+     }
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "design-foundations",
+     "ai-design-systems"
+    ],
+    "leads": [],
+    "backup": [],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "Only on for the projects picked."
+  },
+  {
+   "id": "framework-gate-stays",
+   "request": "Review the generative UI",
+   "settings": {
+    "on": [
+     "openui"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md",
+     "01-frameworks/06-qa-operating-model.md"
+    ],
+    "load": [
+     "openui:app"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "openui"
+     }
+    ],
+    "backup": [
+     "ai-design-systems"
+    ],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [
+     "ai-design-systems"
+    ],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "A framework gate always comes first."
+  },
+  {
+   "id": "set-aside-in-chat",
+   "request": "Build another generative UI for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "set_aside": [
+     [
+      "openui",
+      "generative ui"
+     ]
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "design-foundations",
+     "ai-design-systems"
+    ],
+    "leads": [],
+    "backup": [],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [],
+    "suggest": [
+     "openui"
+    ],
+    "ask": null
+   },
+   "why": "Corrected earlier in this chat: suggest only."
+  },
+  {
+   "id": "set-aside-then-named",
+   "request": "Use OpenUI for this generative UI",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "set_aside": [
+     [
+      "openui",
+      "generative ui"
+     ]
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "openui"
+     }
+    ],
+    "backup": [
+     "ai-design-systems"
+    ],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [
+     "ai-design-systems"
+    ],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "Naming it brings it back."
+  },
+  {
+   "id": "learned-waiting-unused",
+   "request": "Build a generative UI for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "learned": [
+     {
+      "item": "openui",
+      "phrase": "generative ui",
+      "change": "step-back",
+      "state": "waiting"
+     }
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "openui"
+     }
+    ],
+    "backup": [
+     "ai-design-systems"
+    ],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [
+     "ai-design-systems"
+    ],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "A waiting change isn't in use."
+  },
+  {
+   "id": "learned-confirmed-used",
+   "request": "Build a generative UI for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "learned": [
+     {
+      "item": "openui",
+      "phrase": "generative ui",
+      "change": "step-back",
+      "state": "confirmed"
+     }
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "design-foundations",
+     "ai-design-systems"
+    ],
+    "leads": [],
+    "backup": [],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [],
+    "suggest": [
+     "openui"
+    ],
+    "ask": null
+   },
+   "why": "A confirmed step-back makes the phrase weak."
+  },
+  {
+   "id": "hand-set-beats-learned",
+   "request": "Build a generative UI for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "strength": {
+     "openui": {
+      "generative ui": "strong"
+     }
+    },
+    "learned": [
+     {
+      "item": "openui",
+      "phrase": "generative ui",
+      "change": "step-back",
+      "state": "confirmed"
+     }
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "openui"
+     }
+    ],
+    "backup": [
+     "ai-design-systems"
+    ],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [
+     "ai-design-systems"
+    ],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "A hand setting wins over a learned one."
+  },
+  {
+   "id": "project-picked",
+   "request": "Build a generative UI for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "project": "store",
+    "where": {
+     "openui": {
+      "projects": [
+       "store"
+      ],
+      "outside": false
+     }
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "openui"
+     }
+    ],
+    "backup": [
+     "ai-design-systems"
+    ],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [
+     "ai-design-systems"
+    ],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "On for the project picked."
+  },
+  {
+   "id": "project-unknown-picked",
+   "request": "Build a generative UI for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "project": "unknown",
+    "where": {
+     "openui": {
+      "projects": [
+       "store"
+      ],
+      "outside": true
+     }
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "design-foundations",
+     "ai-design-systems"
+    ],
+    "leads": [],
+    "backup": [],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "Project unknown, and it's only on for some: treat as off."
+  },
+  {
+   "id": "project-unknown-everywhere",
+   "request": "Build a generative UI for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "project": "unknown"
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "openui"
+     }
+    ],
+    "backup": [
+     "ai-design-systems"
+    ],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [
+     "ai-design-systems"
+    ],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "On everywhere, so an unknown project doesn't matter."
+  },
+  {
+   "id": "project-unknown-not-outside",
+   "request": "Build a generative UI for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "project": "unknown",
+    "where": {
+     "openui": {
+      "projects": "all",
+      "outside": false
+     }
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "design-foundations",
+     "ai-design-systems"
+    ],
+    "leads": [],
+    "backup": [],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "This could be a chat outside projects, where it's off."
+  },
+  {
+   "id": "outside-off",
+   "request": "Build a generative UI for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "project": "outside",
+    "where": {
+     "openui": {
+      "projects": "all",
+      "outside": false
+     }
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "design-foundations",
+     "ai-design-systems"
+    ],
+    "leads": [],
+    "backup": [],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "Off for chats outside projects."
+  },
+  {
+   "id": "outside-on",
+   "request": "Build a generative UI for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "project": "outside",
+    "where": {
+     "openui": {
+      "projects": "none",
+      "outside": true
+     }
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "openui"
+     }
+    ],
+    "backup": [
+     "ai-design-systems"
+    ],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [
+     "ai-design-systems"
+    ],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "No projects, but on outside them."
+  },
+  {
+   "id": "two-skills-one-loads",
+   "request": "Write an interface critique of the store",
+   "settings": {
+    "on": [
+     "openui"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:review",
+     "openui:docs"
+    ],
+    "leads": [
+     {
+      "phrase": "interface critique",
+      "lead": "openui"
+     }
+    ],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "Only the parts that the phrase names load."
+  },
+  {
+   "id": "two-skills-both-load",
+   "request": "Build a generative UI, then an interface critique",
+   "settings": {
+    "on": [
+     "openui"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app",
+     "openui:review",
+     "openui:docs"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "openui"
+     },
+     {
+      "phrase": "interface critique",
+      "lead": "openui"
+     }
+    ],
+    "backup": [
+     "ai-design-systems"
+    ],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [
+     "ai-design-systems"
+    ],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "Two jobs, each with its own parts."
+  },
+  {
+   "id": "jobs-lead-separately",
+   "request": "Build a generative UI with a page transition",
+   "settings": {
+    "on": [
+     "openui",
+     "flowkit"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app",
+     "flowkit:moves"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "openui"
+     },
+     {
+      "phrase": "page transition",
+      "lead": "flowkit"
+     }
+    ],
+    "backup": [
+     "flowkit:flows",
+     "ai-design-systems",
+     "motion-craft"
+    ],
+    "checks": [
+     "qa",
+     "a11y-visual"
+    ],
+    "bans_from": [
+     "ai-design-systems",
+     "motion-craft"
+    ],
+    "suggest": [],
+    "ask": null,
+    "lines": [
+     "\"generative ui\" → OpenUI leads; backup: FlowKit, ai-design-systems",
+     "\"page transition\" → FlowKit leads; backup: motion-craft"
+    ]
+   },
+   "why": "Each job has its own lead. FlowKit leads one and backs up the other."
+  },
+  {
+   "id": "part-paused",
+   "request": "Build a generative UI for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "part_not_usable": {
+     "openui:app": "licence"
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "design-foundations",
+     "ai-design-systems"
+    ],
+    "leads": [],
+    "backup": [],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "The only part for that phrase is paused, so it doesn't fit."
+  },
+  {
+   "id": "part-paused-other-works",
+   "request": "Write an interface critique of the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "part_not_usable": {
+     "openui:app": "licence"
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:review",
+     "openui:docs"
+    ],
+    "leads": [
+     {
+      "phrase": "interface critique",
+      "lead": "openui"
+     }
+    ],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "A paused part doesn't stop the others."
+  },
+  {
+   "id": "part-missing-rest-load",
+   "request": "Write an interface critique of the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "part_not_usable": {
+     "openui:docs": "changed"
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:review"
+    ],
+    "leads": [
+     {
+      "phrase": "interface critique",
+      "lead": "openui"
+     }
+    ],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "A part that was changed on this device is left out."
+  },
+  {
+   "id": "named-part-paused",
+   "request": "Use OpenUI",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "part_not_usable": {
+     "openui:app": "licence"
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [],
+    "leads": [],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "Nothing usable is left, even when named."
+  },
+  {
+   "id": "weak-part-paused",
+   "request": "Build a dashboard for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "part_not_usable": {
+     "openui:app": "licence"
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [],
+    "leads": [],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "An unusable part isn't suggested."
+  },
+  {
+   "id": "tools-only-skill-still-loads",
+   "request": "Make a bar chart for the store",
+   "settings": {
+    "on": [
+     "gridtool"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "gridtool:render",
+     "chart-craft"
+    ],
+    "leads": [
+     {
+      "phrase": "bar chart",
+      "lead": "gridtool"
+     }
+    ],
+    "backup": [],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null,
+    "lines": [
+     "\"bar chart\" → GridTool leads"
+    ]
+   },
+   "why": "The lead brings no skill, so the workspace skill loads too."
+  },
+  {
+   "id": "tools-only-no-overlap",
+   "request": "Make a contact sheet for the store",
+   "settings": {
+    "on": [
+     "gridtool"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "gridtool:render"
+    ],
+    "leads": [
+     {
+      "phrase": "contact sheet",
+      "lead": "gridtool"
+     }
+    ],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "Tools alone can fit."
+  },
+  {
+   "id": "why-not-is-not-a-no",
+   "request": "Why not OpenUI for this generative UI?",
+   "settings": {
+    "on": [
+     "openui"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "openui"
+     }
+    ],
+    "backup": [
+     "ai-design-systems"
+    ],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [
+     "ai-design-systems"
+    ],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "'Why not' suggests it."
+  },
+  {
+   "id": "new-one-goes-below",
+   "request": "Build a generative UI for the store",
+   "settings": {
+    "on": [
+     "openui",
+     "flowkit"
+    ],
+    "stack": [
+     [
+      "openui"
+     ],
+     [
+      "flowkit"
+     ],
+     [
+      "workspace"
+     ]
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "openui"
+     }
+    ],
+    "backup": [
+     "flowkit:flows",
+     "ai-design-systems"
+    ],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [
+     "ai-design-systems"
+    ],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "FlowKit was added later, below OpenUI, so OpenUI keeps the lead."
+  },
+  {
+   "id": "not-in-the-stack",
+   "request": "Build a generative UI with a page transition",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "stack": [
+     [
+      "workspace"
+     ]
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "motion-craft",
+     "openui:app"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "openui"
+     }
+    ],
+    "backup": [
+     "ai-design-systems"
+    ],
+    "checks": [
+     "qa",
+     "a11y-visual"
+    ],
+    "bans_from": [
+     "ai-design-systems"
+    ],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "An id missing from the stack goes last."
+  },
+  {
+   "id": "same-entry-two-integrations",
+   "request": "Build a generative UI for the store",
+   "settings": {
+    "on": [
+     "openui",
+     "flowkit"
+    ],
+    "stack": [
+     [
+      "flowkit",
+      "openui"
+     ],
+     [
+      "workspace"
+     ]
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "flowkit:flows",
+     "openui:app"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "flowkit"
+     }
+    ],
+    "backup": [
+     "ai-design-systems"
+    ],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [
+     "ai-design-systems"
+    ],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "Both load, and the one listed first leads."
+  },
+  {
+   "id": "two-devices-this-one-can",
+   "request": "Build a generative UI for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "openui"
+     }
+    ],
+    "backup": [
+     "ai-design-systems"
+    ],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [
+     "ai-design-systems"
+    ],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "Same settings as the next case. This device can use the part."
+  },
+  {
+   "id": "two-devices-this-one-paused",
+   "request": "Build a generative UI for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "part_not_usable": {
+     "openui:app": "licence"
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "design-foundations",
+     "ai-design-systems"
+    ],
+    "leads": [],
+    "backup": [],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "This device found a licence change and paused the part, so the answer differs until Sean decides."
+  },
+  {
+   "id": "usable-parts-unknown",
+   "request": "Use OpenUI for this generative UI",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "paused_parts": "unknown"
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "openui"
+     }
+    ],
+    "backup": [
+     "ai-design-systems"
+    ],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [
+     "ai-design-systems"
+    ],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "The caller didn't say which parts are paused, so none are."
+  },
+  {
+   "id": "linked-skill-is-workspace",
+   "request": "Add a glass effect to the generative UI",
+   "settings": {
+    "on": [
+     "openui"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app",
+     "glass-look"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "openui"
+     }
+    ],
+    "backup": [
+     "ai-design-systems"
+    ],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [
+     "ai-design-systems"
+    ],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "A linked skill outside any integration sits with the workspace. Its own checks don't join layer zero."
+  },
+  {
+   "id": "no-file-link",
+   "request": "Build a generative UI for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "device_parts": {
+     "openui:app": {
+      "mode": "link",
+      "file": "none"
+     }
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "openui"
+     }
+    ],
+    "backup": [
+     "ai-design-systems"
+    ],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [
+     "ai-design-systems"
+    ],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "No file, so nothing says no."
+  },
+  {
+   "id": "no-file-copy-matches",
+   "request": "Build a generative UI for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "device_parts": {
+     "openui:app": {
+      "mode": "copy",
+      "file": "none",
+      "copy": "matches"
+     }
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "openui"
+     }
+    ],
+    "backup": [
+     "ai-design-systems"
+    ],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [
+     "ai-design-systems"
+    ],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "The copy is what Sean approved."
+  },
+  {
+   "id": "no-file-copy-missing",
+   "request": "Build a generative UI for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "device_parts": {
+     "openui:app": {
+      "mode": "copy",
+      "file": "none",
+      "copy": "missing"
+     }
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "openui"
+     }
+    ],
+    "backup": [
+     "ai-design-systems"
+    ],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [
+     "ai-design-systems"
+    ],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "Still offered. The agent fetches it at the approved version, or uses the backup."
+  },
+  {
+   "id": "no-file-copy-without-hash",
+   "request": "Build a generative UI for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "device_parts": {
+     "openui:app": {
+      "mode": "copy",
+      "file": "none",
+      "copy": "no-hash"
+     }
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "openui"
+     }
+    ],
+    "backup": [
+     "ai-design-systems"
+    ],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [
+     "ai-design-systems"
+    ],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "It can't be checked, which isn't the same as changed."
+  },
+  {
+   "id": "copy-changed",
+   "request": "Build a generative UI for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "device_parts": {
+     "openui:app": {
+      "mode": "copy",
+      "file": "none",
+      "copy": "differs"
+     }
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "design-foundations",
+     "ai-design-systems"
+    ],
+    "leads": [],
+    "backup": [],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "The copy isn't what Sean approved."
+  },
+  {
+   "id": "copy-changed-after-the-file",
+   "request": "Build a generative UI for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "device_parts": {
+     "openui:app": {
+      "mode": "copy",
+      "file": "current",
+      "says": "usable",
+      "copy": "differs"
+     }
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "design-foundations",
+     "ai-design-systems"
+    ],
+    "leads": [],
+    "backup": [],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "The file says usable, but the copy was changed after it was written."
+  },
+  {
+   "id": "file-pauses-a-copy",
+   "request": "Build a generative UI for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "device_parts": {
+     "openui:app": {
+      "mode": "copy",
+      "file": "current",
+      "says": "licence",
+      "copy": "matches"
+     }
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "design-foundations",
+     "ai-design-systems"
+    ],
+    "leads": [],
+    "backup": [],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "Paused on this device until Sean chooses."
+  },
+  {
+   "id": "old-file-says-nothing",
+   "request": "Build a generative UI for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "device_parts": {
+     "openui:app": {
+      "mode": "copy",
+      "file": "old",
+      "says": "licence",
+      "copy": "matches"
+     }
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "openui"
+     }
+    ],
+    "backup": [
+     "ai-design-systems"
+    ],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [
+     "ai-design-systems"
+    ],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "The pause was for an older version than the one in the lock."
+  },
+  {
+   "id": "other-workspace-file-ignored",
+   "request": "Build a generative UI for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "device_parts": {
+     "openui:app": {
+      "mode": "copy",
+      "file": "other-workspace",
+      "says": "licence",
+      "copy": "matches"
+     }
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "openui"
+     }
+    ],
+    "backup": [
+     "ai-design-systems"
+    ],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [
+     "ai-design-systems"
+    ],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "The pause is in another workspace's file."
+  },
+  {
+   "id": "kept",
+   "request": "Build a generative UI for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "device_parts": {
+     "openui:app": {
+      "mode": "copy",
+      "file": "current",
+      "says": "usable",
+      "copy": "matches"
+     }
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "openui"
+     }
+    ],
+    "backup": [
+     "ai-design-systems"
+    ],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [
+     "ai-design-systems"
+    ],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "Sean kept it, so the engine cleared the pause in this device's file."
+  },
+  {
+   "id": "quarantined-no-file",
+   "request": "Build a generative UI for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "device_parts": {
+     "openui:app": {
+      "mode": "copy",
+      "file": "none",
+      "copy": "matches",
+      "held": "quarantined"
+     }
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "design-foundations",
+     "ai-design-systems"
+    ],
+    "leads": [],
+    "backup": [],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "The choice is in the lock, so it reaches a cloud chat."
+  },
+  {
+   "id": "quarantined-file-not-caught-up",
+   "request": "Build a generative UI for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "device_parts": {
+     "openui:app": {
+      "mode": "copy",
+      "file": "current",
+      "says": "usable",
+      "copy": "matches",
+      "held": "quarantined"
+     }
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "design-foundations",
+     "ai-design-systems"
+    ],
+    "leads": [],
+    "backup": [],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "The lock wins over a file that still says usable."
+  },
+  {
+   "id": "removed",
+   "request": "Build a generative UI for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "device_parts": {
+     "openui:app": {
+      "mode": "copy",
+      "file": "none",
+      "copy": "missing",
+      "held": "removed"
+     }
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "design-foundations",
+     "ai-design-systems"
+    ],
+    "leads": [],
+    "backup": [],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "Removed on every device."
+  },
+  {
+   "id": "removed-does-not-come-back",
+   "request": "Build a generative UI for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "device_parts": {
+     "openui:app": {
+      "mode": "link",
+      "file": "current",
+      "says": "usable",
+      "held": "removed"
+     }
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "design-foundations",
+     "ai-design-systems"
+    ],
+    "leads": [],
+    "backup": [],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "The source has a newer version, but a removed part never returns as a new one."
+  },
+  {
+   "id": "tool-no-file",
+   "request": "Make a contact sheet for the store",
+   "settings": {
+    "on": [
+     "gridtool"
+    ],
+    "device_parts": {
+     "gridtool:render": {
+      "mode": "listed",
+      "file": "none"
+     }
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "gridtool:render"
+    ],
+    "leads": [
+     {
+      "phrase": "contact sheet",
+      "lead": "gridtool"
+     }
+    ],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "Tools are offered without a file too. Running one is up to its permission."
+  },
+  {
+   "id": "tool-paused",
+   "request": "Make a contact sheet for the store",
+   "settings": {
+    "on": [
+     "gridtool"
+    ],
+    "device_parts": {
+     "gridtool:render": {
+      "mode": "listed",
+      "file": "current",
+      "says": "licence"
+     }
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [],
+    "leads": [],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "Paused on this device until Sean chooses."
+  },
+  {
+   "id": "tool-old-file",
+   "request": "Make a contact sheet for the store",
+   "settings": {
+    "on": [
+     "gridtool"
+    ],
+    "device_parts": {
+     "gridtool:render": {
+      "mode": "listed",
+      "file": "old",
+      "says": "licence"
+     }
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "gridtool:render"
+    ],
+    "leads": [
+     {
+      "phrase": "contact sheet",
+      "lead": "gridtool"
+     }
+    ],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "The pause was for an older commit."
+  },
+  {
+   "id": "tool-quarantined-no-file",
+   "request": "Make a contact sheet for the store",
+   "settings": {
+    "on": [
+     "gridtool"
+    ],
+    "device_parts": {
+     "gridtool:render": {
+      "mode": "listed",
+      "file": "none",
+      "held": "quarantined"
+     }
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [],
+    "leads": [],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "Quarantined everywhere."
+  },
+  {
+   "id": "one-part-quarantined",
+   "request": "Write an interface critique of the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "device_parts": {
+     "openui:review": {
+      "mode": "copy",
+      "file": "none",
+      "copy": "matches"
+     },
+     "openui:docs": {
+      "mode": "listed",
+      "file": "none",
+      "held": "quarantined"
+     }
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:review"
+    ],
+    "leads": [
+     {
+      "phrase": "interface critique",
+      "lead": "openui"
+     }
+    ],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "The docs are quarantined. The skill still loads."
+  },
+  {
+   "id": "copied-part-adds-no-checks",
+   "request": "Open a live app canvas for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "copied_skills": {
+     "openui:app": {
+      "triggers": [
+       "live app canvas"
+      ],
+      "governed_by": [
+       "their-own-check"
+      ]
+     }
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app"
+    ],
+    "leads": [
+     {
+      "phrase": "live app canvas",
+      "lead": "openui"
+     }
+    ],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "An integration's copy isn't a workspace skill, so its own checks don't join layer zero."
+  },
+  {
+   "id": "copied-part-while-off",
+   "request": "Open a live app canvas for the store",
+   "settings": {
+    "on": [],
+    "copied_skills": {
+     "openui:app": {
+      "triggers": [
+       "live app canvas"
+      ],
+      "governed_by": [
+       "their-own-check"
+      ]
+     }
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [],
+    "leads": [],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "Switched off, its copy doesn't match as a workspace skill either."
+  },
+  {
+   "id": "ask-ignores-match-inside-term",
+   "request": "Try generating UI for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "extra_skills": {
+     "ui-basics": {
+      "tier": "spoke",
+      "triggers": [
+       "ui"
+      ]
+     }
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "ui-basics"
+    ],
+    "leads": [],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": {
+     "term": "generating UI",
+     "phrase": "generative ui",
+     "integrations": [
+      "openui"
+     ],
+     "how": "card"
+    }
+   },
+   "why": "'ui' sits inside the missed term, so it doesn't count as a match."
+  },
+  {
+   "id": "ask-not-when-a-skill-matched",
+   "request": "Try generating UIs with a page transition",
+   "settings": {
+    "on": [
+     "openui"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "motion-craft"
+    ],
+    "leads": [],
+    "backup": [],
+    "checks": [
+     "a11y-visual"
+    ],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "A skill matched something else, so work isn't stuck."
+  },
+  {
+   "id": "ask-not-when-an-integration-fits",
+   "request": "Try generating UIs on a live app canvas",
+   "settings": {
+    "on": [
+     "openui"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app"
+    ],
+    "leads": [
+     {
+      "phrase": "live app canvas",
+      "lead": "openui"
+     }
+    ],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "The integration already leads."
+  },
+  {
+   "id": "ask-with-gate",
+   "request": "Review the store after generating UIs",
+   "settings": {
+    "on": [
+     "openui"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md",
+     "01-frameworks/06-qa-operating-model.md"
+    ],
+    "load": [],
+    "leads": [],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": {
+     "term": "generating UIs",
+     "phrase": "generative ui",
+     "integrations": [
+      "openui"
+     ],
+     "how": "card"
+    }
+   },
+   "why": "A framework gate isn't a match for the job."
+  },
+  {
+   "id": "ask-two-candidates",
+   "request": "Try generating UIs with animated headers",
+   "settings": {
+    "on": [
+     "openui",
+     "flowkit"
+    ],
+    "synonyms": {
+     "flowkit": {
+      "animation headers": "page transition"
+     }
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [],
+    "leads": [],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "Two possible phrases: no card."
+  },
+  {
+   "id": "ask-one-phrase-two-integrations",
+   "request": "Try generating UIs for the store",
+   "settings": {
+    "on": [
+     "openui",
+     "flowkit"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [],
+    "leads": [],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": {
+     "term": "generating UIs",
+     "phrase": "generative ui",
+     "integrations": [
+      "openui",
+      "flowkit"
+     ],
+     "how": "card"
+    }
+   },
+   "why": "One phrase. Yes gives the lead to the higher one, as usual."
+  },
+  {
+   "id": "ask-no-text-ui",
+   "request": "Try generating UIs for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "can_ask": "line"
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [],
+    "leads": [],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": {
+     "term": "generating UIs",
+     "phrase": "generative ui",
+     "integrations": [
+      "openui"
+     ],
+     "how": "line"
+    }
+   },
+   "why": "No cards here, such as a terminal: one line at the end of the reply."
+  },
+  {
+   "id": "ask-unattended",
+   "request": "Try generating UIs for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "can_ask": "none"
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [],
+    "leads": [],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": {
+     "term": "generating UIs",
+     "phrase": "generative ui",
+     "integrations": [
+      "openui"
+     ],
+     "how": "list"
+    }
+   },
+   "why": "Nobody is there: it goes to the list."
+  },
+  {
+   "id": "ask-once-per-chat",
+   "request": "Try generating UIs for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "asked_in_chat": true
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [],
+    "leads": [],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": {
+     "term": "generating UIs",
+     "phrase": "generative ui",
+     "integrations": [
+      "openui"
+     ],
+     "how": "list"
+    }
+   },
+   "why": "This chat already had its card."
+  },
+  {
+   "id": "ask-answered-no",
+   "request": "Try generating UIs for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "answers": [
+     {
+      "term": "generating UIs",
+      "answer": "no"
+     }
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [],
+    "leads": [],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "Never asked again."
+  },
+  {
+   "id": "ask-answered-always",
+   "request": "Try generating UIs for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "answers": [
+     {
+      "term": "generating UIs",
+      "answer": "always",
+      "for": [
+       "openui",
+       "generative UI"
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "openui"
+     }
+    ],
+    "backup": [
+     "ai-design-systems"
+    ],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [
+     "ai-design-systems"
+    ],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "Now a synonym for the phrase."
+  },
+  {
+   "id": "ask-just-this-time",
+   "request": "Try generating UIs for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "answers": [
+     {
+      "term": "generating UIs",
+      "answer": "once",
+      "for": [
+       "openui",
+       "generative UI"
+      ],
+      "this_chat": true
+     }
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "openui"
+     }
+    ],
+    "backup": [
+     "ai-design-systems"
+    ],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [
+     "ai-design-systems"
+    ],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "Leads for this chat."
+  },
+  {
+   "id": "ask-just-that-time",
+   "request": "Try generating UIs for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "answers": [
+     {
+      "term": "generating UIs",
+      "answer": "once",
+      "for": [
+       "openui",
+       "generative UI"
+      ],
+      "this_chat": false
+     }
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [],
+    "leads": [],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "Another chat: doesn't lead, and isn't asked again."
+  },
+  {
+   "id": "ask-unanswered",
+   "request": "Try generating UIs for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "answers": [
+     {
+      "term": "generating UIs",
+      "answer": "none"
+     }
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [],
+    "leads": [],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "Left unanswered: it's on the list, isn't confirmed by silence and isn't asked again."
+  },
+  {
+   "id": "ask-not-for-turned-down",
+   "request": "Try generating UIs without OpenUI",
+   "settings": {
+    "on": [
+     "openui"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [],
+    "leads": [],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "Turned down."
+  },
+  {
+   "id": "ask-not-when-paused",
+   "request": "Try generating UIs for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "part_not_usable": {
+     "openui:app": "licence"
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [],
+    "leads": [],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "Its part can't be used."
+  },
+  {
+   "id": "ask-not-when-switch-off",
+   "request": "Try generating UIs for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "lead_when_fits": {
+     "openui": false
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [],
+    "leads": [],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "'Prefer when it fits' is off."
+  },
+  {
+   "id": "ask-weak-phrase-never",
+   "request": "Try dashboarding for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [],
+    "leads": [],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [
+     "openui"
+    ],
+    "ask": null
+   },
+   "why": "Weak phrases never ask."
+  },
+  {
+   "id": "ask-not-in-employer-repo",
+   "request": "Try generating UIs for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "employer_repo": true
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [],
+    "leads": [],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "No card in an employer repo."
+  },
+  {
+   "id": "longer-phrase-of-another-integration",
+   "request": "Make a bar chart race for the store",
+   "settings": {
+    "on": [
+     "plotbox",
+     "gridtool"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "plotbox:plots"
+    ],
+    "leads": [
+     {
+      "phrase": "bar chart race",
+      "lead": "plotbox"
+     }
+    ],
+    "backup": [
+     "chart-craft"
+    ],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [
+     "chart-craft"
+    ],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "GridTool's 'bar chart' is only part of PlotBox's longer phrase."
+  },
+  {
+   "id": "longer-workspace-trigger",
+   "request": "Make a contact sheet export for the store",
+   "settings": {
+    "on": [
+     "gridtool"
+    ],
+    "extra_skills": {
+     "sheet-export": {
+      "tier": "spoke",
+      "triggers": [
+       "contact sheet export"
+      ]
+     }
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "sheet-export"
+    ],
+    "leads": [],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "A workspace skill's longer trigger wins too."
+  },
+  {
+   "id": "named-keeps-its-shorter-phrase",
+   "request": "Use GridTool for this bar chart race",
+   "settings": {
+    "on": [
+     "plotbox",
+     "gridtool"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "plotbox:plots",
+     "gridtool:render",
+     "chart-craft"
+    ],
+    "leads": [
+     {
+      "phrase": "bar chart",
+      "lead": "gridtool"
+     }
+    ],
+    "backup": [],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "For an integration the request names, only its own longer phrases count. Both share chart-craft, so it's one job, and the named one leads."
+  },
+  {
+   "id": "skill-turned-down",
+   "request": "Build a generative UI without ai-design-systems",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "lead_when_fits": {
+     "openui": false
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "openui"
+     }
+    ],
+    "backup": [
+     "ai-design-systems"
+    ],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [
+     "ai-design-systems"
+    ],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "The skill would lead here, but it was turned down. Its check and bans stay."
+  },
+  {
+   "id": "skill-turned-down-nothing-fits",
+   "request": "Review ai-design-systems: a page transition without motion-craft",
+   "settings": {
+    "on": [
+     "openui"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md",
+     "01-frameworks/06-qa-operating-model.md"
+    ],
+    "load": [
+     "motion-craft"
+    ],
+    "leads": [],
+    "backup": [],
+    "checks": [
+     "a11y-visual"
+    ],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "No integration fits, so the answer is today's."
+  },
+  {
+   "id": "one-word-skill-name-is-everyday",
+   "request": "Build a generative UI for the shots page",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "extra_skills": {
+     "shots": {
+      "tier": "spoke",
+      "triggers": [
+       "generative ui"
+      ]
+     }
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "openui"
+     }
+    ],
+    "backup": [
+     "ai-design-systems",
+     "shots"
+    ],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [
+     "ai-design-systems",
+     "shots"
+    ],
+    "suggest": [],
+    "ask": null,
+    "lines": [
+     "\"generative ui\" → OpenUI leads; backup: ai-design-systems, shots"
+    ]
+   },
+   "why": "A one-word skill name counts only after use, using, with or via."
+  },
+  {
+   "id": "one-word-skill-name-used",
+   "request": "Build a generative UI with shots",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "extra_skills": {
+     "shots": {
+      "tier": "spoke",
+      "triggers": [
+       "generative ui"
+      ]
+     }
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "design-foundations",
+     "ai-design-systems",
+     "shots"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "shots"
+     }
+    ],
+    "backup": [
+     "openui:app"
+    ],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null,
+    "lines": [
+     "\"generative ui\" → shots leads; backup: OpenUI"
+    ]
+   },
+   "why": "'With' makes it a name, so the workspace leads."
+  },
+  {
+   "id": "same-job-chains",
+   "request": "Make a bar chart, then a bar chart race",
+   "settings": {
+    "on": [
+     "plotbox",
+     "gridtool"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "plotbox:plots"
+    ],
+    "leads": [
+     {
+      "phrase": "bar chart race",
+      "lead": "plotbox"
+     }
+    ],
+    "backup": [
+     "gridtool:render",
+     "chart-craft"
+    ],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [
+     "chart-craft"
+    ],
+    "suggest": [],
+    "ask": null,
+    "lines": [
+     "\"bar chart race\" → PlotBox leads; backup: GridTool, chart-craft"
+    ]
+   },
+   "why": "Two phrases, one shared skill: one job, one lead, and one line."
+  },
+  {
+   "id": "one-line-for-one-job",
+   "request": "Build a generative UI on a live app canvas",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "extra_skills": {
+     "canvas-craft": {
+      "tier": "spoke",
+      "triggers": [
+       "generative ui",
+       "live app canvas"
+      ]
+     }
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "openui"
+     }
+    ],
+    "backup": [
+     "ai-design-systems",
+     "canvas-craft"
+    ],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [
+     "ai-design-systems",
+     "canvas-craft"
+    ],
+    "suggest": [],
+    "ask": null,
+    "lines": [
+     "\"generative ui\" → OpenUI leads; backup: ai-design-systems, canvas-craft"
+    ]
+   },
+   "why": "Two of the lead's phrases share a skill, so the line shows the first one."
+  },
+  {
+   "id": "backup-has-another-job",
+   "request": "Build a generative UI, then a gen UI panel",
+   "settings": {
+    "on": [
+     "openui"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app",
+     "design-foundations",
+     "ai-design-systems"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "openui"
+     }
+    ],
+    "backup": [],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null,
+    "lines": [
+     "\"generative ui\" → OpenUI leads"
+    ]
+   },
+   "why": "The skill's other trigger is outside the job's phrase, so it loads for that."
+  },
+  {
+   "id": "covered-skill-steps-back-fully",
+   "request": "Make a bar chart race and a pie chart",
+   "settings": {
+    "on": [
+     "plotbox"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "plotbox:plots"
+    ],
+    "leads": [
+     {
+      "phrase": "bar chart race",
+      "lead": "plotbox"
+     }
+    ],
+    "backup": [
+     "chart-craft"
+    ],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [
+     "chart-craft"
+    ],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "Listed as covered, so it steps back even though another trigger matched elsewhere."
+  },
+  {
+   "id": "everyday-name-turned-down",
+   "request": "Don't use Motion for this spring preset",
+   "settings": {
+    "on": [
+     "motion"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [],
+    "leads": [],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "'Use' makes it a name, so the turn-down counts."
+  },
+  {
+   "id": "everyday-name-not-turned-down",
+   "request": "Make a spring preset without motion blur",
+   "settings": {
+    "on": [
+     "motion"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "motion:presets"
+    ],
+    "leads": [
+     {
+      "phrase": "spring preset",
+      "lead": "motion"
+     }
+    ],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "The everyday word isn't a name here, so nothing is turned down."
+  },
+  {
+   "id": "no-then-a-name",
+   "request": "No, OpenUI for this generative UI",
+   "settings": {
+    "on": [
+     "openui"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "openui"
+     }
+    ],
+    "backup": [
+     "ai-design-systems"
+    ],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [
+     "ai-design-systems"
+    ],
+    "suggest": [],
+    "ask": null,
+    "lines": [
+     "\"generative ui\" → OpenUI leads; backup: ai-design-systems"
+    ]
+   },
+   "why": "Punctuation separates the 'no' from the name, so it isn't turned down."
+  },
+  {
+   "id": "weak-inside-longer-suggests",
+   "request": "Make a dashboard bar chart",
+   "settings": {
+    "on": [
+     "openui",
+     "gridtool"
+    ],
+    "extra_skills": {
+     "dash-bars": {
+      "tier": "spoke",
+      "triggers": [
+       "dashboard bar chart"
+      ]
+     }
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "chart-craft",
+     "dash-bars"
+    ],
+    "leads": [],
+    "backup": [],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [],
+    "suggest": [
+     "openui"
+    ],
+    "ask": null
+   },
+   "why": "The longer-phrase rule is for strong phrases. A weak one still suggests, and GridTool's strong one doesn't fit."
+  },
+  {
+   "id": "named-fits-by-phrase",
+   "request": "Use OpenUI for an interface critique",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "part_not_usable": {
+     "openui:app": "licence"
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:review",
+     "openui:docs"
+    ],
+    "leads": [
+     {
+      "phrase": "interface critique",
+      "lead": "openui"
+     }
+    ],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "The name's part is paused, but a strong phrase still has one."
+  },
+  {
+   "id": "workspace-missing-from-stack",
+   "request": "Build a generative UI with a page transition",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "stack": [
+     [
+      "openui"
+     ]
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app",
+     "motion-craft"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "openui"
+     }
+    ],
+    "backup": [
+     "ai-design-systems"
+    ],
+    "checks": [
+     "qa",
+     "a11y-visual"
+    ],
+    "bans_from": [
+     "ai-design-systems"
+    ],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "The workspace goes last when the stack leaves it out."
+  },
+  {
+   "id": "weak-synonym",
+   "request": "Try gen interface for the store",
+   "settings": {
+    "on": [
+     "openui"
+    ],
+    "weak_synonyms": {
+     "openui": {
+      "gen interface": "generative UI"
+     }
+    }
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [],
+    "leads": [],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [
+     "openui"
+    ],
+    "ask": null
+   },
+   "why": "A synonym has its own strength."
+  },
+  {
+   "id": "dash-splits-words",
+   "request": "Use OpenUI—now",
+   "settings": {
+    "on": [
+     "openui"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app"
+    ],
+    "leads": [
+     {
+      "phrase": "openui",
+      "lead": "openui"
+     }
+    ],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "A dash with no spaces still ends the word."
+  }
+ ]
+}

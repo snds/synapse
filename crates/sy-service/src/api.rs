@@ -560,12 +560,18 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
                 .get("request")
                 .and_then(Value::as_str)
                 .ok_or_else(|| RpcError::new(RpcError::BAD_PARAMS, "route needs a request"))?;
+            // Where it was asked and what the app can show: what integrations are chosen by.
+            let asking: sy_route::integrations::Asking = serde_json::from_value(req.params.clone())
+                .map_err(|e| RpcError::new(RpcError::BAD_PARAMS, format!("route: {e}")))?;
+            let (project, caller) = asking.split();
             let mut router = shared.router.lock().map_err(failed)?;
             if router.is_none() {
                 let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
                 *router = Some(sy_route::Router::load(&root));
             }
-            let route = router.as_ref().map(|r| r.route(request));
+            let route = router
+                .as_ref()
+                .map(|r| r.route_for(request, &project, &caller));
             serde_json::to_value(route).map_err(failed)
         }
         "subscribe" => {
