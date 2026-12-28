@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use sy_index::sources::{Listed, SourceIndex};
 use sy_model::sources::Mode;
-use sy_model::sources::integration::Group;
+use sy_model::sources::integration::{Group, Held};
 
 use super::*;
 
@@ -244,10 +244,19 @@ fn a_group_permission_covers_its_parts_and_null_follows_the_group_again() {
 /// Adds everything, then writes the proposal's files as applying it would.
 fn added(w: &Ws) -> SourcesLock {
     let a = w.add(&SourcesLock::default(), &w.what()).unwrap();
-    for c in &a.proposal.as_ref().unwrap().changes {
-        write(&w.root(), &c.path, std::str::from_utf8(&c.after).unwrap());
+    apply(w, a.proposal.as_ref().unwrap())
+}
+
+/// Writes a proposal's files as applying it would, and returns the lock it leaves.
+fn apply(w: &Ws, p: &Proposal) -> SourcesLock {
+    for c in &p.changes {
+        if c.removes {
+            std::fs::remove_file(w.root().join(&c.path)).unwrap();
+        } else {
+            write(&w.root(), &c.path, std::str::from_utf8(&c.after).unwrap());
+        }
     }
-    lock_of(&a)
+    sy_write::sources::read(&w.root()).unwrap().unwrap()
 }
 
 fn found(w: &Ws, lock: &SourcesLock) -> Vec<update::PartChange> {
@@ -267,7 +276,15 @@ fn updated(
         choices: choices.iter().map(|(p, c)| ((*p).to_owned(), *c)).collect(),
         ..update::Update::default()
     };
-    update::update(&w.root(), &w.cx, lock, None, &what, "2026-12-28")
+    update::update(
+        &w.root(),
+        &w.cx,
+        lock,
+        None,
+        &what,
+        "_archive",
+        "2026-12-28",
+    )
 }
 
 const TDD2: &str = "---\nname: tdd\ndescription: Test first.\n---\nTest first, always.\n";
@@ -310,7 +327,15 @@ fn a_changed_licence_waits_and_a_fork_is_left_alone_until_asked() {
     write(&w.d.path().join("up"), "skills/tdd/LICENSE", APACHE);
     let c = &found(&w, &lock)[0];
     assert_eq!(c.decide, Some(Decide::Licence));
-    assert_eq!(c.can, [Choice::Take, Choice::Keep, Choice::Off]);
+    assert_eq!(
+        c.can,
+        [
+            Choice::Take,
+            Choice::Keep,
+            Choice::Quarantine,
+            Choice::Remove
+        ]
+    );
     // With no answer nothing changes.
     assert!(updated(&w, &lock, &[]).unwrap().proposal.is_none());
 
@@ -336,7 +361,10 @@ fn a_copy_never_becomes_an_unlicensed_one() {
     let w = ws(&[("skills/tdd/SKILL.md", TDD), ("skills/tdd/LICENSE", MIT)]);
     let lock = added(&w);
     std::fs::remove_file(w.d.path().join("up/skills/tdd/LICENSE")).unwrap();
-    assert_eq!(found(&w, &lock)[0].can, [Choice::Keep, Choice::Off]);
+    assert_eq!(
+        found(&w, &lock)[0].can,
+        [Choice::Keep, Choice::Quarantine, Choice::Remove]
+    );
     let e = updated(&w, &lock, &[("skill-tdd", Choice::Take)]).unwrap_err();
     assert!(e.contains("can't be copied"), "{e}");
 }
@@ -369,7 +397,7 @@ fn removing_takes_its_files_and_leaves_an_edited_copy() {
     let lock = added(&w);
     write(&w.root(), "skills/bare/SKILL.md", "Mine now.\n");
     let id = lock.integrations[0].id.clone();
-    let (p, stays) = update::remove(&w.root(), &lock, &id, "2026-12-28").unwrap();
+    let (p, stays) = update::remove(&w.root(), &lock, &id, "_archive", "2026-12-28").unwrap();
     assert_eq!(stays, ["skills/bare"]);
     let gone: Vec<_> = p.changes.iter().filter(|c| c.removes).collect();
     assert_eq!(gone.len(), 1);
@@ -391,4 +419,91 @@ fn a_folder_named_workspace_gets_another_id() {
         "2026-12-28",
     );
     assert_eq!(new.unwrap().id, "workspace-2");
+}
+
+fn held(w: &Ws, lock: &SourcesLock, part: &str, to: Option<Held>) -> Result<SourcesLock, String> {
+    let what = hold::Hold {
+        id: lock.integrations[0].id.clone(),
+        parts: [(part.to_owned(), to)].into(),
+    };
+    let p = hold::hold(&w.root(), lock, &what, "_archive", "2026-12-28")?;
+    Ok(p.map_or_else(|| lock.clone(), |p| apply(w, &p)))
+}
+
+#[test]
+fn a_quarantined_copy_moves_aside_and_comes_back_as_a_kept_version() {
+    let w = ws(&[("LICENSE", MIT), ("skills/tdd/SKILL.md", TDD)]);
+    let lock = added(&w);
+    let copy = w.root().join("skills/tdd/SKILL.md");
+    let bytes = std::fs::read(&copy).unwrap();
+    let hash = lock.entries[0].copy_hash.clone().unwrap();
+    let on_disk = |p: &str| sy_model::sources::content_hash(&w.root().join(p)).unwrap();
+    assert_eq!(on_disk("skills/tdd"), hash);
+
+    let q = held(&w, &lock, "skill-tdd", Some(Held::Quarantined)).unwrap();
+    assert!(!copy.exists());
+    assert_eq!(on_disk("_archive/quarantined/skills/tdd"), hash);
+    assert_eq!(q.entries[0].held, Some(Held::Quarantined));
+    assert_eq!(live(&q, &["skills/tdd"]), [false]);
+    // Its source moving on, or losing it, asks nothing.
+    write(&w.d.path().join("up"), "skills/tdd/SKILL.md", TDD2);
+    assert_eq!(found(&w, &q), []);
+    let on = serde_json::from_value(serde_json::json!({"parts": {"skill-tdd": {"on": true}}}));
+    let e = set(&q, &q.integrations[0].id, &on.unwrap()).unwrap_err();
+    assert!(e.contains("Restore"), "{e}");
+
+    let back = held(&w, &q, "skill-tdd", None).unwrap();
+    assert_eq!(std::fs::read(&copy).unwrap(), bytes);
+    assert_eq!(live(&back, &["skills/tdd"]), [true]);
+    let kept = back.integrations[0].parts[0].kept.as_deref();
+    assert_eq!(kept, Some("2026-12-28"));
+}
+
+#[test]
+fn a_removed_part_never_comes_back_as_new_and_can_be_taken_again() {
+    use update::Choice;
+    let w = ws(&[("LICENSE", MIT), ("skills/tdd/SKILL.md", TDD)]);
+    let lock = added(&w);
+    write(&w.d.path().join("up"), "LICENSE", APACHE);
+    let a = updated(&w, &lock, &[("skill-tdd", Choice::Remove)]).unwrap();
+    let gone = apply(&w, a.proposal.as_ref().unwrap());
+    assert!(!w.root().join("skills/tdd/SKILL.md").exists());
+    assert_eq!(gone.entries[0].held, Some(Held::Removed));
+    write(&w.d.path().join("up"), "skills/tdd/SKILL.md", TDD2);
+    assert_eq!(found(&w, &gone), []);
+    assert!(updated(&w, &gone, &[]).unwrap().proposal.is_none());
+    let e = held(&w, &gone, "skill-tdd", None).unwrap_err();
+    assert!(e.contains("no copy"), "{e}");
+
+    let a = updated(&w, &gone, &[("skill-tdd", Choice::Take)]).unwrap();
+    let back = apply(&w, a.proposal.as_ref().unwrap());
+    let text = std::fs::read_to_string(w.root().join("skills/tdd/SKILL.md")).unwrap();
+    assert!(text.contains("always"));
+    assert_eq!((back.entries.len(), back.entries[0].held), (1, None));
+}
+
+#[test]
+fn removing_an_integration_takes_what_was_quarantined_too() {
+    let w = ws(&[
+        ("LICENSE", MIT),
+        ("skills/tdd/SKILL.md", TDD),
+        ("cli/package.json", CLI),
+    ]);
+    let lock = held(&w, &added(&w), "skill-tdd", Some(Held::Quarantined)).unwrap();
+    let tool = |l: &SourcesLock| {
+        let parts = &l.integrations[0].parts;
+        parts
+            .iter()
+            .find(|p| p.kind == PartKind::Tool)
+            .unwrap()
+            .clone()
+    };
+    let lock = held(&w, &lock, &tool(&lock).id, Some(Held::Removed)).unwrap();
+    assert_eq!(tool(&lock).held, Some(Held::Removed));
+    let id = lock.integrations[0].id.clone();
+    let (p, _) = update::remove(&w.root(), &lock, &id, "_archive", "2026-12-28").unwrap();
+    let after = apply(&w, &p);
+    assert!(after.entries.is_empty());
+    let aside = w.root().join("_archive/quarantined/skills/tdd/SKILL.md");
+    assert!(!aside.exists());
 }

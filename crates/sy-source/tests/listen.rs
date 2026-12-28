@@ -75,6 +75,8 @@ fn adopt(cx: &sy_source::Context, s: &Source, key: &str, commit: &str) -> LockEn
         since: None,
         archived_to: None,
         detached: None,
+        held: None,
+        copy_hash: None,
     }
 }
 

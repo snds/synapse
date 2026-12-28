@@ -208,6 +208,8 @@ pub fn scan(
             since: None,
             archived_to: None,
             detached: None,
+            held: None,
+            copy_hash: None,
         });
         plan.found.push(Found {
             item: item.path.clone(),

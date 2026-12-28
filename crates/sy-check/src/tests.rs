@@ -870,6 +870,8 @@ fn a_broken_link_in_an_adopted_copy_is_info_naming_its_source() {
         since: None,
         archived_to: None,
         detached: None,
+        held: None,
+        copy_hash: None,
     };
     let lock = SourcesLock {
         entries: vec![

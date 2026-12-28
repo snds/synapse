@@ -5,14 +5,17 @@
 //! - **Most changes just update.** Two need the person ([`Decide`]): a licence that changed from
 //!   one known licence to another, or away from one, and a part that is gone. A licence added
 //!   where there was none takes nothing away, so it doesn't ask.
-//! - **Three answers** ([`Choice`]): take the new version, keep this one as a local fork, or
-//!   switch the part off. A change that needs an answer and has none is left as it is.
+//! - **The answers** ([`Choice`]): take the new version, keep this one as a local fork,
+//!   quarantine it, or remove it ([`super::hold`]). A change that needs an answer and has none is
+//!   left as it is.
+//! - **A part taken out of use** isn't checked. Taking it adopts it again, as it is now.
 //! - **A fork** is a part marked [`Part::kept`]. It stays at its pin and no update is offered; to
 //!   take one later is to go back to live.
 //! - **A part copied in never becomes an unlicensed copy.** When the new version has no licence,
 //!   taking it isn't one of the choices.
 
 use super::*;
+use sy_model::sources::integration::{Held, held};
 use sy_model::sources::{HashCheck, LockEntry, Mode};
 use sy_write::Change as FileChange;
 
@@ -37,6 +40,9 @@ pub enum Decide {
 pub enum Choice {
     Take,
     Keep,
+    Quarantine,
+    Remove,
+    /// Leaves a new part off.
     Off,
 }
 
@@ -186,7 +192,7 @@ fn compare(lock: &SourcesLock, p: &Part, up: &Upstream) -> Option<PartChange> {
         now: Some(now.clone()),
         to: None,
         decide: Some(Decide::Gone),
-        can: vec![Choice::Keep, Choice::Off],
+        can: vec![Choice::Keep, Choice::Quarantine, Choice::Remove],
     };
     let Some((next, hash)) = up.parts.iter().find(|(n, _)| same(n, p)) else {
         return Some(c);
@@ -213,7 +219,10 @@ fn compare(lock: &SourcesLock, p: &Part, up: &Upstream) -> Option<PartChange> {
 pub fn check(lock: &SourcesLock, id: &str, cx: &Context, today: &str) -> Result<Checked, String> {
     let i = find(lock, id)?;
     let up = upstream(lock, i, cx, today)?;
-    let live = i.parts.iter().filter(|p| p.on && p.kept.is_none());
+    let live = i
+        .parts
+        .iter()
+        .filter(|p| p.on && p.kept.is_none() && held(lock, p).is_none());
     let mut changes: Vec<PartChange> = live.filter_map(|p| compare(lock, p, &up)).collect();
     for (n, hash) in &up.parts {
         if !i.parts.iter().any(|p| same(n, p)) {
@@ -245,7 +254,7 @@ pub fn pending(lock: &SourcesLock, i: &Integration, c: &Checked) -> Vec<PartChan
             (_, None) => false,
             (_, Some(p)) => {
                 let now = point(p, entry(lock, p).map(|e| e.hash.clone()));
-                p.on && p.kept.is_none() && x.now.as_ref() == Some(&now)
+                p.on && p.kept.is_none() && held(lock, p).is_none() && x.now.as_ref() == Some(&now)
             }
         }
     };
@@ -265,13 +274,14 @@ fn free_id(i: &Integration, id: &str) -> String {
     out
 }
 
-/// The proposal that updates an integration. `today` is `YYYY-MM-DD`.
+/// The proposal that updates an integration. `archive` is the workspace's archive folder, and `today` is `YYYY-MM-DD`.
 pub fn update(
     root: &Path,
     cx: &Context,
     lock: &SourcesLock,
     layout: Option<&Layout>,
     what: &Update,
+    archive: &str,
     today: &str,
 ) -> Result<Added, String> {
     let before = find(lock, &what.id)?;
@@ -286,6 +296,7 @@ pub fn update(
     let mut i = before.clone();
     let mut adopted = Vec::new();
     let mut asks = Vec::new();
+    let mut moves = Vec::new();
     let mut known: BTreeSet<String> = i.parts.iter().map(|p| p.id.clone()).collect();
     let mut gate = |new: &mut SourcesLock, p: &Part| {
         take(
@@ -306,23 +317,43 @@ pub fn update(
         let choice = match (&change, asked) {
             (Some(c), Some(a)) if !c.can.contains(&a) => {
                 return Err(match c.what {
+                    _ if a == Choice::Off => {
+                        format!("{} can be kept, quarantined or removed.", p.name)
+                    }
                     What::Gone => format!("{} is gone from its repository.", p.name),
                     _ => format!("{} has no licence now, so it can't be copied.", p.name),
                 });
             }
             (_, Some(a)) => a,
             // A fork, or a part that's off, changes only when it is asked for.
-            (_, None) if !p.on || p.kept.is_some() => continue,
+            (_, None) if !p.on || p.kept.is_some() || held(lock, p).is_some() => continue,
             (Some(c), None) if c.decide.is_some() => continue,
             _ => Choice::Take,
         };
         match choice {
             Choice::Keep => p.kept = Some(today.to_owned()),
             Choice::Off => p.on = false,
+            Choice::Quarantine | Choice::Remove => {
+                let to = if choice == Choice::Remove {
+                    Held::Removed
+                } else {
+                    Held::Quarantined
+                };
+                moves.push(hold::mark(root, &mut new, p, Some(to), archive, today)?);
+            }
             Choice::Take => {
                 let Some((next, _)) = up.parts.iter().find(|(n, _)| same(n, p)) else {
                     continue;
                 };
+                if held(&new, p).is_some() {
+                    // Its old copy goes, then it is adopted like any part that isn't here.
+                    if held(&new, p) == Some(Held::Quarantined) {
+                        let gone = Some(Held::Removed);
+                        moves.push(hold::mark(root, &mut new, p, gone, archive, today)?);
+                    }
+                    let here = |e: &LockEntry| e.item.source == p.source && e.item.path == p.path;
+                    new.entries.retain(|e| !(e.held.is_some() && here(e)));
+                }
                 let next = Part {
                     id: p.id.clone(),
                     on: true,
@@ -368,18 +399,20 @@ pub fn update(
         adopted,
     };
     if out.asks.is_empty() {
-        out.proposal = proposal(root, &new, &out, "Update")?;
+        let moved = hold::changes(root, archive, moves)?;
+        out.proposal = proposal(root, &new, &out, "Update", moved)?;
     }
     Ok(out)
 }
 
 /// The proposal that removes an integration: its record, the sources only it used, its links, and
 /// every copy that is still exactly as it came. A copy someone edited stays, and no longer
-/// follows anything. `today` is `YYYY-MM-DD`.
+/// follows anything. `archive` is the workspace's archive folder, and `today` is `YYYY-MM-DD`.
 pub fn remove(
     root: &Path,
     lock: &SourcesLock,
     id: &str,
+    archive: &str,
     today: &str,
 ) -> Result<(Proposal, Vec<String>), String> {
     let i = find(lock, id)?.clone();
@@ -400,7 +433,19 @@ pub fn remove(
             .parts
             .iter()
             .any(|p| p.kind.item().is_some() && p.source == *source && p.path == *path);
-        if !mine || !e.active() || shared(source, path) {
+        if !mine || shared(source, path) {
+            continue;
+        }
+        if e.held.is_some() {
+            // Out of use already: what is left of it goes too.
+            let gone_now = Some(Held::Removed);
+            let mut e = e.clone();
+            changes
+                .extend(sy_write::lifecycle::hold(root, &mut e, gone_now, archive, today)?.changes);
+            gone.push((source.clone(), path.clone()));
+            continue;
+        }
+        if !e.active() {
             continue;
         }
         if let (Mode::Copy, Some(at)) = (e.mode, &e.path) {

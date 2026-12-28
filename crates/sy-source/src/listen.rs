@@ -29,6 +29,7 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use sy_model::sources::integration::is_part;
 use sy_model::sources::{
     HashCheck, ItemKind, Listener, LockEntry, Mode, Source, SourceKind, SourcesLock,
 };
@@ -523,6 +524,8 @@ pub fn check(
         .iter()
         // A parked, archived, deleted or detached item gets no update offers.
         .filter(|e| e.item.source == source.id && e.tracked())
+        // An integration's part is updated with the rest of it (`integrate::update`).
+        .filter(|e| !is_part(lock, &e.item.source, &e.item.path))
         .map(|e| (e.item.path.as_str(), e))
         .collect();
     let after = Snapshot::of(listing);
@@ -1009,6 +1012,16 @@ pub struct Pass {
     pub failed: Vec<(String, String)>,
 }
 
+/// Whether everything taken from this source is an integration's, so the integration's own check
+/// covers it.
+fn only_integrated(lock: &SourcesLock, s: &Source) -> bool {
+    let mut mine = lock.entries.iter().filter(|e| e.item.source == s.id);
+    lock.integrations
+        .iter()
+        .any(|i| i.sources().contains(s.id.as_str()))
+        && mine.all(|e| is_part(lock, &e.item.source, &e.item.path))
+}
+
 /// One pass of the listener over the workspace at `root`: each source that is due (every listened
 /// source when `all`) is listed through its connector and checked. New changes go to the inbox in
 /// the state at `state_at`; adopted items in sources that aren't muted get at most one proposal
@@ -1036,6 +1049,7 @@ pub fn run(
         lock.sources
             .iter()
             .filter(|s| every(s).is_some() && (all || due(s, &state, now)))
+            .filter(|s| !only_integrated(&lock, s))
             .collect()
     };
     let mut lists = Vec::new();

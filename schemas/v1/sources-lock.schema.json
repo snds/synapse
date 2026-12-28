@@ -251,6 +251,13 @@
                   "type": "string",
                   "format": "date",
                   "description": "The day the person kept this version: a local fork, offered no updates."
+                },
+                "held": {
+                  "enum": [
+                    "quarantined",
+                    "removed"
+                  ],
+                  "description": "The person took it out of use. Only for a part with no entry; one with an entry has it there."
                 }
               }
             }

@@ -72,9 +72,21 @@ pub enum By {
     Archived,
     /// Its lock entry is a tombstone (rule 0).
     Deleted,
+    /// The person quarantined it (rule 0).
+    Quarantined,
+    /// The person removed it from its integration (rule 0).
+    Removed,
 }
 
 impl By {
+    /// What a held item turns into.
+    fn of_held(held: integration::Held) -> By {
+        match held {
+            integration::Held::Quarantined => By::Quarantined,
+            integration::Held::Removed => By::Removed,
+        }
+    }
+
     /// What a lifecycle state turns an item into.
     fn of_state(state: State) -> By {
         match state {
@@ -216,9 +228,12 @@ impl SourceIndex {
                     .entries
                     .iter()
                     .find(|e| e.item.source == id && e.item.path == item.path)
-                    .and_then(|e| e.state);
+                    .and_then(|e| {
+                        let held = e.held.map(By::of_held);
+                        held.or(e.state.map(By::of_state))
+                    });
                 let (on, by) = match stepped_back {
-                    Some(state) => (false, By::of_state(state)),
+                    Some(by) => (false, by),
                     None if integration::item_on(lock, &id, &item.path) == Some(false) => {
                         (false, By::Integration)
                     }

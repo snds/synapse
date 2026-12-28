@@ -161,7 +161,7 @@ pub struct IndexItem {
     /// Which switch decided it: the whole source, its plugin, its own switch, its category, or a
     /// marketplace plugin nobody turned on, or its lifecycle state (parked, archived, deleted).
     #[ts(
-        type = "\"source\" | \"plugin\" | \"item\" | \"category\" | \"not-turned-on\" | \"integration\" | \"parked\" | \"archived\" | \"deleted\""
+        type = "\"source\" | \"plugin\" | \"item\" | \"category\" | \"not-turned-on\" | \"integration\" | \"parked\" | \"archived\" | \"deleted\" | \"quarantined\" | \"removed\""
     )]
     pub by: By,
     /// True only when `state` is `on`.

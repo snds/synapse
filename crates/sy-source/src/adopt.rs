@@ -292,6 +292,8 @@ pub fn propose(
         since: None,
         archived_to: None,
         detached: None,
+        held: None,
+        copy_hash: None,
     };
     let mut new_lock = lock.clone();
     new_lock
@@ -478,7 +480,7 @@ fn build(
     };
     if existing.is_none()
         && let Some(p) = &place
-        && std::fs::symlink_metadata(root.join(p)).is_ok()
+        && sy_write::lifecycle::occupied(root, p)?
     {
         blocked.push(format!(
             "Something is already at {p}. Choose another place."

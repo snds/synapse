@@ -16,6 +16,7 @@
 //!
 //! **Overlap is allowed.** A copy whose place is taken lands beside it, under its own name.
 
+pub mod hold;
 pub mod update;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -160,7 +161,7 @@ fn build(
         adopted,
     };
     if out.asks.is_empty() {
-        out.proposal = proposal(root, &new, &out, "Add")?;
+        out.proposal = proposal(root, &new, &out, "Add", Vec::new())?;
     }
     Ok(out)
 }
@@ -207,6 +208,7 @@ fn part_of(p: &look::Part, source: String, commit: Option<String>, on: bool) -> 
         licence: p.licence.clone(),
         permission: None,
         kept: None,
+        held: None,
     }
 }
 
@@ -342,11 +344,29 @@ fn take(
         hash: gate.hash.clone(),
         consent: yes.into_iter().map(|t| t.id.clone()).collect(),
     };
-    let a = adopt::propose(root, cx, lock, layout, &ask, &answer, today)?;
+    let mut a = adopt::propose(root, cx, lock, layout, &ask, &answer, today)?;
+    a.entry.copy_hash = copy_hash(&a);
     lock.entries.retain(|e| !here(e));
     lock.entries.push(a.entry.clone());
     adopted.push(a);
     Ok(())
+}
+
+/// The content hash of the copy a proposal writes, as it will be on disk.
+fn copy_hash(a: &Adopted) -> Option<String> {
+    let place = a.entry.path.as_deref()?;
+    let folder = format!("{place}/");
+    let written = a.proposal.changes.iter().filter(|c| !c.removes);
+    let mut files: Vec<(&str, &[u8])> = Vec::new();
+    for c in written {
+        if c.path == place {
+            return Some(sy_model::sources::bytes_hash(&c.after));
+        }
+        if let Some(rel) = c.path.strip_prefix(&folder) {
+            files.push((rel, &c.after));
+        }
+    }
+    (!files.is_empty()).then(|| sy_model::sources::folder_hash(&files))
 }
 
 /// The same place under a name of its own: `skills/tdd` as `skills/tdd-owner-repo`.
@@ -367,6 +387,7 @@ fn proposal(
     new: &SourcesLock,
     a: &Added,
     verb: &str,
+    moved: Vec<sy_write::Change>,
 ) -> Result<Option<Proposal>, String> {
     let i = &a.integration;
     let title = format!("{verb} {}", i.name);
@@ -399,6 +420,7 @@ fn proposal(
     // Two parts of one repository carry the same notice once.
     let mut seen = BTreeSet::new();
     changes.retain(|c| seen.insert(c.path.clone()));
+    changes.extend(moved);
     let lock = sy_write::sources::propose(root, new, &title, &why)?;
     changes.extend(lock.map(|p| p.changes).unwrap_or_default());
     Ok((!changes.is_empty()).then_some(Proposal {
@@ -491,6 +513,9 @@ pub fn set(lock: &SourcesLock, id: &str, to: &Settings) -> Result<Edit, String> 
             p.permission = v;
         }
         if let Some(on) = s.on {
+            if on && sy_model::sources::integration::held(lock, p).is_some() {
+                return Err(format!("{} is out of use. Restore it first.", p.name));
+            }
             let taken = lock
                 .entries
                 .iter()

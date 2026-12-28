@@ -40,6 +40,7 @@
 pub mod adopt;
 pub mod apm;
 pub mod catalog;
+pub mod copies;
 pub mod disconnect;
 pub mod drift;
 pub mod export;

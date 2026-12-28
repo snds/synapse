@@ -217,6 +217,8 @@ fn a_stamped_copy_on_disk_matches_its_pin_even_with_a_permanent_id() {
         since: None,
         archived_to: None,
         detached: None,
+        held: None,
+        copy_hash: None,
     };
     assert_eq!(entry.check(d.path()).unwrap(), HashCheck::Matches);
     // A real hand edit still shows.

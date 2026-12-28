@@ -116,6 +116,8 @@ fn adopt(
         since: None,
         archived_to: None,
         detached: None,
+        held: None,
+        copy_hash: None,
     });
     let mut changes: Vec<Change> = files
         .iter()

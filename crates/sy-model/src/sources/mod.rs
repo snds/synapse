@@ -292,6 +292,14 @@ pub struct LockEntry {
     /// origin; only update checks stop.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detached: Option<String>,
+    /// Out of use, by the person's choice (version 3). It isn't also parked, archived or deleted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held: Option<integration::Held>,
+    /// The content hash of an integration's copy as it was written: `hash` is the source's own
+    /// bytes, and a copy gains origin fields. A reader without this crate compares it with the
+    /// folder to see that nobody changed the copy since (version 3).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copy_hash: Option<String>,
 }
 
 /// Why a lock was refused: one line per problem, each naming its record.
@@ -411,6 +419,16 @@ pub fn parse(text: &str) -> Result<SourcesLock, LockError> {
             ));
         }
     }
+    for (i, e) in lock.entries.iter().enumerate() {
+        if e.held.is_some() && e.state.is_some() {
+            problems.push(format!(
+                "entry {} ({}/{}): a held item can't also be parked, archived or deleted",
+                i + 1,
+                e.item.source,
+                e.item.path
+            ));
+        }
+    }
     problems.extend(integration::problems(&lock));
     if problems.is_empty() {
         Ok(lock)
@@ -440,10 +458,11 @@ impl SourcesLock {
         out
     }
 
-    /// The format version this lock needs: 3 when it has an integration, 2 when any entry has a
+    /// The format version this lock needs: 3 when it has an integration or a held item, 2 when any entry has a
     /// lifecycle state or is detached, else the version it already has.
     pub fn needed_version(&self) -> u32 {
-        if !self.integrations.is_empty() {
+        let newest = |e: &LockEntry| e.held.is_some() || e.copy_hash.is_some();
+        if !self.integrations.is_empty() || self.entries.iter().any(newest) {
             VERSION
         } else if self.entries.iter().any(LockEntry::uses_lifecycle) {
             self.version.max(2)
@@ -572,9 +591,10 @@ pub enum HashCheck {
 }
 
 impl LockEntry {
-    /// True when the item is active: no lifecycle state. A detached item can still be active.
+    /// True when the item is active: no lifecycle state, and not held. A detached item can still
+    /// be active.
     pub fn active(&self) -> bool {
-        self.state.is_none()
+        self.state.is_none() && self.held.is_none()
     }
 
     /// True when the listener should check it for updates: active and not detached.

@@ -156,6 +156,17 @@ pub enum Review {
     OncePerChat,
 }
 
+/// A part the person took out of use after its source changed (Sean, 2026-12-27). It is in the lock,
+/// so every device and cloud chat follows it. Restoring a part takes the mark away.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Held {
+    /// Its copy stays, and nothing loads or runs it.
+    Quarantined,
+    /// Its copy is gone. The record stays, so a later version never comes back as a new part.
+    Removed,
+}
+
 /// One part a person can switch.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -185,6 +196,9 @@ pub struct Part {
     /// The day the person kept this version: a local fork, offered no updates.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kept: Option<String>,
+    /// Out of use, for a part with no lock entry. A part with one has it there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held: Option<Held>,
 }
 
 /// One repository a person added.
@@ -222,17 +236,34 @@ impl Integration {
     }
 }
 
+/// Whether the person took this part out of use: its entry says so, or its own record when it has
+/// none.
+pub fn held(lock: &SourcesLock, p: &Part) -> Option<Held> {
+    let entry = p.kind.item().and_then(|_| {
+        let mut all = lock.entries.iter();
+        all.find(|e| e.item.source == p.source && e.item.path == p.path)
+    });
+    entry.and_then(|e| e.held).or(p.held)
+}
+
+/// Whether an item was adopted as part of an integration: its integration checks it, and asks
+/// about its changes.
+pub fn is_part(lock: &SourcesLock, source: &str, path: &str) -> bool {
+    let mut parts = lock.integrations.iter().flat_map(|i| &i.parts);
+    parts.any(|p| p.kind.item().is_some() && p.source == source && p.path == path)
+}
+
 /// Whether integrations leave this item on: none when they have no say, because none holds its
 /// source, or it was adopted on its own. When two hold it, one that has it on is enough.
 pub fn item_on(lock: &SourcesLock, source: &str, path: &str) -> Option<bool> {
-    let mut held = false;
+    let mut holds = false;
     let mut picked = false;
     for i in &lock.integrations {
-        held |= i.sources().contains(source);
+        holds |= i.sources().contains(source);
         for p in &i.parts {
             if p.kind.item().is_some() && p.source == source && p.path == path {
                 picked = true;
-                if i.on && p.on {
+                if i.on && p.on && held(lock, p).is_none() {
                     return Some(true);
                 }
             }
@@ -242,7 +273,7 @@ pub fn item_on(lock: &SourcesLock, source: &str, path: &str) -> Option<bool> {
         let mut all = lock.entries.iter();
         all.any(|e| e.item.source == source && e.item.path == path && e.active())
     };
-    (picked || (held && !adopted())).then_some(false)
+    (picked || (holds && !adopted())).then_some(false)
 }
 
 /// What a lock's integrations get wrong: two with one id, two parts with one id, or a source the

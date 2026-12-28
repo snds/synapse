@@ -46,6 +46,15 @@ One without is linked: only its place and commit are saved, and each device down
 
 A part marked `kept` is a local fork: it stays at its pin, and no update is offered until the person takes one.
 
+A part marked `held` is out of use on every device, because the person chose that after its source changed:
+
+- `quarantined`: its copy stays, moved to `<archive>/quarantined/`, and nothing loads it. Restoring moves it back.
+- `removed`: its copy is deleted. Its record stays, so a later version never comes back as a new part.
+
+The mark is on the part's entry, or on the part itself when it has no entry. It never sits beside a lifecycle state.
+
+An entry copied in by an integration also has `copy_hash`: the hash of the copy as it was written. `hash` covers the source's own bytes, and a copy gains origin fields.
+
 An item in an integration's source is on only when it is a part that's on, or was adopted on its own.
 So an update never brings in something nobody picked.
 

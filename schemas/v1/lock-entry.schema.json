@@ -108,6 +108,15 @@
         }
       ],
       "description": "The day its source was disconnected, or the person left the app. The item keeps its state and origin; only update checks stop."
+    },
+    "held": {
+      "enum": ["quarantined", "removed"],
+      "description": "The person took it out of use. Quarantined keeps its copy, and nothing loads it. Removed has no copy, and the entry stays so the item never comes back as new. Restoring takes the field away. Never beside a state."
+    },
+    "copy_hash": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "The content hash of an integration's copy as it was written, with the origin fields adopting adds. The hash field covers the source's own bytes."
     }
   },
   "allOf": [

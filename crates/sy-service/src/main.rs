@@ -486,6 +486,14 @@ fn tray_loop(
                         for (id, e) in &pass.failed {
                             eprintln!("sy-service: listener: {id}: {e}");
                         }
+                        // Integrations have a daily check of their own, and copies to keep here.
+                        // The lock can also change by a git pull, so the usable-parts file is
+                        // looked at each time.
+                        let kept = sy_service::sources::daily(&root, &store)
+                            .and_then(|()| sy_service::sources::note_usable(&root));
+                        if let Err(e) = kept {
+                            eprintln!("sy-service: integrations: {e}");
+                        }
                         for id in &pass.proposals {
                             let data =
                                 serde_json::json!({"id": id, "files": [sy_model::sources::FILE]});

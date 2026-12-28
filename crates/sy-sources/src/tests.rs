@@ -272,9 +272,35 @@ fn a_part_whose_licence_changed_is_paused_and_may_do_nothing() {
     };
     assert_eq!(part(i), (json!(true), json!("never")));
 
+    // The routers read the same pause from this device's file, and it clears with the answer.
+    let usable = |w: &Ws| -> Value {
+        let at = w.engine.device.join("usable-parts");
+        let file = at.join(format!("{}.json", w.engine.key()));
+        let v: Value = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+        v["parts"][0].clone()
+    };
+    let said = usable(&w);
+    assert_eq!(
+        (&said["usable"], &said["why"]),
+        (&json!(false), &json!("licence"))
+    );
+    assert_eq!(said["item"], "skills/tdd");
+
     let keep = json!({ "id": i["id"], "choices": { "skill-tdd": "keep" } });
     let kept = w.call("integrations_update", keep);
     w.apply(&kept);
     let i = &w.call("integrations_list", json!({}))["integrations"][0];
     assert_eq!(part(i), (json!(false), json!("always")));
+    assert_eq!(usable(&w)["usable"], json!(true));
+
+    let hold = json!({ "id": i["id"], "parts": { "skill-tdd": "quarantined" } });
+    w.apply(&w.call("integrations_hold", hold));
+    let i = &w.call("integrations_copies", json!({}))["integrations"][0];
+    assert_eq!(part(i), (json!(false), json!("never")));
+    assert_eq!(i["parts"][0]["held"], "quarantined");
+    let back = json!({ "id": i["id"], "parts": { "skill-tdd": null } });
+    w.apply(&w.call("integrations_hold", back));
+    let i = &w.call("integrations_list", json!({}))["integrations"][0];
+    assert_eq!(part(i), (json!(false), json!("always")));
+    assert_eq!(i["parts"][0]["copy"], "here");
 }
