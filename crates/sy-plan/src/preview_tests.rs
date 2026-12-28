@@ -376,19 +376,19 @@ fn nothing_kept_is_create_alone_and_a_taken_place_is_refused() {
 fn a_copied_skill_gets_its_id_and_a_tier_where_the_schema_wants_them() {
     let bare = "---\nname: a\ndescription: d\n---\n\n# A\n";
     assert_eq!(
-        id_for_copy(bare, "ID"),
+        sy_model::id::with_id_for_copy(bare, "ID"),
         "---\nname: a\ndescription: d\nmetadata:\n  id: ID\n  tier: cross-cutting\n---\n\n# A\n"
     );
     let meta = "---\nname: a\ndescription: d\nmetadata:\n  author: x\n---\n";
     assert_eq!(
-        id_for_copy(meta, "ID"),
+        sy_model::id::with_id_for_copy(meta, "ID"),
         "---\nname: a\ndescription: d\nmetadata:\n  id: ID\n  tier: cross-cutting\n  author: x\n---\n"
     );
     let tiered = "---\nname: a\ndescription: d\nmetadata:\n  tier: hub\n---\n";
-    assert!(!id_for_copy(tiered, "ID").contains("cross-cutting"));
+    assert!(!sy_model::id::with_id_for_copy(tiered, "ID").contains("cross-cutting"));
     // Not a skill: the model's own rule.
     assert_eq!(
-        id_for_copy("# Notes\n", "ID"),
+        sy_model::id::with_id_for_copy("# Notes\n", "ID"),
         sy_model::id::with_id("# Notes\n", "ID")
     );
 }
@@ -568,11 +568,9 @@ fn a_fitted_skill_keeps_its_pin_and_its_note_passes_the_create_gate() {
             .find(|e| e.item.path == "skills/pdf");
         entry.unwrap().check(root).unwrap()
     };
-    assert_eq!(
-        pin(&dest),
-        pin(&bare),
-        "a note changes nothing the pin covers"
-    );
+    // The skill has no `metadata` of its own, so Create adds a block: that isn't a hand edit.
+    assert_eq!(pin(&bare), sy_model::sources::HashCheck::Matches);
+    assert_eq!(pin(&dest), sy_model::sources::HashCheck::Matches);
     assert_eq!(fit::unfitted(&dest).unwrap(), vec![]);
     let bare = fit::unfitted(&bare).unwrap();
     assert_eq!(bare.len(), 1);

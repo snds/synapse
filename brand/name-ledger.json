@@ -2367,6 +2367,13 @@
   },
   {
    "root": "repo",
+   "path": "docs/model/skill-notes.md",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "docs/model/sources-place.md",
    "kinds": {
     "mention": 4

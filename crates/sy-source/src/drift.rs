@@ -455,7 +455,12 @@ fn keep_id(f: &str, rel: &str, pinned: &[u8], now: &[u8]) -> Vec<u8> {
         .or_else(|| id_in(n));
     match id {
         Some(id) if sy_model::id::undo_with_id(p).is_empty() => {
-            sy_model::id::with_id(p, &id).into_bytes()
+            // Where the copy has it: first in the frontmatter, or as Create puts it in a skill.
+            if n.starts_with("---\nid: ") {
+                sy_model::id::with_id(p, &id).into_bytes()
+            } else {
+                sy_model::id::with_id_for_copy(p, &id).into_bytes()
+            }
         }
         _ => pinned.to_vec(),
     }
