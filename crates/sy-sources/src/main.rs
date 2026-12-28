@@ -13,6 +13,8 @@ Every change is saved as a proposal and writes nothing until you apply it.
 
   sy-sources list <workspace>                         connected sources and adopted items
   sy-sources items <workspace> <source>               what a source offers
+  sy-sources look <workspace> <location> [--ref R]
+                                                      what is inside, before connecting it
   sy-sources connect <workspace> <location> [--kind K] [--ref R]
   sy-sources adopt <workspace> <source> <item> [--link] [--place P]
                                                       shows the gate; add --hash H [--consent A,B]
@@ -99,6 +101,14 @@ fn request(cmd: &str, pos: &[&str], args: &[String]) -> Result<(String, Value), 
             need(2, "the source")?;
             p.insert("source".into(), pos[1].into());
             "sources_offered"
+        }
+        "look" => {
+            need(2, "the location")?;
+            p.insert("location".into(), pos[1].into());
+            if let Some(v) = flag(args, "--ref") {
+                p.insert("ref".into(), v.into());
+            }
+            "sources_look"
         }
         "connect" => {
             need(2, "the location")?;

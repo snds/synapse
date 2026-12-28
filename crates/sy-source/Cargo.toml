@@ -25,6 +25,8 @@ ts-rs = "12.0.1"
 sy-write = { path = "../sy-write" }
 # Copying a catalog item at its pin (L6.7) reads it in a scratch folder.
 tempfile = "3.27.0"
+# Looking inside a repository reads its Python packages (`pyproject.toml`).
+toml = "1.1.8"
 ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier"] }
 
 [dev-dependencies]
