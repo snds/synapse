@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Issue } from "../../generated/Issue.ts";
 import { isBulk } from "../../lib/remedy.ts";
-import { actionWords, chipCounts, filesOf, findRow, headerAction, metaLine, parseKey, phoneWord, rowAction, sectionsOf, shownBy, count3 } from "./model.ts";
+import { actionWords, canDecide, chipCounts, filesOf, findRow, headerAction, metaLine, parseKey, phoneWord, rowAction, sectionsOf, shownBy, count3 } from "./model.ts";
 
 type I = Issue & { id: string };
 let n = 0;
@@ -103,4 +103,15 @@ test("the phone's primary says its word: Review, Draft, Fix, Copy prompt", () =>
 test("a check's files are listed once each, with how many more the engine counts", () => {
   const g = { check: "x", worst: "high" as const, files: 56, issues: [issue("x", "move", { nodes: ["a.md", "b.md"], count: 56 }), issue("x", "move", { nodes: ["b.md"] })] };
   assert.deepEqual(filesOf(g), { paths: ["a.md", "b.md"], more: 54 });
+});
+
+test("a decision is made here when the app can make the change; the rest go to an agent or another place", () => {
+  const link = (extra: Partial<I> = {}) => issue("links.resolve", "edit", { summary: "[[x]] doesn't resolve to any file, alias or skill.", ...extra });
+  assert.equal(canDecide(link()), true);
+  assert.equal(canDecide(link({ severity: "info" })), false, "a link in a pinned copy");
+  assert.equal(canDecide(link({ summary: "`hub: x` names no skill." })), false, "a name in the frontmatter, not a link");
+  assert.equal(canDecide(issue("projects.stray", "move")), true);
+  assert.equal(canDecide(issue("lifecycle.superseded", "retire")), true);
+  assert.equal(canDecide(issue("lifecycle.superseded", "edit")), false);
+  assert.equal(canDecide(issue("walls.persona-content", "move", { count: 56 })), false);
 });

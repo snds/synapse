@@ -436,6 +436,6 @@ export function everyWords(every: string): string {
   const [, d, h, min] = m;
   if (d === "1" && !h && !min) return "checked for changes daily";
   if (d === "7" && !h && !min) return "checked for changes weekly";
-  const parts = [d && `${d} ${d === "1" ? "day" : "days"}`, h && `${h} ${h === "1" ? "hour" : "hours"}`, min && `${min} minutes`].filter(Boolean);
+  const parts = [d && `${d} ${d === "1" ? "day" : "days"}`, h && `${h} ${h === "1" ? "hour" : "hours"}`, min && `${min} ${min === "1" ? "minute" : "minutes"}`].filter(Boolean);
   return `checked every ${parts.join(" ")}`;
 }

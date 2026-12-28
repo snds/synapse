@@ -24,6 +24,7 @@ import { ListRead } from "@/shared/list-states";
 import type { SourcePin } from "@/generated/SourcePin";
 import { stateBadge } from "./SourcesList";
 import { sourceQuery, usePropose } from "./queries";
+import { counted } from "@/lib/remedy";
 
 /** An item's word beside its switch: On, Off or Muted (on, in a muted source). */
 function itemBadge(item: IndexItem): React.ReactNode {
@@ -74,7 +75,7 @@ export function SourceDetail({ id }: { id: string }) {
         <PlaceHead
           overline={`Sources · ${id}`}
           title={d ? sourceName(d.row) : id}
-          meta={d ? `${kindWords(d.row.source.kind)} · ${d.row.source.on} of ${d.row.source.items} items on. A switch copies nothing.` : undefined}
+          meta={d ? `${kindWords(d.row.source.kind)} · ${d.row.source.on} of ${counted(d.row.source.items, "item")} on. A switch copies nothing.` : undefined}
           status={d ? stateBadge(d.row) : undefined}
           actions={
             <div className="flex flex-wrap gap-2">

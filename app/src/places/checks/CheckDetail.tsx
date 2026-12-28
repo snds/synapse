@@ -16,7 +16,8 @@ import { hrefTo } from "@/shell/nav";
 import { EDITORS, useEditors } from "@/lib/editors";
 import { EditorBlock, EditorFiles, useEditorActions } from "./EditorChanges";
 import { PROMPT_CAPTION, useCopyPrompt, useCostCheck, useDraftFixes } from "./actions";
-import { filesOf, fixKind, isFile, phoneWord, shared, count3, type Row } from "./model";
+import { useDecide } from "./Decide";
+import { canDecide, filesOf, fixKind, isFile, phoneWord, shared, count3, type Row } from "./model";
 
 const PAGE = 20;
 
@@ -60,7 +61,7 @@ function Drafted({ issue }: { issue: HealthIssue }) {
 }
 
 /** One issue of a check that holds several, with the action its remedy offers for it alone. */
-function IssueRow({ row, issue, onPrompt }: { row: Row<HealthIssue>; issue: HealthIssue; onPrompt: (id: string) => void }) {
+function IssueRow({ row, issue, onPrompt, onDecide }: { row: Row<HealthIssue>; issue: HealthIssue; onPrompt: (id: string) => void; onDecide: (id: string) => void }) {
   const frame = useAppFrame();
   const peek = useOpenPeek();
   const cost = useCostCheck({ checks: [issue.check], paths: issue.nodes });
@@ -68,9 +69,12 @@ function IssueRow({ row, issue, onPrompt }: { row: Row<HealthIssue>; issue: Heal
   const file = issue.nodes[0];
   const copyLink = useCopyItemLink({ to: "/health", search: { issue: issue.id }, webPath: isFile(file) ? file : undefined });
   const prompt = issue.fix_kind === "edit" && issue.count === 1;
-  // An agent drafts this issue's files alone (the cost check, scoped); a decision is copied as a prompt.
+  // An agent drafts this issue's files alone (the cost check, scoped); a decision is made here, or
+  // copied as a prompt when it can't be.
+  const decide = row.remedy === "decision" && canDecide(issue);
   const action =
     row.remedy === "agent" && !running ? { label: "Draft", run: cost.open }
+    : decide ? { label: "Decide", run: () => onDecide(issue.id) }
     : (row.remedy === "decision" || row.remedy === "upkeep") && prompt ? { label: "Copy as prompt", run: () => onPrompt(issue.id) }
     : null;
   return (
@@ -86,6 +90,7 @@ function IssueRow({ row, issue, onPrompt }: { row: Row<HealthIssue>; issue: Heal
         menu={
           <>
             {action && frame.phone && <DropdownMenuItem onClick={action.run}>{action.label}</DropdownMenuItem>}
+            {decide && prompt && <DropdownMenuItem onClick={() => onPrompt(issue.id)}>Copy as prompt</DropdownMenuItem>}
             {isFile(file) && <DropdownMenuItem onClick={() => peek("file", file)}>Open file</DropdownMenuItem>}
             <DropdownMenuItem onClick={copyLink}>Copy link</DropdownMenuItem>
           </>
@@ -149,6 +154,7 @@ function AnyCheckDetail({ row, issue, as }: {
   const peek = useOpenPeek();
   const draft = useDraftFixes();
   const prompt = useCopyPrompt();
+  const decide = useDecide();
   const running = !!useFixProgress().job;
   const g = row.group;
   const first = g.issues[0];
@@ -191,9 +197,14 @@ function AnyCheckDetail({ row, issue, as }: {
     secondary = copyPrompt ? [copyPrompt] : [];
     text = openFile ? [openFile] : [];
   } else if (row.remedy === "decision") {
-    // Yours to decide: no agent run is offered here (D193, D194); the prompt goes to an agent of your choosing.
-    primary = copyPrompt ?? undefined;
-    secondary = openFile ? [openFile] : [];
+    // Yours to decide: no agent run is offered here (D193, D194). It's made here when the app can
+    // make the change, in Sources for a source's; else the prompt goes to an agent of your choosing.
+    const here: DetailAction | null =
+      single && canDecide(first) ? { label: "Decide", icon: "direction--fork", onSelect: () => decide.open(first.id) }
+      : g.check.startsWith("sources.") ? { label: "Open in Sources", icon: "launch", short: "Open Sources", href: hrefTo("/sources") }
+      : null;
+    primary = here ?? copyPrompt ?? undefined;
+    secondary = [...(here && copyPrompt ? [copyPrompt] : []), ...(openFile ? [openFile] : [])];
   } else {
     // Upkeep and the migration are not yours to fix: reading only, and the prompt where an agent can be handed it.
     secondary = [...(copyPrompt ? [copyPrompt] : []), ...(openFile ? [openFile] : [])];
@@ -250,7 +261,7 @@ function AnyCheckDetail({ row, issue, as }: {
           <SectionHeader title="Issues" count={g.issues.length} />
           <ul aria-label="Issues" className="flex flex-col">
             {g.issues.map((i) => (
-              <IssueRow key={i.id} row={row} issue={i} onPrompt={prompt.copy} />
+              <IssueRow key={i.id} row={row} issue={i} onPrompt={prompt.copy} onDecide={decide.open} />
             ))}
           </ul>
         </section>
@@ -259,6 +270,7 @@ function AnyCheckDetail({ row, issue, as }: {
       {row.remedy === "agent" && <AgentFixStatus />}
       <span role="status" className="sr-only">{prompt.copied ? "Copied" : ""}</span>
       {row.remedy === "agent" && cost.slot}
+      {decide.slot}
     </div>
   );
 

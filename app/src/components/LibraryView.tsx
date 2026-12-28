@@ -70,7 +70,7 @@ export function LibraryView() {
     <>
       <PlaceHead
         title="Knowledge"
-        meta={notes && !frame.phone ? `${notes.toLocaleString("en-US")} notes` : undefined}
+        meta={notes && !frame.phone ? counted(notes, "note") : undefined}
         actions={<TodaysNote />}
         waiting={blockHere}
         below={<KnowledgeViews />}

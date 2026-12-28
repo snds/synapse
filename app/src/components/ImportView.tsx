@@ -303,9 +303,9 @@ function Scan({ info }: { info: ImportInfo }) {
       {(info.state === "scanning" || info.state === "scanned" || info.state === "written" || (info.state === "failed" && prog.ended > 0)) && (
         <>
           <p className="text-sm" aria-live="polite">
-            {info.state === "scanning" ? `${prog.ended} of ${prog.total} passes done` : `${info.summary?.passes_complete.length ?? 0} of ${prog.total} passes complete`}
+            {info.state === "scanning" ? `${prog.ended} of ${counted(prog.total, "pass", "passes")} done` : `${info.summary?.passes_complete.length ?? 0} of ${counted(prog.total, "pass", "passes")} complete`}
             {prog.cost > 0 && (info.state === "scanning" ? `, ${dollars(prog.cost)} so far` : `, ${dollars(prog.cost)} in all`)}
-            {info.summary && `. ${info.summary.covered.toLocaleString()} of ${info.summary.assigned.toLocaleString()} files covered, ${info.summary.findings} findings.`}
+            {info.summary && `. ${info.summary.covered.toLocaleString()} of ${counted(info.summary.assigned, "file")} covered, ${counted(info.summary.findings, "finding")}.`}
           </p>
           {info.gate && <p className="text-xs text-muted-foreground">The summary for sharing: {info.gate}. Raw findings stay on this computer, in the app's data folder.</p>}
           <ul className="divide-y rounded-md border" aria-label="Passes">
@@ -673,7 +673,7 @@ function Write({ info }: { info: ImportInfo }) {
         <>
           <p className="text-sm">
             Written to <span className="selectable font-mono text-xs">{w.dest}</span>
-            {w.fixed.length > 0 && `, with ${w.fixed.length} accepted fixes applied`}. {w.passed ? "Every gate passes." : "A gate fails."}
+            {w.fixed.length > 0 && `, with ${counted(w.fixed.length, "accepted fix", "accepted fixes")} applied`}. {w.passed ? "Every gate passes." : "A gate fails."}
           </p>
           <ul className="divide-y rounded-md border" aria-label="Scorecard">
             {w.scorecard.gates.map((g) => (

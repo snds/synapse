@@ -87,6 +87,23 @@ export function isCutShort(el: HTMLElement): boolean {
   return ellipsis || clamped;
 }
 
+const holds = (el: Element, x: number, y: number) => {
+  const r = el.getBoundingClientRect();
+  return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+};
+
+/**
+ * The cut text at a point of a list row. A row's main control is stretched over the whole row, so
+ * it takes the pointer for every text under it, and the text has to be found by where it is. The
+ * row covers `TruncatedText` too, whose own card then never opens, so that text is read here.
+ */
+function cutShortInRow(from: EventTarget | null, x: number, y: number): HTMLElement | null {
+  const row = from instanceof Element ? from.closest("[data-slot=list-row-main]")?.closest("[data-slot=list-row]") : null;
+  if (!row) return null;
+  for (const el of row.querySelectorAll<HTMLElement>("*")) if (holds(el, x, y) && isCutShort(el)) return el;
+  return null;
+}
+
 /** The nearest element at or above `from` whose text is cut short, if any. */
 function cutShortFrom(from: EventTarget | null): HTMLElement | null {
   let el = from instanceof HTMLElement ? from : null;
@@ -111,6 +128,8 @@ export function CutTextHovercard({ delay = 600 }: { delay?: number }) {
   useEffect(() => {
     let timer: number | undefined;
     let over: HTMLElement | null = null;
+    // Text whose card was put away stays quiet until the pointer has left it.
+    let quiet: HTMLElement | null = null;
     let at = { x: 0, y: 0 };
     const clear = () => {
       window.clearTimeout(timer);
@@ -123,8 +142,9 @@ export function CutTextHovercard({ delay = 600 }: { delay?: number }) {
     };
     const onOver = (e: PointerEvent) => {
       if (e.pointerType === "touch") return;
-      const el = cutShortFrom(e.target);
-      if (el === over) return;
+      const el = cutShortFrom(e.target) ?? cutShortInRow(e.target, e.clientX, e.clientY);
+      if (el !== quiet) quiet = null;
+      if (el === over || (el && el === quiet)) return;
       hide();
       if (!el) return;
       over = el;
@@ -135,22 +155,28 @@ export function CutTextHovercard({ delay = 600 }: { delay?: number }) {
       }, delay);
     };
     // The pointer's spot when the card opens is where it stays (it never chases the pointer).
+    // Within a row the pointer goes from text to text with no new `pointerover`, so it's looked up again.
     const onMove = (e: PointerEvent) => {
+      if (e.target instanceof Element && e.target.closest("[data-slot=list-row-main]")) onOver(e);
       if (timer) at = { x: e.clientX, y: e.clientY };
     };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && hide();
+    const putAway = () => {
+      quiet = over ?? quiet;
+      hide();
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && putAway();
     document.addEventListener("pointerover", onOver);
     document.addEventListener("pointermove", onMove, { passive: true });
-    document.addEventListener("pointerdown", hide, true);
-    document.addEventListener("scroll", hide, true);
+    document.addEventListener("pointerdown", putAway, true);
+    document.addEventListener("scroll", putAway, true);
     window.addEventListener("blur", hide);
     document.addEventListener("keydown", onKey);
     return () => {
       clear();
       document.removeEventListener("pointerover", onOver);
       document.removeEventListener("pointermove", onMove);
-      document.removeEventListener("pointerdown", hide, true);
-      document.removeEventListener("scroll", hide, true);
+      document.removeEventListener("pointerdown", putAway, true);
+      document.removeEventListener("scroll", putAway, true);
       window.removeEventListener("blur", hide);
       document.removeEventListener("keydown", onKey);
     };

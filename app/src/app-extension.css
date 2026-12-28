@@ -154,6 +154,27 @@
   [data-arrived] { animation: none; }
 }
 
+/* ---- A count on a collapsed sidebar item: a circle on the icon's top right (Sean, 2026-11-07).
+   Unicron gap: `NavItem` and `RailItem` ask `NavMark` for `placement="below"`, which draws an oval
+   under the icon, and give no way to ask for `corner`. Once they use `corner`, remove this rule. ---- */
+[data-slot="nav-item"][data-collapsed] [data-slot="nav-mark"][data-kind="count"] {
+  position: absolute;
+  top: calc(50% - var(--spacing) * 4.75);
+  inset-inline-start: calc(50% + var(--spacing) * 0.5);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: calc(var(--spacing) * 4.5);
+  min-width: calc(var(--spacing) * 4.5);
+  padding-inline: 0;
+  border-radius: calc(var(--spacing) * 2.25);
+  box-shadow: 0 0 0 var(--stroke-emphasis) var(--surface-sunken);
+}
+[data-slot="nav-item"][data-collapsed] [data-slot="nav-mark"][data-kind="count"]:not([data-tone="needs-you"]) {
+  background: var(--foreground);
+  color: var(--background);
+}
+
 /* ---- The harness diagram's pulse (L4.3, Graph Edge `State=Pulse`): a dot in the live colour runs
    along an edge of the chosen node, on the edge's own route (`offset-path`, set where it's drawn).
    With reduced motion there is no dot: the edge's stronger line stays and says the same. ---- */

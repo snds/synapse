@@ -125,6 +125,8 @@ const ALLOWED: &[&str] = &[
     "agent_fix_jobs",
     "agent_fix_stop",
     "issue_prompt",
+    "issue_question",
+    "issue_decide",
     "agent_entries",
     "agent_tools_keep",
     "agent_tools_remove",

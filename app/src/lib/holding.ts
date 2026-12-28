@@ -8,6 +8,7 @@
 // `holding_look`, `holding_start`, `holding_get`, `holding_overrule`, `holding_layout`,
 // `holding_connect`, `holding_preview` and `holding_promote`.
 import type { Gate } from "./adopt.ts";
+import { counted } from "./remedy.ts";
 
 export type Verdict = "live" | "dead" | "unsure";
 export type Sure = "sure" | "fairly-sure" | "unsure";
@@ -145,7 +146,7 @@ export function filterItems(items: Sorted[], f: VerdictFilter): Sorted[] {
 
 /** SY-102's footer: `1,412 items · nothing has moved · originals unchanged (fingerprints match)`. */
 export function holdingFooter(h: Pick<Holding, "sort" | "promoted" | "originals_unchanged">): string {
-  const n = h.sort.items.length.toLocaleString("en-US");
+  const n = counted(h.sort.items.length, "item");
   const moved = h.promoted.length === 0 ? "nothing has moved" : `${h.promoted.length.toLocaleString("en-US")} promoted`;
   const orig =
     h.originals_unchanged === true
@@ -153,7 +154,7 @@ export function holdingFooter(h: Pick<Holding, "sort" | "promoted" | "originals_
       : h.originals_unchanged === false
         ? "the original folder changed since the scan"
         : "originals never touched";
-  return `${n} items · ${moved} · ${orig}`;
+  return `${n} · ${moved} · ${orig}`;
 }
 
 /** The batch's state word: Promoted, Previewing or Waiting. */
@@ -191,8 +192,8 @@ export function routingLines(p: Pick<Preview, "routing">): { kind: "added" | "co
 export function mapFooter(m: LayoutMap): string {
   const mapped = m.folders.filter((f) => f.kind).length;
   const lost = m.files - m.accounted;
-  const index = lost === 0 ? `nothing lost against the original index (${m.accounted.toLocaleString("en-US")} of ${m.files.toLocaleString("en-US")})` : `${lost.toLocaleString("en-US")} files have no kind yet`;
-  return `${mapped} of ${m.folders.length} folders mapped · ${index}`;
+  const index = lost === 0 ? `nothing lost against the original index (${m.accounted.toLocaleString("en-US")} of ${m.files.toLocaleString("en-US")})` : `${counted(lost, "file has", "files have")} no kind yet`;
+  return `${mapped} of ${counted(m.folders.length, "folder")} mapped · ${index}`;
 }
 
 /** The one folder SY-104 asks about: the first that isn't mapped, by most files. */

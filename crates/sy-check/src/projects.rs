@@ -172,7 +172,7 @@ fn rule_for<'a>(layout: &'a Layout, path: &str) -> Option<&'a Rule> {
 }
 
 /// A baton the layout types: the `baton` subtype, or a project-typed `SESSION-STATE.md`.
-fn is_typed_baton(f: &sy_index::FileRow) -> bool {
+pub(crate) fn is_typed_baton(f: &sy_index::FileRow) -> bool {
     crate::batons::is_baton(&f.path)
         && (f.subtype.as_deref() == Some("baton") || f.node_type.as_deref() == Some("project"))
 }

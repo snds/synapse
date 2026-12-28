@@ -27,6 +27,7 @@ import type { BridgeKind } from "@/generated/BridgeKind";
 import type { SigninFlow } from "@/generated/SigninFlow";
 import { api } from "@/lib/engine";
 import { checkLines, overline, titleOf, waiting } from "@/lib/signin";
+import { counted } from "@/lib/remedy";
 
 /** How often the dialog asks where the sign-in stands; each ask moves it on. */
 const POLL_MS = 1000;
@@ -175,7 +176,7 @@ function Body({ flow }: { flow: SigninFlow }) {
             <FieldRow size="stacked" label="Your code" action={flow.code ? <FieldRowAction onClick={() => copy(flow.code!, "Code")}>Copy</FieldRowAction> : undefined}>
               {flow.code ?? "Waiting for the code…"}
             </FieldRow>
-            {flow.expires_in_s != null && <FieldRow size="stacked" label="Expires">{`In ${Math.round(flow.expires_in_s / 60)} minutes`}</FieldRow>}
+            {flow.expires_in_s != null && <FieldRow size="stacked" label="Expires">{`In ${counted(Math.round(flow.expires_in_s / 60), "minute")}`}</FieldRow>}
           </div>
           <Progress value={null} tone="live" aria-label="Waiting for the code to be entered" />
         </div>

@@ -3,6 +3,7 @@
 // runs them directly; Chrome.tsx draws them.
 import type { IconName } from "@unicron/ui";
 import { count3 } from "../status.ts";
+import { counted } from "../../lib/remedy.ts";
 
 export type Tab = "overview" | "skills" | "knowledge" | "harnesses";
 
@@ -101,7 +102,7 @@ export function tabOverline(tab: Tab, facts: { workspace?: string; skills?: numb
   switch (tab) {
     case "overview": return join(facts.workspace, "Overview");
     case "skills": return join("Skills", facts.skills !== undefined && count3(facts.skills));
-    case "knowledge": return join("Knowledge", facts.files !== undefined && `${count3(facts.files)} notes`);
+    case "knowledge": return join("Knowledge", facts.files !== undefined && counted(facts.files, "note"));
     case "harnesses": return join("Harnesses", facts.harnesses !== undefined && count3(facts.harnesses), !!facts.proposed && `${count3(facts.proposed)} proposed`);
   }
 }

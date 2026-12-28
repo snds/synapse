@@ -16,6 +16,7 @@ pub mod batons;
 pub mod change;
 pub mod changes;
 pub mod cleanup;
+pub mod decide;
 pub mod directions;
 pub mod facts;
 pub mod fixes;

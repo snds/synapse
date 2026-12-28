@@ -33,7 +33,8 @@ fn re(pattern: &str) -> Regex {
     Regex::new(pattern).expect("valid pattern")
 }
 
-static SUPERSEDED: LazyLock<Regex> = LazyLock::new(|| re(r"(?m)^superseded_by:\s*(.+)$"));
+pub(crate) static SUPERSEDED: LazyLock<Regex> =
+    LazyLock::new(|| re(r"(?m)^superseded_by:\s*(.+)$"));
 static STUB_LINE: LazyLock<Regex> =
     LazyLock::new(|| re(r"^\s*[-*#>\s]*(TODO|TBD|FIXME|PLACEHOLDER|XXX)\b\s*[:.\-]?\s*$"));
 static DESCRIPTION: LazyLock<Regex> = LazyLock::new(|| re(r"(?m)^description:\s*(.*)$"));
@@ -149,8 +150,8 @@ fn relations(text: &str) -> Vec<(String, String)> {
 
 /// The copies adopted from sources: each `mode: copy` entry's place in the workspace (a folder or
 /// a file) and the source it came from, as a person reads it (`source path@commit`).
-fn adopted_copies(snap: &Snapshot) -> Vec<(String, String)> {
-    let Ok(text) = std::fs::read_to_string(snap.root.join(sy_model::sources::FILE)) else {
+pub(crate) fn adopted_copies(root: &std::path::Path) -> Vec<(String, String)> {
+    let Ok(text) = std::fs::read_to_string(root.join(sy_model::sources::FILE)) else {
         return Vec::new();
     };
     // An unreadable lock is reported by `sources.lock`; nothing is a copy until it reads.
@@ -174,7 +175,7 @@ fn adopted_copies(snap: &Snapshot) -> Vec<(String, String)> {
 }
 
 /// The source a file was copied from, when it sits in an adopted copy.
-fn copied_from<'a>(copies: &'a [(String, String)], rel: &str) -> Option<&'a str> {
+pub(crate) fn copied_from<'a>(copies: &'a [(String, String)], rel: &str) -> Option<&'a str> {
     copies
         .iter()
         .find(|(place, _)| {
@@ -263,7 +264,7 @@ fn issue(
 }
 
 pub(crate) fn check(snap: &Snapshot, issues: &mut Vec<Issue>) {
-    let copies = adopted_copies(snap);
+    let copies = adopted_copies(&snap.root);
     // Every markdown file's text, read once (lossy, as the Python tools read it).
     let texts: BTreeMap<&str, String> = snap
         .files

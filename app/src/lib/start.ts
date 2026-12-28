@@ -4,6 +4,7 @@
 import type { SkeletonPart } from "../generated/SkeletonPart.ts";
 import type { StartCard } from "../generated/StartCard.ts";
 import type { StartOptions } from "../generated/StartOptions.ts";
+import { counted } from "./remedy.ts";
 
 /** A number as an index (`01`). */
 export const index = (n: number): string => String(n).padStart(2, "0");
@@ -26,7 +27,7 @@ export function evidence(c: StartCard): [string, string] {
 export function shared(o: StartOptions): string {
   const lightest = o.personas.find((p) => p.default)?.name;
   const { skills, connectors } = o.base;
-  const parts = [`AGENTS.md`, skills.length ? `${skills.length} skills (${skills.join(", ")})` : "", connectors.length ? `the ${connectors.join(" and ")} ${connectors.length === 1 ? "connector" : "connectors"}` : ""].filter(Boolean);
+  const parts = [`AGENTS.md`, skills.length ? `${counted(skills.length, "skill")} (${skills.join(", ")})` : "", connectors.length ? `the ${connectors.join(" and ")} ${connectors.length === 1 ? "connector" : "connectors"}` : ""].filter(Boolean);
   const all = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0];
   return `All include ${all}.${lightest ? ` Lightest: ${lightest}.` : ""}`;
 }

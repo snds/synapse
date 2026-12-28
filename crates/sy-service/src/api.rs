@@ -685,6 +685,37 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
                 .ok_or_else(|| failed(format!("no open issue {id}")))?;
             Ok(json!({"prompt": sy_plan::handoff::prompt(ix.root(), id, i)}))
         }
+        // A decision made in the app: an issue as a question with its choices (null when it isn't
+        // settled here), then the choice as one proposal to review.
+        "issue_question" | "issue_decide" => {
+            let id = param(&req.params, "id")?;
+            let ix = shared.index.lock().map_err(failed)?;
+            let cached = shared.checks.lock().map_err(failed)?.clone();
+            let checks = match cached {
+                Some(c) => c,
+                None => sy_check::run(&ix).map_err(failed)?,
+            };
+            let i = sy_plan::handoff::find(&checks, id)
+                .ok_or_else(|| failed(format!("no open issue {id}")))?;
+            if req.method == "issue_question" {
+                let q = sy_check::decide::question(&ix, i).map_err(failed)?;
+                return serde_json::to_value(q).map_err(failed);
+            }
+            let archive = sy_harness::steward::archive_dir(ix.layout(), ix.root());
+            let now = chrono::Local::now();
+            let today = now.format("%Y-%m-%d").to_string();
+            let picked = param(&req.params, "choice")?;
+            let plan = sy_check::decide::decide(&ix, i, picked, &archive, &today)
+                .map_err(|e| RpcError::new(RpcError::BAD_PARAMS, e))?;
+            drop(ix);
+            let store = shared
+                .store
+                .as_ref()
+                .ok_or_else(|| failed("this service keeps no proposals"))?;
+            let created = now.to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
+            let saved = store.save(&plan, &created).map_err(failed)?;
+            Ok(json!({"proposal": saved_json(&saved, true)}))
+        }
         "imports" => serde_json::to_value(shared.imports.list()).map_err(failed),
         "import_scores" => serde_json::to_value(shared.imports.scores()).map_err(failed),
         "import_prepare" => {

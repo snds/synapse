@@ -398,7 +398,7 @@ function GraphStage({ data, types, filters, selected, found, preview, onSelect, 
       tabIndex={0}
       role="application"
       aria-roledescription="3D graph"
-      aria-label={`Graph of ${data.nodes.length.toLocaleString()} files${flat ? ", flattened to a map" : " in 3D"}. Arrow keys turn, plus and minus zoom, F flattens, Home goes back to the start. The List view has the same information.`}
+      aria-label={`Graph of ${counted(data.nodes.length, "file")}${flat ? ", flattened to a map" : " in 3D"}. Arrow keys turn, plus and minus zoom, F flattens, Home goes back to the start. The List view has the same information.`}
       onKeyDown={onKey}
       className="absolute inset-0 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
     >

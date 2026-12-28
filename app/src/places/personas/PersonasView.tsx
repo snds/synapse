@@ -15,6 +15,7 @@ import { PersonaDialog } from "@/places/personas/PersonaDialog";
 import { DetailColumn, ListDetail, NothingChosen, useBlockInHead } from "@/shared/list-detail";
 import { ListRead } from "@/shared/list-states";
 import { PlaceHead } from "@/shared/PlaceHead";
+import { counted } from "@/lib/remedy";
 
 /** The letter a persona's row leads with, as drawn (A, B, C), by its place in the list. */
 const letter = (n: number) => String.fromCharCode(65 + (n % 26));
@@ -42,7 +43,7 @@ export function PersonasView() {
   const listPart = (
     <>
       <PlaceHead
-        overline={["Personas", personas.data && count3(list.length), accountCount !== undefined && `${count3(accountCount)} accounts`].filter(Boolean).join(" · ")}
+        overline={["Personas", personas.data && count3(list.length), accountCount !== undefined && counted(accountCount, "account")].filter(Boolean).join(" · ")}
         title="Personas"
         count={personas.data ? list.length : undefined}
         meta={personas.data ? (focused ? `Focus · ${focused.label}` : "No focus") : undefined}
@@ -66,7 +67,7 @@ export function PersonasView() {
                 render={<li />}
                 index={letter(n)}
                 title={p.label}
-                meta={`${count3(mine.length)} accounts · ${PUBLISH[p.conduct]}`}
+                meta={`${counted(mine.length, "account")} · ${PUBLISH[p.conduct]}`}
                 metaStyle="label"
                 status={p.id === focus.value ? "Active" : undefined}
                 selected={frame.split && chosen?.id === p.id}
