@@ -157,6 +157,32 @@ fn an_mcp_server_is_a_connection_and_another_server_json_is_not() {
 }
 
 #[test]
+fn a_hosted_connection_keeps_its_address() {
+    let manifest = |url: &str, kind: &str| {
+        format!(
+            r#"{{"$schema":"https://static.modelcontextprotocol.io/schemas/x/server.schema.json","name":"io.x/y","remotes":[{{"type":"{kind}","url":"{url}"}}]}}"#
+        )
+    };
+    let url = |text: &str, file: &str| look_at(&[(file, text)]).parts[0].url.clone();
+    let good = "https://mcp.example.com/mcp";
+    assert_eq!(
+        url(&manifest(good, "streamable-http"), "server.json").as_deref(),
+        Some(good)
+    );
+    for bad in [
+        "http://mcp.example.com/mcp",
+        "https://{tenant}.example.com/mcp",
+        "https://a:b@mcp.example.com/mcp",
+        "https://localhost/mcp",
+    ] {
+        assert_eq!(url(&manifest(bad, "streamable-http"), "server.json"), None);
+    }
+    assert_eq!(url(&manifest(good, "sse"), "server.json"), None);
+    let config = format!(r#"{{"mcpServers":{{"y":{{"type":"http","url":"{good}"}}}}}}"#);
+    assert_eq!(url(&config, ".mcp.json").as_deref(), Some(good));
+}
+
+#[test]
 fn a_companion_is_read_only_under_the_same_owner() {
     let readme = "```\nnpx skills add thesys/skills --skill openui\nnpx skills add -g other/pack\n```\nnpx skills add thesys/openui\n";
     assert_eq!(
@@ -241,6 +267,7 @@ fn cli() -> Part {
         path: ".".into(),
         from: None,
         published: Some("npm:@o/cli".into()),
+        url: None,
         commands: vec!["o".into()],
         licence: "MIT".into(),
     }
@@ -296,4 +323,10 @@ fn an_archived_quiet_or_retired_project_is_told() {
     }
     let retired = r#"{"version":"1.2.0","deprecated":"Use @o/new"}"#;
     assert_eq!(asked(vec![(CLI, retired), (HUB, LIVE)])[2], State::Warn);
+}
+
+#[test]
+fn a_repository_called_only_skills_takes_its_makers_name() {
+    assert_eq!(super::titled("anthropics", "skills"), "Anthropics skills");
+    assert_eq!(super::titled("thesysdev", "openui"), "openui");
 }

@@ -60,6 +60,9 @@ pub struct Part {
     /// Where it is published: `npm:<name>` or `pypi:<name>`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub published: Option<String>,
+    /// Where a hosted connection answers. One without it runs on this device.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
     /// The commands a tool adds.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub commands: Vec<String>,
@@ -147,6 +150,21 @@ pub struct Look {
     pub can_add: bool,
 }
 
+/// Repository names that say what is inside and not whose it is.
+const PLAIN: &[&str] = &[
+    "agents", "commands", "hooks", "mcp", "plugins", "prompts", "rules", "skills", "tools",
+];
+
+/// What a repository is called: its own name, with its maker's when that alone says little.
+fn titled(owner: &str, repo: &str) -> String {
+    if !PLAIN.contains(&repo.to_ascii_lowercase().as_str()) {
+        return repo.to_owned();
+    }
+    let mut c = owner.chars();
+    let first = c.next().map(|x| x.to_uppercase().to_string());
+    format!("{}{} {repo}", first.unwrap_or_default(), c.as_str())
+}
+
 /// Looks inside the repository or folder at `location`.
 pub fn look(location: &str, git_ref: Option<&str>, cx: &Context) -> Result<Look, String> {
     let at = Where::of(location, cx)?;
@@ -168,9 +186,8 @@ pub fn look(location: &str, git_ref: Option<&str>, cx: &Context) -> Result<Look,
         .title
         .clone()
         .or_else(|| {
-            home.as_deref()
-                .and_then(|h| h.split('/').nth(1))
-                .map(str::to_owned)
+            let (owner, repo) = home.as_deref()?.split_once('/')?;
+            Some(titled(owner, repo))
         })
         .unwrap_or_else(|| leaf(location.trim_end_matches('/')).to_owned());
     let own = licence::detect(&root, ".").spdx;
@@ -311,6 +328,7 @@ fn read_tree(root: &Path, from: Option<&str>, f: &mut Found) {
                 path: (*d).to_owned(),
                 from: None,
                 published: None,
+                url: None,
                 commands: Vec::new(),
                 licence: licence::detect(root, d).spdx,
             });
@@ -351,6 +369,9 @@ fn item(root: &Path, i: &Item, from: Option<&str>, f: &mut Found) {
         path: i.path.clone(),
         from: from.map(str::to_owned),
         published: None,
+        url: (kind == PartKind::Connection)
+            .then(|| only_url(&at))
+            .flatten(),
         commands: Vec::new(),
         licence: licence::detect(root, i.bytes_at()).spdx,
     });
@@ -481,6 +502,7 @@ fn npm(root: &Path, dir: &str, path: &str, f: &mut Found) {
         path: if dir.is_empty() { "." } else { dir }.to_owned(),
         from: None,
         published: Some(format!("npm:{name}")),
+        url: None,
         name,
         commands,
         // What the package states wins over the repository's: it is what ships in it.
@@ -543,6 +565,7 @@ fn python(root: &Path, dir: &str, path: &str, f: &mut Found) {
         path: if dir.is_empty() { "." } else { dir }.to_owned(),
         from: None,
         published: Some(format!("pypi:{name}")),
+        url: None,
         name,
         commands,
         licence: text("license").unwrap_or(detected),
@@ -573,9 +596,38 @@ fn server(root: &Path, dir: &str, path: &str, f: &mut Found) {
         path: path.to_owned(),
         from: None,
         published: None,
+        url: remote_url(&v),
         commands: Vec::new(),
         licence: licence::detect(root, if dir.is_empty() { "." } else { dir }).spdx,
     });
+}
+
+/// A hosted connection's address: https, on a named host, with nothing to fill in and no sign-in
+/// in it. Anything else isn't one an app can open for the person.
+fn hosted(url: &str) -> Option<String> {
+    let rest = url.strip_prefix("https://")?;
+    let host = rest.split('/').next()?;
+    let plain =
+        !rest.contains(['{', '}', '$', '@', '?', '#', '\\']) && !rest.contains(char::is_whitespace);
+    (plain && host.contains('.') && url.len() <= 2048).then(|| url.to_owned())
+}
+
+/// An MCP registry manifest's first hosted address.
+fn remote_url(v: &Value) -> Option<String> {
+    let remotes = v.get("remotes")?.as_array()?;
+    // The older `sse` way of answering is left out: apps speak the current one.
+    let mut now = remotes
+        .iter()
+        .filter(|r| r.get("type").and_then(Value::as_str) == Some("streamable-http"));
+    now.find_map(|r| hosted(r.get("url")?.as_str()?))
+}
+
+/// The address in a `.mcp.json` that lists one server. With several, no single one is the part's.
+fn only_url(file: &Path) -> Option<String> {
+    let v: Value = serde_json::from_str(&read(file)?).ok()?;
+    let servers = v.get("mcpServers").unwrap_or(&v).as_object()?;
+    let one = servers.values().next().filter(|_| servers.len() == 1)?;
+    hosted(one.get("url")?.as_str()?)
 }
 
 /// What a README says about keys, sign-ins and usage reports.

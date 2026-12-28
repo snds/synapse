@@ -632,3 +632,26 @@ fn the_repositorys_own_words_are_offered() {
     let got: Vec<&str> = got.iter().map(|p| p.text.as_str()).collect();
     assert_eq!(got, ["test first", "red green refactor"]);
 }
+
+#[test]
+fn each_of_many_skills_is_offered_by_its_name() {
+    let skill = |n: &str| format!("---\nname: {n}\ndescription: Does it.\n---\nGo.\n");
+    let (a, b) = (skill("frontend-design"), skill("pdf"));
+    let w = ws(&[
+        ("skills/frontend-design/SKILL.md", &a),
+        ("skills/pdf/SKILL.md", &b),
+    ]);
+    let seen = look::look(&w.what().location, None, &w.cx).unwrap();
+    let got = wording::offered(&seen, &Requests::default());
+    let got: Vec<_> = got
+        .iter()
+        .map(|p| (p.text.as_str(), p.strength, p.parts.len()))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            ("frontend design", Strength::Strong, 1),
+            ("pdf", Strength::Weak, 1)
+        ]
+    );
+}

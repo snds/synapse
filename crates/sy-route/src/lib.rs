@@ -345,6 +345,11 @@ impl Router {
     /// Reads a workspace's routing inputs. Never fails: a missing input routes nothing and is
     /// listed in `warnings`.
     pub fn load(root: &Path) -> Router {
+        Router::load_on(root, &sy_model::device::device_dir().unwrap_or_default())
+    }
+
+    /// [`Router::load`], with this device's folder given.
+    pub fn load_on(root: &Path, device: &Path) -> Router {
         let raw: Option<Value> = std::fs::read(root.join(REGISTRY))
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok());
@@ -370,7 +375,7 @@ impl Router {
             }
         };
 
-        let known = Known::load(root, &mut warnings);
+        let known = Known::on_device(root, device, &mut warnings);
         let mut skills = Vec::new();
         for (name, rec) in registry.skills.unwrap_or_default().0 {
             let path = rec
@@ -594,6 +599,20 @@ impl Router {
             .collect();
         let order = order::order(utterance, &skills, &here, known.stack(), &caller);
         self.integrated(plain, known, order)
+    }
+
+    /// What a request says by name about the integrations here and the workspace's skills.
+    pub fn said(&self, utterance: &str, project: &Project, caller: &Caller) -> Vec<order::Said> {
+        let Some(known) = &self.known else {
+            return Vec::new();
+        };
+        let (learned, caller) = known.learned(caller);
+        let here = known.here(utterance, project, &caller, &learned);
+        order::said(
+            utterance,
+            self.skills.iter().map(|s| s.name.as_str()),
+            &here,
+        )
     }
 
     /// The plain answers, changed to follow an order.

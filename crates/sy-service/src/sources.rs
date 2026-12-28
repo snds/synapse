@@ -1216,6 +1216,9 @@ pub fn call(
         | "integrations_update"
         | "integrations_hold"
         | "integrations_copies"
+        | "integrations_fit"
+        | "integrations_part"
+        | "integrations_answer"
         | "integrations_remove" => {
             let store = store.ok_or("this service keeps no proposals")?;
             let mut answer = paths.engine(&root, store.dir()).call(method, params)?;

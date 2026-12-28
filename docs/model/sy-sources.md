@@ -40,6 +40,9 @@ Every part keeps a copy, so an integration works without its source. A licensed 
 | `call <ws> integrations_update '{…}'` | `integrations_update` | proposes |
 | `call <ws> integrations_hold '{…}'` | `integrations_hold` | proposes |
 | `call <ws> integrations_copies` | `integrations_copies` | reads (downloads to this device) |
+| `call <ws> integrations_fit '{…}'` | `integrations_fit` | reads (notes what led, and corrections, on this device) |
+| `call <ws> integrations_answer '{…}'` | `integrations_answer` | reads (notes the answer on this device) |
+| `call <ws> integrations_part '{…}'` | `integrations_part` | reads |
 | `call <ws> integrations_remove '{…}'` | `integrations_remove` | proposes |
 | `connect <ws> <location> [--kind K] [--ref R]` | `sources_connect` | proposes |
 | `adopt <ws> <source> <item> [--link] [--place P]` | `adopt_preview` | reads (the gate) |
