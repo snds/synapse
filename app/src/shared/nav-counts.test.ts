@@ -24,7 +24,6 @@ const full: NavInput = {
     proposals: [1],
   },
   projects: [{ path: "07-projects/a/SESSION-STATE.md" }, { path: "07-projects/b/SESSION-STATE.md" }],
-  personas: [1, 2],
   agents: [{ id: "claude-code", label: "Claude Code", detected: true }, { id: "codex", label: "Codex", detected: false }, { id: "cursor", label: "Cursor", detected: true }],
   imports: [{ state: "scanned" }, { state: "written" }, { state: "failed" }],
   update: true,
@@ -33,7 +32,7 @@ const full: NavInput = {
 test("every count is what the app read", () => {
   const n = navCounts(full);
   // Checks counts checks that are yours (links.resolve, skills.spec), not their three issues.
-  assert.deepEqual(n.counts, { checks: 2, knowledge: 1900, skills: 3, personas: 2, projects: 2, imports: 2, harnesses: 2 });
+  assert.deepEqual(n.counts, { checks: 2, knowledge: 1900, skills: 3, projects: 2, imports: 2, harnesses: 2 });
   // Overview and History never have one.
   assert.equal("overview" in n.counts, false);
   assert.equal("history" in n.counts, false);

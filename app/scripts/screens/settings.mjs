@@ -1,5 +1,5 @@
-// Settings: every section. Three entries keep the names of sections that are places now
-// (Personas, Agent apps): their old addresses must still land, so they stay here.
+// Settings: every section. Some entries use older addresses (Personas, Agent apps), which must
+// still land.
 // One entry per screen or state; screens.mjs says what an entry holds and joins the places' lists.
 
 /** Script that waits until `test` (script text) is true, at most three seconds, and says whether it was. */
@@ -8,9 +8,9 @@ const until = (test) => `(async () => { for (let i = 0; i < 60; i++) { if (${tes
 const row = (words) => `[...document.querySelectorAll("[data-slot=settings-frame] button, [data-slot=settings-frame] a")].some((b) => b.offsetParent !== null && b.textContent.trim() === ${JSON.stringify(words)})`;
 
 export default [
-  // On a phone, Personas and Agents are reached from Settings, the top-right button's screen
-  // (cross-app decisions §8; Y-29): the walk fails if either row is missing.
-  { name: "Phone: Settings reaches Personas and Agents", route: "/settings", maxWidth: 599, open: `(async () => { if (!(await ${until(`${row("Personas")} && ${row("Agents")}`)})) throw new Error("Settings on a phone has no Personas or no Agents row"); return true; })()` },
+  // On a phone, Agents is reached from Settings, the top-right button's screen
+  // (cross-app decisions §8; Y-29): the walk fails if the row is missing.
+  { name: "Phone: Settings reaches Agents", route: "/settings", maxWidth: 599, open: `(async () => { if (!(await ${until(`${row("Agents")}`)})) throw new Error("Settings on a phone has no Agents row"); return true; })()` },
   // The frame (Y-29): the section list beside one section; on a phone the list, each section pushed.
   // On a desktop it opens on Workspace, the drawn Settings screen; on a phone the drawn Sources rows stand above the list.
   { name: "Settings: general", route: "/settings", sean: { area: "settings", screen: "frame", drawn: ["phone", "desktop"] } },
@@ -19,7 +19,7 @@ export default [
   { name: "Settings: Profile", route: "/settings?section=profile", sean: { area: "settings", screen: "profile" } },
   { name: "Settings: an agent app's sheet", route: "/settings?section=apps&app=claude-code" },
   { name: "Settings: a section for later", route: "/settings?section=plugins" },
-  { name: "Settings: Personas & access", route: "/settings?section=personas" },
+  { name: "Settings: Workspace, from the old Personas address", route: "/personas" },
   { name: "Settings: Identities & access, identities", route: "/settings?section=access" },
   { name: "Settings: Identities & access, rules and the tester", route: "/settings?section=access&tab=rules" },
   { name: "Settings: Identities & access, activity", route: "/settings?section=access&tab=activity" },

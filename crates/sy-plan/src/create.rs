@@ -1203,6 +1203,8 @@ pub fn build(spec: &Spec, date: &str) -> Result<Plan, String> {
         "model_version": sy_model::MODEL_VERSION,
         "id": node_id(&spec.id, "workspace.json"),
         "name": heading,
+        "class": if work { "employer" } else { "personal" },
+        "conduct": if work { "branch-pr-review" } else { "direct-commit" },
         "default_persona": if work { "work" } else { "personal" },
         "layout": layout["layout"],
         "exclude": layout["exclude"],

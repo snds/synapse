@@ -65,7 +65,7 @@ fn the_plan_reads_settings_and_keeps_defaults_for_what_does_not_read() {
     let who = Reader {
         device: "desk".to_owned(),
         surface: "tray",
-        persona: None,
+        class: None,
     };
     let set = |k: &str, v: Value| json!({"key": k, "scope": {"kind": "everywhere"}, "value": v});
     assert_eq!(Plan::from_prefs(&[], &who), Plan::default());

@@ -15,7 +15,7 @@ import { api, overviewQuery } from "@/lib/engine";
 import type { BackupChoice, BackupStatus, PrefEntry } from "@/lib/prefs";
 import { scopeWords, valueWords } from "@/lib/prefs-words";
 import { answerOf, buttonWords, doneWords, placeId, preset, yoursWords } from "@/lib/prefs-pick";
-import { usePersonas, usePrefs } from "@/components/settings/store";
+import { usePrefs } from "@/components/settings/store";
 
 /**
  * The workspace's backup of preferences, and whether it differs from this app's (D149; Sean,
@@ -36,7 +36,7 @@ const NAMES: Record<string, string> = {
   "appearance.theme": "Theme", "appearance.motion": "Motion", "region.language": "Language", "region.formats": "Formats from",
   "region.hour_cycle": "Clock", "region.first_day": "Week starts on", "region.units": "Measurements", "region.currency": "Currency",
   "region.time_zone": "Time zone", "region.extra": "Other regions", "profile.name": "Name", "profile.email": "Email",
-  "persona.focus": "Persona in focus", "notify.sync": "Notice when the workspace falls behind", "notify.approvals": "Notice for approvals",
+  "notify.sync": "Notice when the workspace falls behind", "notify.approvals": "Notice for approvals",
   "notify.upkeep": "Notice from upkeep", "notify.harness": "Notice when a harness run fails", "backup.workspace": "Backup in the workspace",
 };
 const nameOf = (e: PrefEntry) => NAMES[e.key] ?? e.key.replace(/[._]/g, " ");
@@ -56,10 +56,9 @@ export function PrefsQuestion() {
   // Every switch starts off: nothing the workspace brought applies unless you turn it on.
   const [taken, setTaken] = useState<Set<string>>(new Set());
   const name = workspaceName(overview.data?.workspace ?? "");
-  // Scopes read by name: the persona's label and "this device", never their ids.
-  const personas = usePersonas();
+  // Scopes read by name ("this device"), never their ids.
   const { ctx, entries: app } = usePrefs();
-  const names = { persona: (id: string) => personas.data?.find((p) => p.id === id)?.label, device: ctx.device };
+  const names = { device: ctx.device };
   const s = status.data;
   const shown = s ? [...s.missing, ...s.changed] : [];
   const choose = useMutation({

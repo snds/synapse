@@ -1,9 +1,10 @@
-//! Preferences with a scope (D149): one list of settings for every device, persona and surface.
+//! Preferences with a scope (D149): one list of settings for every device, class of workspace and
+//! surface.
 //!
 //! Each entry says what it sets (`key`), where it applies (`scope`) and its value. A device reads
 //! the whole list and picks, for each key, the most specific entry that matches it: this device,
-//! then this kind of surface (the desktop app, the tray, the CLI), then the persona in focus, then
-//! everywhere. So the list can travel between devices unchanged and each one still knows which
+//! then this kind of surface (the desktop app, the tray, the CLI), then the open workspace's class
+//! (personal or employer, D278), then everywhere. So the list can travel between devices unchanged and each one still knows which
 //! settings are its own. The app does that picking (`app/src/lib/prefs.ts`); the service only
 //! keeps the list.
 //!
@@ -14,9 +15,9 @@
 use serde_json::{Map, Value, json};
 use std::path::Path;
 
-/// The scopes an entry can have. `everywhere` has no id; the others name the persona, device or
+/// The scopes an entry can have. `everywhere` has no id; the others name the class, device or
 /// surface they apply to.
-const KINDS: [&str; 4] = ["everywhere", "persona", "device", "surface"];
+const KINDS: [&str; 4] = ["everywhere", "class", "device", "surface"];
 
 /// The largest value one entry may hold, as JSON. Preferences are small; anything bigger belongs
 /// in a file of the workspace.
@@ -63,6 +64,65 @@ pub fn entries(saved: &Map<String, Value>) -> Vec<Value> {
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default()
+}
+
+/// The list with every persona's entries moved to its workspace class (D278). `classes` says what
+/// each persona's id was. Two personas of one class with a value for the same key: the one set
+/// last stands, and a class's own entry stands over both. Which persona was in focus is dropped,
+/// since the open workspace says it now. Doing it again changes nothing.
+pub fn by_class(list: &[Value], classes: &Map<String, Value>) -> Vec<Value> {
+    let old = |e: &Value| e["scope"]["kind"] == "persona";
+    let mut out: Vec<Value> = list
+        .iter()
+        .filter(|e| !old(e) && e["key"] != "persona.focus")
+        .cloned()
+        .collect();
+    let mut moved: Vec<Value> = list.iter().filter(|e| old(e)).cloned().collect();
+    moved.sort_by_key(|e| std::cmp::Reverse(e["at"].as_u64().unwrap_or(0)));
+    for mut e in moved {
+        let class = match e["scope"]["id"].as_str() {
+            Some(c @ ("personal" | "employer")) => json!(c),
+            Some("work") if !classes.contains_key("work") => json!("employer"),
+            Some(id) => match classes.get(id) {
+                Some(c) => c.clone(),
+                None => continue,
+            },
+            None => continue,
+        };
+        e["scope"] = json!({"kind": "class", "id": class});
+        if !out
+            .iter()
+            .any(|o| o["key"] == e["key"] && o["scope"] == e["scope"])
+        {
+            out.push(e);
+        }
+    }
+    out
+}
+
+/// The class of the persona this device was focused on, before workspaces had one.
+fn focused(list: &[Value], device: &str, classes: &Map<String, Value>) -> Option<String> {
+    let who = Reader {
+        device: device.to_owned(),
+        surface: "desktop",
+        class: None,
+    };
+    let id = resolve(list, "persona.focus", &who)?.as_str()?;
+    Some(classes.get(id)?.as_str()?.to_owned())
+}
+
+/// Moves this device's preferences from personas to classes, once. Answers the class of the
+/// persona that was in focus, for the open workspace's first setting.
+pub fn carry_over(classes: &Map<String, Value>) -> Result<Option<String>, String> {
+    let mut saved = read()?;
+    let was = entries(&saved);
+    let focus = focused(&was, &crate::profile::current().device, classes);
+    let now = by_class(&was, classes);
+    if now != was {
+        saved.insert("prefs".to_owned(), Value::Array(now));
+        save(&saved)?;
+    }
+    Ok(focus)
 }
 
 /// Sets or clears one key in one scope, keeping every other entry. `value: None` removes the
@@ -122,43 +182,39 @@ pub fn current() -> Vec<Value> {
     read().map(|s| entries(&s)).unwrap_or_default()
 }
 
-/// Who reads a preference: a device, a surface and the persona in focus, as in
+/// Who reads a preference: a device, a surface and the open workspace's class, as in
 /// `app/src/lib/prefs.ts`.
 #[derive(Debug, Clone)]
 pub struct Reader {
     pub device: String,
     pub surface: &'static str,
-    pub persona: Option<String>,
+    pub class: Option<String>,
 }
 
 impl Reader {
-    /// The tray service on this device, with the persona this device is focused on.
-    pub fn service(list: &[Value], device: String) -> Reader {
-        let mut r = Reader {
+    /// The tray service on this device, with the class of the workspace it has open.
+    pub fn service(device: String) -> Reader {
+        Reader {
             device,
             surface: "tray",
-            persona: None,
-        };
-        r.persona = resolve(list, "persona.focus", &r)
-            .and_then(Value::as_str)
-            .map(str::to_owned);
-        r
+            class: crate::workspaces::open_class(),
+        }
     }
 }
 
 /// The value `who` sees for `key`, the same pick the app makes (`resolve` in
-/// `app/src/lib/prefs.ts`): this device's own entry, then the surface's, the persona's, then
+/// `app/src/lib/prefs.ts`): this device's own entry, then the surface's, the class's, then
 /// everywhere's. `None`: nothing is set, so the default applies.
 pub fn resolve<'a>(list: &'a [Value], key: &str, who: &Reader) -> Option<&'a Value> {
     let mine: Vec<&Value> = list
         .iter()
         .filter(|e| e.get("key").and_then(Value::as_str) == Some(key))
         .collect();
-    for kind in ["device", "surface", "persona", "everywhere"] {
+    for kind in ["device", "surface", "class", "everywhere"] {
         let id = match kind {
             "device" => Some(who.device.as_str()),
             "surface" => Some(who.surface),
-            "persona" => who.persona.as_deref(),
+            "class" => who.class.as_deref(),
             _ => None,
         };
         let hit = mine.iter().find(|e| {
@@ -283,7 +339,12 @@ pub fn sync_started(root: &Path) -> Result<bool, String> {
 pub fn backup_entries(root: &Path) -> Option<Vec<Value>> {
     let text = std::fs::read_to_string(root.join(BACKUP)).ok()?;
     let v: Value = serde_json::from_str(&text).ok()?;
-    v.get("entries").and_then(Value::as_array).cloned()
+    let list = v.get("entries").and_then(Value::as_array)?;
+    // A backup from before workspaces had a class still names personas.
+    let classes = sy_access::daemon::data_dir()
+        .map(|a| crate::workspaces::identity_classes(&a, root))
+        .unwrap_or_default();
+    Some(by_class(list, &classes))
 }
 
 /// The backup's entries this app lacks (no entry for that key and scope) and those it holds
@@ -610,20 +671,45 @@ mod tests {
     }
 
     #[test]
+    fn a_personas_preferences_become_its_class_s() {
+        let classes = json!({"pat": "personal", "acme-pat": "employer", "client-pat": "employer"});
+        let classes = classes.as_object().unwrap();
+        let at = |id: &str, value: Value, at: u64| json!({"key": "notify.sync", "scope": {"kind": "persona", "id": id}, "value": value, "at": at});
+        let list = vec![
+            entry("notify.sync", "everywhere", json!(true)),
+            at("acme-pat", json!(false), 5),
+            at("client-pat", json!(true), 9),
+            at("someone-gone", json!(true), 9),
+            json!({"key": "persona.focus", "scope": {"kind": "device", "id": "desk"}, "value": "acme-pat"}),
+        ];
+        let now = by_class(&list, classes);
+        assert_eq!(now.len(), 2, "{now:?}");
+        assert_eq!(now[1]["scope"], json!({"kind": "class", "id": "employer"}));
+        assert_eq!(now[1]["value"], json!(true), "set last");
+        assert_eq!(by_class(&now, classes), now, "again changes nothing");
+        assert_eq!(focused(&list, "desk", classes).as_deref(), Some("employer"));
+        assert_eq!(focused(&list, "laptop", classes), None);
+        assert!(scope(Some(&json!({"kind": "persona", "id": "pat"}))).is_err());
+    }
+
+    #[test]
     fn the_service_picks_the_most_specific_entry_as_the_app_does() {
         let scoped = |kind: &str, id: &str, value: Value| json!({"key": "notify.approvals", "scope": {"kind": kind, "id": id}, "value": value});
         let list = vec![
             entry("notify.approvals", "everywhere", json!(true)),
-            scoped("persona", "work", json!(false)),
-            json!({"key": "persona.focus", "scope": {"kind": "device", "id": "desk"}, "value": "work"}),
+            scoped("class", "employer", json!(false)),
         ];
-        let desk = Reader::service(&list, "desk".to_owned());
-        assert_eq!(desk.persona.as_deref(), Some("work"));
+        let reader = |device: &str, class: &str| Reader {
+            device: device.to_owned(),
+            surface: "tray",
+            class: Some(class.to_owned()),
+        };
+        let desk = reader("desk", "employer");
         assert_eq!(
             resolve(&list, "notify.approvals", &desk),
             Some(&json!(false))
         );
-        let laptop = Reader::service(&list, "laptop".to_owned());
+        let laptop = reader("laptop", "personal");
         assert_eq!(
             resolve(&list, "notify.approvals", &laptop),
             Some(&json!(true))

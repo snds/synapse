@@ -4,13 +4,13 @@ import { test } from "node:test";
 import { applyChoice, differences, entryAt, putEntry, resolve, type PrefContext, type PrefEntry } from "./prefs.ts";
 import { effective, fromRegion, REGION_DEFAULTS } from "./region.ts";
 
-const laptop: PrefContext = { device: "laptop", surface: "desktop", persona: "work" };
+const laptop: PrefContext = { device: "laptop", surface: "desktop", class: "employer" };
 
 test("the most specific matching scope wins", () => {
   let list: PrefEntry[] = [];
   list = putEntry(list, "appearance.theme", { kind: "everywhere" }, "light");
   assert.equal(resolve(list, "appearance.theme", laptop, "system").value, "light");
-  list = putEntry(list, "appearance.theme", { kind: "persona", id: "work" }, "dark");
+  list = putEntry(list, "appearance.theme", { kind: "class", id: "employer" }, "dark");
   assert.equal(resolve(list, "appearance.theme", laptop, "system").value, "dark");
   list = putEntry(list, "appearance.theme", { kind: "device", id: "laptop" }, "system");
   const r = resolve(list, "appearance.theme", laptop, "light");
@@ -19,10 +19,10 @@ test("the most specific matching scope wins", () => {
   assert.equal(r.overrides.length, 2);
 });
 
-test("another device's or persona's entry never applies here", () => {
+test("another device's or class's entry never applies here", () => {
   let list: PrefEntry[] = [];
   list = putEntry(list, "appearance.theme", { kind: "device", id: "desk" }, "dark");
-  list = putEntry(list, "appearance.theme", { kind: "persona", id: "personal" }, "light");
+  list = putEntry(list, "appearance.theme", { kind: "class", id: "personal" }, "light");
   const r = resolve(list, "appearance.theme", laptop, "system");
   assert.equal(r.value, "system");
   assert.equal(r.from, null);
@@ -101,23 +101,10 @@ test("a stored preference reads in the screen's words, never as a raw value or i
   assert.equal(valueWords("region.language", "de-DE"), "German (Germany)");
   assert.equal(valueWords("notify.sync", true), "On");
   assert.equal(scopeWords({ kind: "everywhere" }), "Everywhere");
-  assert.equal(scopeWords({ kind: "persona", id: "p-1" }, { persona: (id) => (id === "p-1" ? "Work" : undefined) }), "Only for Work");
-  assert.equal(scopeWords({ kind: "persona", id: "p-9" }), "Only for one persona");
+  assert.equal(scopeWords({ kind: "class", id: "employer" }), "Only in employer workspaces");
   assert.equal(scopeWords({ kind: "device", id: "mac-1" }, { device: "mac-1" }), "Only on this device");
   assert.equal(scopeWords({ kind: "device", id: "mac-2" }, { device: "mac-1" }), "Only on another device");
   assert.equal(scopeWords({ kind: "surface", id: "tray" }), "Only in the menu bar");
-});
-
-test("a persona's colour reads as its swatch's own name; rose is Plum (Synapse 11)", async () => {
-  const { PERSONA_COLOR_WORDS } = await import("./prefs-words.ts");
-  assert.deepEqual(PERSONA_COLOR_WORDS, { blue: "Blue", green: "Green", amber: "Orange", violet: "Violet", rose: "Plum" });
-});
-
-test("the persona detail names its colour with the menu's words, so one colour has one name", async () => {
-  const { readFileSync } = await import("node:fs");
-  const view = readFileSync(new URL("../places/personas/PersonasView.tsx", import.meta.url), "utf8");
-  assert.match(view, /label="Colour">\{PERSONA_COLOR_WORDS\[p\.color\]/);
-  assert.doesNotMatch(view, /"Rose"|"Amber"/);
 });
 
 test("a pick takes only the named settings: the theme, and English stays", () => {

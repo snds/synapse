@@ -214,14 +214,14 @@ fn checker(
 
 /// A native notification for one of the service's events, when Settings allows (items 5, 14):
 /// its switch in Settings → Notifications is on and it isn't quiet hours, for this device, the
-/// tray and the persona in focus. Without details by default, and always while locked (T3).
+/// tray and the open workspace's class. Without details by default, and always while locked (T3).
 fn notify(shared: &Shared, kind: &str, data: &serde_json::Value) {
     // Paused from the tray: the tray still shows what waits; nothing taps you on the shoulder.
     if !sy_service::settings::flag("notifications", true) || sy_service::pause::active() {
         return;
     }
     let prefs = sy_service::prefs::current();
-    let who = sy_service::prefs::Reader::service(&prefs, sy_service::profile::current().device);
+    let who = sy_service::prefs::Reader::service(sy_service::profile::current().device);
     let now = {
         use chrono::Timelike;
         let t = chrono::Local::now();
@@ -320,6 +320,7 @@ fn run() -> Result<(), String> {
         return Ok(());
     };
     let settings = Settings::load()?;
+    workspace_classes(&data, &settings);
     let name = settings
         .workspace
         .file_name()
@@ -335,6 +336,23 @@ fn run() -> Result<(), String> {
         event_loop
     };
     tray_loop(event_loop, settings, name, &api_path)
+}
+
+/// Gives each workspace what it's used for, once, from what was set up before workspaces had a
+/// class, and moves the preferences that followed a persona (D278). A failure is said and changes
+/// nothing: it's tried again at the next start.
+fn workspace_classes(data: &Path, settings: &Settings) {
+    use sy_service::{prefs, workspaces};
+    let Some(access) = sy_access::daemon::data_dir() else {
+        return;
+    };
+    let open = &settings.workspace;
+    let done = prefs::carry_over(&workspaces::identity_classes(&access, open)).and_then(|focus| {
+        workspaces::seed(&access, &data.join("settings.json"), open, focus.as_deref())
+    });
+    if let Err(e) = done {
+        eprintln!("sy-service: what each workspace is used for: {e}");
+    }
 }
 
 fn tray_loop(

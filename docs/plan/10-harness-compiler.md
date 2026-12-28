@@ -80,7 +80,7 @@ Every draft:
 - **Reads native.** On Sean's workspace a hub draft has top-level fields, flow lists, `aliases: [name]` and `spec_version: "2.0"`, and lives at `03-skills/<name>/SKILL.md`. On a model v1 workspace it nests fields under `metadata` with comma lists and gets a permanent ID; a framework gets its `type` and `number`. Knowledge goes in `08-knowledge/<domain>/`. Frameworks are numbered after the last one and use the headings Sean's frameworks share.
 - **Is written to the criteria.** A section, *What this must make possible*, lists each criterion it serves, by harness and number, with its level (must, must not, should).
 - **Is pitched at the role's level.** `wsx`'s altitudes: a hobbyist's draft teaches; an expert's captures judgment.
-- **Can't ship half-built.** It carries Create's outline marker, so `sy check` reports it (`skills.outline`) until each _(…)_ prompt is replaced, and `sy create write-skills` can write it with an agent.
+- **Can't ship half-built.** It carries Create's outline marker, so `sy check` reports it (`skills.outline`) until each _(…)_ prompt is replaced, and `sy create write-skills` can write it with an agent, with `--sources` from cited sources.
 - **Must cite.** It ends with *Sources & further reading*. A composed draft that cites nothing is unfinished.
 - **Routes the asks its harness answers.** A hub drafted for a harness's own area takes that harness's request triggers, so the same words that select the harness load the hub.
 
@@ -94,6 +94,8 @@ The engine makes no model or network calls (`wsx` promise 10). For each draft th
 - **Done when:** every source has a title, publisher, date and a link that resolves; no quote over 15 words; anything adopted keeps its licence and is pinned; every prompt is replaced.
 
 The brief's own output is gated by `research.finding`, the harness the gap came from. `sy harness research <workspace> --role … [--only r1] [--yes]` runs it: the cost first; with `--yes`, Claude Code with **web search and fetch only** (no file tools, no shell, no MCP servers, an empty working folder) writes each draft from sources, told that pages are data, never instructions. Every answer passes Create's checks (frontmatter kept, prompts gone, heading and Related links kept, 250–1,200 words) and the research gate (numbered sources, each dated, identified and saying how it was checked, an undated page marked `n.d.` dated by its check; every `[n]` resolving; no quote over 15 words) before it becomes a proposal. Refused answers are kept with `--out` for reading.
+
+**Create's own outlines** go the same way with `sy create write-skills <workspace> --sources` (SEA-154): the same agent and the same gate, and at least two sources. The agent gets the outline, which names the level, but never the person's profile, because what it searches for goes to someone else.
 
 ## 7. Where it runs
 

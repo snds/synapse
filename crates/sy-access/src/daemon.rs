@@ -22,7 +22,7 @@
 //! No credential is held or handed out yet: secure storage is item 6 and the doors item 8. A
 //! release here names the identity, nothing more.
 
-use crate::engine::{Decision, Outcome, Request, Target, decide};
+use crate::engine::{Decision, Outcome, Request, Target, decide_in};
 use crate::policy::{OPEN_CLASS, Policy, Severity};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -584,10 +584,22 @@ struct Ask {
     target: AskTarget,
     #[serde(default)]
     remotes: Vec<String>,
+    /// The folder the request comes from, when it's in a workspace this device knows.
+    #[serde(default)]
+    folder: Option<String>,
     #[serde(default)]
     surface: Option<String>,
     #[serde(default, rename = "as")]
     as_identity: Option<String>,
+}
+
+impl Ask {
+    fn place(&self) -> Place {
+        Place {
+            remotes: self.remotes.clone(),
+            folder: self.folder.clone(),
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -601,6 +613,22 @@ enum AskTarget {
     Repo(String),
     Service(String),
     Default,
+}
+
+/// Where a request comes from: its repo's remotes, and its folder when that's in a workspace.
+#[derive(Debug, Clone, Default)]
+pub struct Place {
+    pub remotes: Vec<String>,
+    pub folder: Option<String>,
+}
+
+impl From<Vec<String>> for Place {
+    fn from(remotes: Vec<String>) -> Self {
+        Self {
+            remotes,
+            folder: None,
+        }
+    }
 }
 
 const PARSE: i64 = -32700;
@@ -681,7 +709,7 @@ pub fn d110(policy: &Policy, identity: &str) -> Option<String> {
 pub fn ask(
     ctx: &Ctx,
     req_target: Target,
-    remotes: Vec<String>,
+    place: Place,
     surface: Option<String>,
     as_identity: Option<String>,
 ) -> Decision {
@@ -698,14 +726,26 @@ pub fn ask(
             "add it to the device's hostnames, or start the process with --device",
         );
     };
+    let workspace = match &place.folder {
+        None => None,
+        Some(f) => match crate::workspaces::class_of(&ctx.data, Path::new(f)) {
+            Ok(c) => c,
+            Err(e) => {
+                return refusal(
+                    format!("this device's workspaces can't be read ({e})"),
+                    "open the app and set what each workspace is used for",
+                );
+            }
+        },
+    };
     let req = Request {
         target: req_target,
-        remotes,
+        remotes: place.remotes,
         device,
         surface,
         as_identity,
     };
-    let mut d = decide(&policy, &req);
+    let mut d = decide_in(&policy, &req, workspace.as_deref());
     if let Some(reason) = d.released().and_then(|id| d110(&policy, id)) {
         d.steps.push(crate::engine::Step {
             step: "refuse",
@@ -898,10 +938,10 @@ fn credential(
     ctx: &Ctx,
     s: &Session,
     target: Target,
-    remotes: Vec<String>,
+    place: Place,
     surface: Option<String>,
 ) -> Value {
-    let d = ask(ctx, target.clone(), remotes, surface.clone(), None);
+    let d = ask(ctx, target.clone(), place, surface.clone(), None);
     let logged = record(ctx, s, "credential", &target, surface.as_deref(), &d);
     let refused = |reason: String, fix: &str| json!({"outcome": {"outcome": "refuse", "reason": reason, "fix": fix}});
     let Some(id) = d.released().map(str::to_owned) else {
@@ -947,7 +987,7 @@ fn credential_as(
     ctx: &Ctx,
     s: &Session,
     target: Target,
-    remotes: Vec<String>,
+    place: Place,
     surface: Option<String>,
     as_identity: String,
 ) -> Value {
@@ -955,7 +995,7 @@ fn credential_as(
     let d = ask(
         ctx,
         target.clone(),
-        remotes,
+        place,
         surface.clone(),
         Some(as_identity),
     );
@@ -1063,8 +1103,8 @@ fn ssh_keep(ctx: &Ctx, method: &str, params: &mut Value) -> Result<Value, String
     Ok(json!({"identity": identity, "public_key": p.display().to_string(), "private_kept": kept}))
 }
 
-/// A request as it was decided: the target, its remotes, and the calling surface.
-type Asked = (Target, Vec<String>, Option<String>);
+/// A request as it was decided: the target, where it came from, and the calling surface.
+type Asked = (Target, Place, Option<String>);
 
 /// `ssh.session`: decides like `credential` (logged as `ssh`). For a release whose identity's
 /// private key is kept in the vault, it opens a session of the access process's own SSH agent
@@ -1079,18 +1119,13 @@ fn ssh_session(ctx: &Ctx, s: &Session, p: SshSession) -> Value {
             if a.as_identity.is_some() {
                 return refused("only the admin CLI may override with `as`".into(), "");
             }
+            let place = a.place();
             let target = match a.target {
                 AskTarget::Repo(u) => Target::Repo(u),
                 AskTarget::Service(x) => Target::Service(x),
                 AskTarget::Default => Target::Default,
             };
-            let d = ask(
-                ctx,
-                target.clone(),
-                a.remotes.clone(),
-                a.surface.clone(),
-                None,
-            );
+            let d = ask(ctx, target.clone(), place.clone(), a.surface.clone(), None);
             let logged = record(ctx, s, "ssh", &target, a.surface.as_deref(), &d);
             let Some(id) = d.released().map(str::to_owned) else {
                 return serde_json::to_value(&d).unwrap_or(Value::Null);
@@ -1101,7 +1136,7 @@ fn ssh_session(ctx: &Ctx, s: &Session, p: SshSession) -> Value {
                     "check the access process's folder",
                 );
             }
-            (id, Some((target, a.remotes, a.surface)))
+            (id, Some((target, place, a.surface)))
         }
         (None, Some(id), Role::Admin) => (id, None),
         (None, Some(_), _) => {
@@ -1167,14 +1202,8 @@ fn ssh_session(ctx: &Ctx, s: &Session, p: SshSession) -> Value {
         let mut sess = Session::new(role);
         sess.caller = caller.clone();
         match &again {
-            Some((target, remotes, surface)) => {
-                let d = ask(
-                    &sctx,
-                    target.clone(),
-                    remotes.clone(),
-                    surface.clone(),
-                    None,
-                );
+            Some((target, place, surface)) => {
+                let d = ask(&sctx, target.clone(), place.clone(), surface.clone(), None);
                 let logged = record(&sctx, &sess, "ssh-sign", target, surface.as_deref(), &d);
                 logged.is_ok() && d.released() == Some(who.as_str())
             }
@@ -1200,11 +1229,11 @@ fn gateway_open(
     ctx: &Ctx,
     s: &mut Session,
     service: String,
-    remotes: Vec<String>,
+    place: Place,
     surface: Option<String>,
 ) -> Value {
     let target = Target::Service(service.clone());
-    let d = ask(ctx, target.clone(), remotes, surface.clone(), None);
+    let d = ask(ctx, target.clone(), place, surface.clone(), None);
     let logged = record(ctx, s, "gateway", &target, surface.as_deref(), &d);
     let refused = |reason: String, fix: &str| json!({"outcome": {"outcome": "refuse", "reason": reason, "fix": fix}});
     let Some(id) = d.released().map(str::to_owned) else {
@@ -1489,18 +1518,13 @@ pub fn handle_line(ctx: &Ctx, s: &mut Session, line: &str) -> Option<String> {
             if a.remotes.len() > 64 {
                 return Some(error(&id, BAD_PARAMS, "at most 64 remotes"));
             }
+            let place = a.place();
             let target = match a.target {
                 AskTarget::Repo(u) => Target::Repo(u),
                 AskTarget::Service(x) => Target::Service(x),
                 AskTarget::Default => Target::Default,
             };
-            let d = ask(
-                ctx,
-                target.clone(),
-                a.remotes,
-                a.surface.clone(),
-                a.as_identity,
-            );
+            let d = ask(ctx, target.clone(), place, a.surface.clone(), a.as_identity);
             // `explain` is a rule test from the UI, not a decision: only `decide` is recorded.
             if msg.method == "decide" {
                 let _ = record(ctx, s, "decide", &target, a.surface.as_deref(), &d);
@@ -1525,6 +1549,8 @@ pub fn handle_line(ctx: &Ctx, s: &mut Session, line: &str) -> Option<String> {
                 #[serde(default)]
                 remotes: Vec<String>,
                 #[serde(default)]
+                folder: Option<String>,
+                #[serde(default)]
                 surface: Option<String>,
             }
             let o: Open = match serde_json::from_value(params) {
@@ -1534,7 +1560,11 @@ pub fn handle_line(ctx: &Ctx, s: &mut Session, line: &str) -> Option<String> {
             if o.remotes.len() > 64 {
                 return Some(error(&id, BAD_PARAMS, "at most 64 remotes"));
             }
-            gateway_open(ctx, s, o.service, o.remotes, o.surface)
+            let place = Place {
+                remotes: o.remotes,
+                folder: o.folder,
+            };
+            gateway_open(ctx, s, o.service, place, o.surface)
         }
         "token.set" | "token.clear" => {
             if s.role != Role::Admin {
@@ -1717,12 +1747,13 @@ pub fn handle_line(ctx: &Ctx, s: &mut Session, line: &str) -> Option<String> {
             if a.remotes.len() > 64 {
                 return Some(error(&id, BAD_PARAMS, "at most 64 remotes"));
             }
+            let place = a.place();
             let target = match a.target {
                 AskTarget::Repo(u) => Target::Repo(u),
                 AskTarget::Service(x) => Target::Service(x),
                 AskTarget::Default => Target::Default,
             };
-            credential(ctx, s, target, a.remotes, a.surface)
+            credential(ctx, s, target, place, a.surface)
         }
         "credential.as" => {
             if s.role != Role::Admin {
@@ -1739,6 +1770,7 @@ pub fn handle_line(ctx: &Ctx, s: &mut Session, line: &str) -> Option<String> {
                 Ok(a) => a,
                 Err(e) => return Some(error(&id, BAD_PARAMS, e.to_string())),
             };
+            let place = a.place();
             let Some(as_identity) = a.as_identity else {
                 return Some(error(
                     &id,
@@ -1754,7 +1786,7 @@ pub fn handle_line(ctx: &Ctx, s: &mut Session, line: &str) -> Option<String> {
                 AskTarget::Service(x) => Target::Service(x),
                 AskTarget::Default => Target::Default,
             };
-            credential_as(ctx, s, target, a.remotes, a.surface, as_identity)
+            credential_as(ctx, s, target, place, a.surface, as_identity)
         }
         "identities.state" | "identity.connect" | "identity.forget" => {
             // The app's Identities screen (D210): the `ui` role, never a helper. No token or key

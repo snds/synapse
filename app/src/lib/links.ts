@@ -22,9 +22,9 @@ const SHOWS: Record<string, string[]> = {
   projects: ["project", "item"],
   // A harness, one of its runs, or a change to one under review (`tab=review&proposal=…`).
   harnesses: ["tab", "harness", "run", "proposal", "show"],
-  // Agent apps and personas are places now; the two older forms still open (the router sends them on).
+  // The older forms (`apps`, `personas`) still open: the router sends them on.
   agents: ["app"],
-  personas: ["persona"],
+  personas: [],
   apps: ["app"],
   settings: ["section", "app", "tab", "details"],
   search: ["q", "kind"],

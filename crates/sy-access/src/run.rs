@@ -13,7 +13,7 @@
 //! References live in the environment for now. A per-project file of them (the access plan's
 //! `[run.<tool>]`) is for later.
 
-use crate::engine::{Request, Target, decide};
+use crate::engine::{Request, Target, decide_in};
 use crate::policy::{Policy, is_slug};
 use crate::signin::Secret;
 use std::path::Path;
@@ -61,6 +61,7 @@ pub fn target_for(
     device: &str,
     identity: &str,
     remotes: &[String],
+    workspace: Option<&str>,
 ) -> Result<Target, String> {
     let mut services: Vec<&str> = policy
         .routes
@@ -76,7 +77,7 @@ pub fn target_for(
         .chain(std::iter::once(Target::Default));
     let mut first_answer = None;
     for target in candidates {
-        let d = decide(
+        let d = decide_in(
             policy,
             &Request {
                 target: target.clone(),
@@ -85,6 +86,7 @@ pub fn target_for(
                 surface: Some("terminal".into()),
                 as_identity: None,
             },
+            workspace,
         );
         if d.released() == Some(identity) {
             return Ok(target);
@@ -130,15 +132,26 @@ pub fn resolve(
         format!("no device in the policy has this machine's hostname ({hostname})")
     })?;
     let remotes = crate::policy::remotes_in(cwd).unwrap_or_default();
+    let workspace = crate::workspaces::class_of(data, cwd)?;
     let mut out = vec![];
     for r in refs {
-        let target = target_for(&policy, &device, &r.identity, &remotes)
-            .map_err(|e| format!("{}: {e}", r.var))?;
-        let params = serde_json::json!({
-            "target": target,
-            "remotes": remotes,
-            "surface": "terminal",
-        });
+        let target = target_for(
+            &policy,
+            &device,
+            &r.identity,
+            &remotes,
+            workspace.as_deref(),
+        )
+        .map_err(|e| format!("{}: {e}", r.var))?;
+        let params = crate::workspaces::with_folder(
+            serde_json::json!({
+                "target": target,
+                "remotes": remotes,
+                "surface": "terminal",
+            }),
+            data,
+            cwd,
+        );
         match crate::doors::ask(data, "run", params) {
             crate::doors::Answer::Release {
                 identity, token, ..

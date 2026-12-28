@@ -168,8 +168,27 @@ pub fn classify(policy: &Policy, repos: &[RepoRef]) -> Result<Option<String>, St
     }
 }
 
-/// Decides one request. Pure: the same policy and request always give the same decision.
+/// The class that holds for a repo in a workspace: the stricter of the two (D282). Err: they are
+/// two different walled classes, and nothing may serve both.
+pub fn stricter(repo: Option<String>, workspace: Option<&str>) -> Result<Option<String>, String> {
+    match (repo, workspace) {
+        (r, None) => Ok(r),
+        (None, Some(w)) => Ok(Some(w.to_owned())),
+        (Some(r), Some(w)) if r == w || w == OPEN_CLASS => Ok(Some(r)),
+        (Some(r), Some(w)) if r == OPEN_CLASS => Ok(Some(w.to_owned())),
+        (Some(r), Some(w)) => Err(format!("its remotes are {r} and its workspace is {w}")),
+    }
+}
+
+/// Decides one request from outside any workspace. Pure: the same policy and request always give
+/// the same decision.
 pub fn decide(policy: &Policy, req: &Request) -> Decision {
+    decide_in(policy, req, None)
+}
+
+/// Decides one request made in a workspace of class `workspace` ([`crate::workspaces`]). None:
+/// not in a workspace.
+pub fn decide_in(policy: &Policy, req: &Request, workspace: Option<&str>) -> Decision {
     let mut t = Trace(vec![]);
 
     // 0. The device.
@@ -271,6 +290,32 @@ pub fn decide(policy: &Policy, req: &Request) -> Decision {
         }
         None => {}
     }
+    let repo_class = class.clone();
+    let class = match stricter(class, workspace) {
+        Ok(c) => c,
+        Err(e) => {
+            return t.refuse(
+                format!("this repo can't be classified: {e}"),
+                "move the repo to a workspace of its own class",
+                Some(WallKind::CrossClass),
+            );
+        }
+    };
+    if let Some(w) = workspace {
+        t.note(
+            "workspace",
+            match &repo_class {
+                Some(r) if r != w => format!(
+                    "the workspace is {w} and the repo is {r}, so {} holds",
+                    class.as_deref().unwrap_or(w)
+                ),
+                _ => format!("the workspace is {w}"),
+            },
+        );
+    }
+    // In a workspace, its class picks among accounts; elsewhere the rules alone do.
+    let within = workspace.and(class.as_deref());
+    let of_class = |id: &str| policy.identity(id).map(|i| i.class.as_str()) == within;
 
     // 3. Pick the rule (or take the override).
     let overridden = req.as_identity.is_some();
@@ -326,6 +371,21 @@ pub fn decide(policy: &Policy, req: &Request) -> Decision {
                         best.push((spec, w, &r.identity));
                     }
                 }
+                if within.is_some() && best.iter().any(|b| of_class(b.2)) {
+                    best.retain(|b| of_class(b.2));
+                } else if within.is_some() {
+                    // No rule reaches here by its repos, so the workspace's class is the reach.
+                    let own: Vec<(u8, Option<Pattern>, &str)> = policy
+                        .routes
+                        .iter()
+                        .filter(|r| r.service.as_deref() == Some(s.as_str()))
+                        .filter(|r| of_class(&r.identity))
+                        .map(|r| (0, None, r.identity.as_str()))
+                        .collect();
+                    if !own.is_empty() {
+                        best = own;
+                    }
+                }
                 let top = best.iter().map(|b| b.0).max();
                 let winners: BTreeSet<&str> = best
                     .iter()
@@ -362,6 +422,41 @@ pub fn decide(policy: &Policy, req: &Request) -> Decision {
                                 winners.into_iter().collect::<Vec<_>>().join(", ")
                             ),
                             "make one rule more specific",
+                            None,
+                        );
+                    }
+                }
+            }
+            Target::Default
+                if within.is_some() && !device.default.as_deref().is_some_and(of_class) =>
+            {
+                let c = within.unwrap_or_default();
+                let own: Vec<&str> = policy
+                    .identities
+                    .iter()
+                    .filter(|i| i.provider == "github" && i.class == c)
+                    .map(|i| i.id.as_str())
+                    .collect();
+                match own.as_slice() {
+                    [one] => {
+                        t.note("rule", format!("the {c} workspace's GitHub account, {one}"));
+                        (*one).to_owned()
+                    }
+                    [] => {
+                        return t.refuse(
+                            format!("there's no {c} GitHub account"),
+                            format!("add a {c} identity for GitHub"),
+                            None,
+                        );
+                    }
+                    _ => {
+                        return t.refuse(
+                            format!(
+                                "there are {} {c} GitHub accounts ({})",
+                                own.len(),
+                                own.join(", ")
+                            ),
+                            "run it inside a repo one of them serves",
                             None,
                         );
                     }

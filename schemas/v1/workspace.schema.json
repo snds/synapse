@@ -74,6 +74,14 @@
     "file_locale": {
       "$ref": "urn:sy:schema:v1:common#/$defs/bcp47"
     },
+    "class": {
+      "$ref": "urn:sy:schema:v1:common#/$defs/slug",
+      "description": "What the workspace is used for: personal, employer, or a class the access policy adds (D278). It decides accounts, commit names and what may leave a device, once the device's owner has it on record there."
+    },
+    "conduct": {
+      "enum": ["direct-commit", "branch-pr-review"],
+      "description": "How changes land: committed straight in, or on a branch with a pull request a person merges."
+    },
     "default_persona": {
       "$ref": "urn:sy:schema:v1:common#/$defs/slug"
     },

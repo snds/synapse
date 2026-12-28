@@ -305,7 +305,7 @@ pub fn checklist(
         }
         out.push(Item {
             title: format!(
-                "{}{}: repos, personas and GitHub connection",
+                "{}{}: repos, accounts and GitHub connection",
                 env.vendor
                     .as_deref()
                     .map(|v| format!("{v} cloud environment "))

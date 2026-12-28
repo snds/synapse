@@ -7,9 +7,10 @@ import {
 import { useState } from "react";
 import { toast } from "@unicron/ui";
 import { AccessDetails } from "@/components/AccessDetails";
-import { Group, More, PersonaDot, Row, SettingsPage } from "@/components/settings/Controls";
+import { ClassDot, Group, More, Row, SettingsPage } from "@/components/settings/Controls";
 import { Later } from "@/components/settings/Later";
-import { laterWhy, useAccounts, usePersonas, useWrite } from "@/components/settings/store";
+import { laterWhy, useAccounts, useWrite } from "@/components/settings/store";
+import { CLASSES, classLabel, inClass } from "@/lib/workspace-class";
 import { TitleBarDragStrip } from "@/components/TitleBar";
 import { accessLock, accessLockQuery, LOCK_CHOICES, lockNote, type LockWhen } from "@/lib/access-lock";
 import { reachMessage } from "@/lib/approvals";
@@ -30,12 +31,11 @@ const STATE: Record<GitAccount["state"], { label: string; tone: string; icon: "c
  * shows it.
  */
 function AddAccount({ provider, open, onOpenChange }: { provider: Provider; open: boolean; onOpenChange: (o: boolean) => void }) {
-  const personas = usePersonas();
   const add = useWrite<GitAccount[]>("accounts", "account_add", "Adding an account");
   const p = PROVIDERS[provider];
   const [host, setHost] = useState(p.host);
   const [login, setLogin] = useState("");
-  const [persona, setPersona] = useState("");
+  const [cls, setCls] = useState<string>("personal");
   const [owners, setOwners] = useState("");
   const [enterprise, setEnterprise] = useState(false);
   const needsHost = provider === "other" || enterprise;
@@ -53,7 +53,7 @@ function AddAccount({ provider, open, onOpenChange }: { provider: Provider; open
           e.preventDefault();
           if (!valid) return;
           const account: Partial<GitAccount> = {
-            provider, host: needsHost ? host.trim() : p.host, login: login.trim(), persona: persona || null,
+            provider, host: needsHost ? host.trim() : p.host, login: login.trim(), class: cls,
             owners: owners.split(/[,\s]+/).filter(Boolean),
           };
           add.mutate({ account }, { onSuccess: (r) => { if (r) { toast.success(`${account.login} on ${account.host} connected`); onOpenChange(false); } } });
@@ -76,12 +76,10 @@ function AddAccount({ provider, open, onOpenChange }: { provider: Provider; open
             <FieldDescription>So {brand.name} can tell your accounts apart before you sign in.</FieldDescription>
           </Field>
           <Field>
-            <FieldLabel htmlFor="acct-persona">Works for</FieldLabel>
-            <NativeSelect id="acct-persona" value={persona} onChange={(e) => setPersona(e.target.value)}>
-              <NativeSelectOption value="">Choose a persona…</NativeSelectOption>
-              {personas.data?.map((x) => <NativeSelectOption key={x.id} value={x.id}>{x.label}</NativeSelectOption>)}
+            <FieldLabel htmlFor="acct-class">Used in</FieldLabel>
+            <NativeSelect id="acct-class" value={cls} onChange={(e) => setCls(e.target.value)}>
+              {CLASSES.map((c) => <NativeSelectOption key={c} value={c}>{classLabel(c)} workspaces</NativeSelectOption>)}
             </NativeSelect>
-            <FieldDescription>An account works for one persona, so an agent on one side never reaches the other's repos.</FieldDescription>
           </Field>
           <Field>
             <FieldLabel htmlFor="acct-owners">Organizations and users it reaches</FieldLabel>
@@ -99,10 +97,8 @@ function AddAccount({ provider, open, onOpenChange }: { provider: Provider; open
 }
 
 function AccountRow({ a }: { a: GitAccount }) {
-  const personas = usePersonas();
   const update = useWrite<GitAccount[]>("accounts", "account_update", "Changing an account");
   const remove = useWrite<GitAccount[]>("accounts", "account_remove", "Removing an account");
-  const persona = personas.data?.find((p) => p.id === a.persona);
   const s = STATE[a.state];
   return (
     <div className="flex items-center gap-4 p-4">
@@ -115,12 +111,11 @@ function AccountRow({ a }: { a: GitAccount }) {
         <span className={`flex items-center gap-1 text-xs ${s.tone}`}><Icon name={s.icon} /> {s.label}</span>
         {a.owners.length > 0 && <span className="truncate text-xs text-muted-foreground">Reaches {a.owners.join(", ")}</span>}
       </div>
-      {persona && <PersonaDot color={persona.color} />}
+      <ClassDot cls={a.class} />
       <Later why={update.why}>
-        <NativeSelect aria-label={`Persona for ${a.login}`} value={a.persona ?? ""} disabled={!!update.why}
-          onChange={(e) => update.mutate({ id: a.id, patch: { persona: e.target.value || null } }, { onSuccess: (r) => r && toast.success(`${a.login} now works for ${personas.data?.find((p) => p.id === e.target.value)?.label ?? "no persona"}`) })}>
-          <NativeSelectOption value="">No persona</NativeSelectOption>
-          {personas.data?.map((p) => <NativeSelectOption key={p.id} value={p.id}>{p.label}</NativeSelectOption>)}
+        <NativeSelect aria-label={`Where ${a.login} is used`} value={a.class} disabled={!!update.why}
+          onChange={(e) => update.mutate({ id: a.id, patch: { class: e.target.value } }, { onSuccess: (r) => r && toast.success(`${a.login} is now used ${inClass(e.target.value)}`) })}>
+          {[...new Set([...CLASSES, a.class])].map((c) => <NativeSelectOption key={c} value={c}>{classLabel(c)}</NativeSelectOption>)}
         </NativeSelect>
       </Later>
       {a.state !== "connected" && (
@@ -144,17 +139,16 @@ function AccountRow({ a }: { a: GitAccount }) {
   );
 }
 
-/** Accounts and repos (D153): every Git account you use, by provider, each tied to a persona. */
+/** Accounts and repos (D153): every Git account you use, by provider, each used in one kind of workspace. */
 export function AccountsSection() {
   const accounts = useAccounts();
   const [adding, setAdding] = useState<Provider | null>(null);
   const byProvider = (Object.keys(PROVIDERS) as Provider[]).map((p) => ({ p, list: accounts.data?.filter((a) => a.provider === p) ?? [] }));
-  const unassigned = accounts.data?.filter((a) => !a.persona) ?? [];
   const addWhy = laterWhy("Adding an account");
   return (
     <SettingsPage
       title="Accounts and repos"
-      description="The accounts agents use to reach your repos. Add as many as you have, on any provider; each works for one persona, and the repo's owner decides which one an agent gets."
+      description="The accounts agents use to reach your repos. Add as many as you have, on any provider. Each is used in personal or employer workspaces, never both."
       actions={
         <Later why={addWhy}>
           <DropdownMenu>
@@ -168,11 +162,6 @@ export function AccountsSection() {
         </Later>
       }
     >
-      {unassigned.length > 0 && (
-        <p className="flex items-center gap-2 rounded-lg border bg-warning-surface p-3 text-sm text-warning-text">
-          <Icon name="warning--alt" /> {unassigned.length === 1 ? "One account works" : `${unassigned.length} accounts work`} for no persona, so no agent will use {unassigned.length === 1 ? "it" : "them"}.
-        </p>
-      )}
       {byProvider.filter((g) => g.list.length > 0).map(({ p, list }) => (
         <Group key={p} title={PROVIDERS[p].label} description={PROVIDERS[p].scopes}
           actions={<Later why={addWhy}><Button variant="ghost" size="sm" disabled={!!addWhy} onClick={() => setAdding(p)}><Icon name="add" /> Another {PROVIDERS[p].label} account</Button></Later>}>

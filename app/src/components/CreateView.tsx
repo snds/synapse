@@ -64,7 +64,7 @@ export function CreateView() {
             <StepsFolio current={step + 1} total={STEPS.length} title={STEPS[step]} />
             {step === 0 && <You form={form} set={set} />}
             {step === 1 && <Apps form={form} set={set} />}
-            {step === 2 && <Personas form={form} set={set} dropped={dropped} onDrop={(name) => setDropped((d) => new Set(d).add(name))} />}
+            {step === 2 && <Uses form={form} set={set} dropped={dropped} onDrop={(name) => setDropped((d) => new Set(d).add(name))} />}
             {step === 3 && <Skills form={form} set={set} />}
             {step === 4 && <Projects form={form} set={set} />}
             {step === 5 && <Preferences form={form} set={set} />}
@@ -191,7 +191,7 @@ function Devices({ form, set }: Props) {
   );
 }
 
-function Personas({ form, set, dropped, onDrop }: Props & { dropped: ReadonlySet<string>; onDrop: (name: string) => void }) {
+function Uses({ form, set, dropped, onDrop }: Props & { dropped: ReadonlySet<string>; onDrop: (name: string) => void }) {
   const draft = useSkillDraft({ role: form.role, summary: form.summary, interests: form.interests });
   const drafted = form.skills.filter((s) => s.drafted);
   // A new draft takes the last one's place; the person's own skills, and what they dropped, stay as they are.
@@ -258,7 +258,6 @@ function Personas({ form, set, dropped, onDrop }: Props & { dropped: ReadonlySet
           {draft.drafting && drafted.length > 0 && <p role="status" className="type-caption pt-2 text-text-secondary">Updating from your answers…</p>}
         </section>
       )}
-      <p className="text-xs text-muted-foreground">Accounts and integrations for each side come with personas and access (Stage 4).</p>
     </>
   );
 }
@@ -381,7 +380,7 @@ function Review({ form }: { form: Form }) {
 
 /**
  * A spec's files, the Create gate, and the write into a new folder: the Create wizard's last step.
- * A starter persona, blank or the interview's setup goes to the preview instead (SY-87, L6.7).
+ * A starter kit, blank or the interview's setup goes to the preview instead (SY-87, L6.7).
  */
 export function SpecReview({ spec }: { spec: Spec }) {
   const plan = useQuery({ queryKey: ["create_plan", JSON.stringify(spec)], queryFn: () => api<Planned>("create_plan", { spec }), staleTime: Infinity });
