@@ -870,6 +870,341 @@
    "why": "Turned down in the request."
   },
   {
+   "id": "turned-down-not-with",
+   "request": "Build a generative UI, but not with OpenUI",
+   "settings": {
+    "on": [
+     "openui"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "design-foundations",
+     "ai-design-systems"
+    ],
+    "leads": [],
+    "backup": [],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "'Not with' turns it down."
+  },
+  {
+   "id": "turned-down-not-using",
+   "request": "Build a generative UI, not using the OpenUI skill",
+   "settings": {
+    "on": [
+     "openui"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "design-foundations",
+     "ai-design-systems"
+    ],
+    "leads": [],
+    "backup": [],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "'Not using' turns it down, with 'the' between."
+  },
+  {
+   "id": "turned-down-not-via",
+   "request": "Build a generative UI, not via OpenUI",
+   "settings": {
+    "on": [
+     "openui"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "design-foundations",
+     "ai-design-systems"
+    ],
+    "leads": [],
+    "backup": [],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "'Not via' turns it down."
+  },
+  {
+   "id": "turned-down-not-use",
+   "request": "Build a generative UI. I'd rather not use OpenUI",
+   "settings": {
+    "on": [
+     "openui"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "design-foundations",
+     "ai-design-systems"
+    ],
+    "leads": [],
+    "backup": [],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "'Not use' turns it down without 'do' before it."
+  },
+  {
+   "id": "turned-down-never-use",
+   "request": "Build a generative UI and never use OpenUI",
+   "settings": {
+    "on": [
+     "openui"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "design-foundations",
+     "ai-design-systems"
+    ],
+    "leads": [],
+    "backup": [],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "'Never use' turns it down."
+  },
+  {
+   "id": "turned-down-without-using",
+   "request": "Build a generative UI without using OpenUI",
+   "settings": {
+    "on": [
+     "openui"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "design-foundations",
+     "ai-design-systems"
+    ],
+    "leads": [],
+    "backup": [],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "'Without using' turns it down."
+  },
+  {
+   "id": "turned-down-instead-of-using",
+   "request": "Build a generative UI by hand instead of using OpenUI",
+   "settings": {
+    "on": [
+     "openui"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "design-foundations",
+     "ai-design-systems"
+    ],
+    "leads": [],
+    "backup": [],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "'Instead of using' turns it down."
+  },
+  {
+   "id": "turned-down-rather-than-using",
+   "request": "Build a generative UI by hand rather than using OpenUI",
+   "settings": {
+    "on": [
+     "openui"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "design-foundations",
+     "ai-design-systems"
+    ],
+    "leads": [],
+    "backup": [],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "'Rather than using' turns it down."
+  },
+  {
+   "id": "turned-down-avoid-using",
+   "request": "Build a generative UI and avoid using OpenUI",
+   "settings": {
+    "on": [
+     "openui"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "design-foundations",
+     "ai-design-systems"
+    ],
+    "leads": [],
+    "backup": [],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "'Avoid using' turns it down."
+  },
+  {
+   "id": "why-not-use-is-not-a-no",
+   "request": "Why not use OpenUI for this generative UI?",
+   "settings": {
+    "on": [
+     "openui"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "openui"
+     }
+    ],
+    "backup": [
+     "ai-design-systems"
+    ],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [
+     "ai-design-systems"
+    ],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "'Why not use' suggests it too."
+  },
+  {
+   "id": "not-with-something-else",
+   "request": "Not with plain HTML, with OpenUI: a generative UI",
+   "settings": {
+    "on": [
+     "openui"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [
+     "openui:app"
+    ],
+    "leads": [
+     {
+      "phrase": "generative ui",
+      "lead": "openui"
+     }
+    ],
+    "backup": [
+     "ai-design-systems"
+    ],
+    "checks": [
+     "qa"
+    ],
+    "bans_from": [
+     "ai-design-systems"
+    ],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "The turn-down is about something else, so OpenUI is named."
+  },
+  {
+   "id": "everyday-name-not-with",
+   "request": "Not with Motion: a spring preset",
+   "settings": {
+    "on": [
+     "motion"
+    ]
+   },
+   "expect": {
+    "layer_zero": [
+     "AGENTS.md"
+    ],
+    "load": [],
+    "leads": [],
+    "backup": [],
+    "checks": [],
+    "bans_from": [],
+    "suggest": [],
+    "ask": null
+   },
+   "why": "'With' makes it a name, so the turn-down counts."
+  },
+  {
    "id": "turned-down-curly",
    "request": "Build a generative UI, but don’t use the OpenUI skill",
    "settings": {

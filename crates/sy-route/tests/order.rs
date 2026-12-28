@@ -173,7 +173,7 @@ fn the_shared_cases() {
     let all = cases();
     let mut wrong = BTreeMap::new();
     let n = all["cases"].as_array().unwrap().len();
-    assert_eq!(n, 124);
+    assert_eq!(n, 136);
     for c in all["cases"].as_array().unwrap() {
         let s = &c["settings"];
         let mut ws = all["workspace"]["skills"].clone();
