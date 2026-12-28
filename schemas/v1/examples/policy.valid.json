@@ -120,7 +120,6 @@
       ]
     },
     "gh-employer": {
-      "presence": "8h",
       "surfaces": [
         "terminal",
         "claude-code",

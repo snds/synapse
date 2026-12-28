@@ -12,6 +12,7 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, Bool, NSObject, NSObjectProtocol, ProtocolObject};
 use objc2::{ClassType, define_class, msg_send};
 use objc2_app_kit::{NSWorkspace, NSWorkspaceWillSleepNotification};
+use objc2_core_foundation::{CFBoolean, CFNumber, CFString, CFType};
 use objc2_foundation::{
     NSBundle, NSDistributedNotificationCenter, NSError, NSNotification, NSString, NSURL,
 };
@@ -137,6 +138,37 @@ pub fn on_lock_signals(f: impl Fn(&'static str) + 'static) {
         )
     };
     std::mem::forget((a, b));
+}
+
+/// Whether the screen is locked, or this login session isn't the one on the screen (another user's
+/// is). False when there is no session to ask about, such as over SSH.
+///
+/// `CGSSessionScreenIsLocked` is in the session's dictionary only while the screen is locked. Apple
+/// doesn't document the key, so check it on each new macOS.
+pub fn screen_locked() -> bool {
+    let Some(session) = objc2_core_graphics::CGSessionCopyCurrentDictionary() else {
+        return false;
+    };
+    let flag = |key: &'static str| {
+        let key = CFString::from_static_str(key);
+        // SAFETY: the dictionary's keys are CFStrings compared by value, the key outlives the
+        // call, and the value is only borrowed while `session` is held.
+        let value = unsafe { session.value(std::ptr::from_ref::<CFString>(&key).cast()) };
+        let value = value.cast::<CFType>();
+        // SAFETY: a value in this dictionary is a CoreFoundation object, or null when absent; it
+        // is retained by `session`, which outlives this borrow.
+        let value = unsafe { value.as_ref() }?;
+        value
+            .downcast_ref::<CFBoolean>()
+            .map(CFBoolean::value)
+            .or_else(|| {
+                value
+                    .downcast_ref::<CFNumber>()
+                    .and_then(CFNumber::as_i32)
+                    .map(|n| n != 0)
+            })
+    };
+    flag("CGSSessionScreenIsLocked") == Some(true) || flag("kCGSSessionOnConsoleKey") == Some(false)
 }
 
 #[link(name = "ServiceManagement", kind = "framework")]

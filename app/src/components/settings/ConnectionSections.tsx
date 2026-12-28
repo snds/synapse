@@ -11,6 +11,8 @@ import { Group, More, PersonaDot, Row, SettingsPage } from "@/components/setting
 import { Later } from "@/components/settings/Later";
 import { laterWhy, useAccounts, usePersonas, useWrite } from "@/components/settings/store";
 import { TitleBarDragStrip } from "@/components/TitleBar";
+import { accessLock, accessLockQuery, LOCK_CHOICES, lockNote, type LockWhen } from "@/lib/access-lock";
+import { reachMessage } from "@/lib/approvals";
 import { PROVIDERS, type GitAccount, type Provider } from "@/lib/connections";
 import { api } from "@/lib/engine";
 
@@ -200,6 +202,28 @@ export function AccountsSection() {
   );
 }
 
+/** When sign-ins stop being handed out (D289). They come back when you unlock the computer. */
+function AccessLockRow() {
+  const queries = useQueryClient();
+  const q = useQuery(accessLockQuery);
+  const set = useMutation({
+    mutationFn: (when: LockWhen) => accessLock.set(when),
+    onSettled: () => queries.invalidateQueries({ queryKey: accessLockQuery.queryKey }),
+    onError: (e) => toast.error(String(e)),
+  });
+  if (!q.data?.supported) return null;
+  const when = set.isPending ? set.variables : q.data.when;
+  return (
+    <Row label={`Lock ${brand.name}'s access`} htmlFor="access-lock" description={reachMessage(q.data)?.body ?? lockNote(when)}
+      control={
+        <NativeSelect id="access-lock" value={when ?? ""} disabled={!q.data.when || set.isPending} onChange={(e) => set.mutate(e.target.value as LockWhen)}>
+          {!when && <NativeSelectOption value="">Not available</NativeSelectOption>}
+          {LOCK_CHOICES.map((c) => <NativeSelectOption key={c.value} value={c.value}>{c.label}</NativeSelectOption>)}
+        </NativeSelect>
+      } />
+  );
+}
+
 type DeviceSettings = { autostart: boolean; lock: { available: boolean; locked: boolean; method: string | null; idle_s: number } };
 
 /** This device: what only it can decide, such as starting at login and how it locks. */
@@ -223,6 +247,7 @@ export function DeviceSection() {
           control={<Switch aria-label="Start when you sign in" checked={s?.autostart ?? false} disabled={!s || autostart.isPending} onCheckedChange={(on: boolean) => autostart.mutate(on)} />} />
       </Group>
       <Group title="Security">
+        <AccessLockRow />
         {s?.lock.available ? (
           <Row label="Lock" description={`Unlocks with ${s.lock.method}. Locks after ${Math.round(s.lock.idle_s / 60)} minutes idle.`}
             control={<Badge variant="outline">{s.lock.locked ? "Locked" : "Unlocked"}</Badge>} />

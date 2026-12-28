@@ -9,7 +9,6 @@
 
 use crate::policy::{
     OPEN_CLASS, Pattern, Policy, Remote, RepoRef, WallKind, parse_remote, parse_within,
-    presence_window,
 };
 use serde::Serialize;
 use std::collections::BTreeSet;
@@ -43,9 +42,9 @@ pub struct Request {
 pub enum Outcome {
     Release {
         identity: String,
-        /// Touch ID or Hello first: always for an override, otherwise per the identity's `presence`.
+        /// Touch ID or Hello first: for an override, and only then (D288).
         presence: bool,
-        /// Minutes a presence check stays good; None when presence isn't needed or is asked every time.
+        /// Always None since D288; kept so older clients still read a decision.
         presence_window_minutes: Option<u32>,
         #[serde(rename = "override")]
         overridden: bool,
@@ -464,24 +463,8 @@ pub fn decide(policy: &Policy, req: &Request) -> Decision {
             ),
         );
     }
-    let window = limits.presence.as_deref().map(presence_window);
-    let (presence, window) = match window {
-        Some(Ok(Some(0))) => (true, None),
-        Some(Ok(Some(m))) => (true, Some(m)),
-        Some(Ok(None)) | None => (overridden, None),
-        Some(Err(_)) => {
-            return t.refuse(
-                format!(
-                    "thresholds for {} have a presence value that can't be read",
-                    identity.id
-                ),
-                "fix it; `sy access check` names it",
-                None,
-            );
-        }
-    };
-    let presence = presence || overridden;
-    if presence {
+    // Only an override asks (D288). A policy's `presence` still reads, and changes nothing.
+    if overridden {
         t.note("limits", "presence first (Touch ID or Hello)");
     }
 
@@ -490,8 +473,8 @@ pub fn decide(policy: &Policy, req: &Request) -> Decision {
     Decision {
         outcome: Outcome::Release {
             identity: identity.id.clone(),
-            presence,
-            presence_window_minutes: if overridden { None } else { window },
+            presence: overridden,
+            presence_window_minutes: None,
             overridden,
         },
         steps: t.0,

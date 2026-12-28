@@ -154,7 +154,7 @@ function HereLine({ s }: { s: IdentityState }) {
   const ssh = sshWords(s.ssh);
   return (
     <span className="flex items-center gap-1.5 text-muted-foreground">
-      <Icon name={s.token === "none" ? "unlink" : s.token === "locked" ? "locked" : "link"} />
+      <Icon name={s.token === "none" ? "unlink" : "link"} />
       {tokenWords(s)}{ssh ? ` · ${ssh}` : ""}
     </span>
   );

@@ -63,7 +63,6 @@ The daemon is the only part that sees secrets. It runs as your user account and 
 **States:**
 
 - **Running, unlocked:** normal.
-- **Running, class locked:** employer identities wait for a presence check. Personal ones keep working.
 - **Locked:** after a restart, until you unlock. Requests wait briefly for Touch ID or Windows Hello, then fail.
 - **Stopped:** tools fail closed with a clear message.
 

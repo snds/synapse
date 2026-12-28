@@ -641,7 +641,7 @@ fn the_agent_answers_only_with_the_public_key_and_signatures() {
 #[test]
 fn a_kept_key_signs_through_the_access_process_and_never_leaves_it() {
     use crate::ssh::{key_for, key_path, parse};
-    use crate::vault::{MemoryKeys, PRESENCE_DEFAULT, Vault};
+    use crate::vault::{MemoryKeys, Vault};
     use serde_json::{Value, json};
     if !have_ssh() {
         eprintln!("skipped: no OpenSSH tools here");
@@ -653,7 +653,6 @@ fn a_kept_key_signs_through_the_access_process_and_never_leaves_it() {
     let tokens: Tokens = std::sync::Arc::new(TokenStore::with_vault(Vault::new(
         d.path(),
         Box::<MemoryKeys>::default(),
-        PRESENCE_DEFAULT,
     )));
     let ctx = Ctx {
         data: d.path().to_path_buf(),

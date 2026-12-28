@@ -80,7 +80,7 @@ These are kept apart on purpose. Signing in to a service proves who you are. It 
 | Layer | What it protects | Unlock | Default timeout | Range |
 |---|---|---|---|---|
 | **App window** | Seeing and changing anything in the app | Touch ID or Hello | Locks after 15 minutes idle, and when the screen locks or the Mac sleeps | 1 minute to 8 hours, or only on screen lock |
-| **Secret classes** | Provider logins used by tools and agents | Personal: unlocked with your login session. Employer: Touch ID or Hello. | Employer: asks again every 8 hours | Employer: 15 minutes to 8 hours |
+| **Secret classes** | Provider logins used by tools and agents | Unlocked with your login session, every class (D288) | Locks when the computer sleeps, opens when you unlock it (D289) | When the computer sleeps, when the screen locks, or never |
 | **Sealed notes** | Notes you chose to encrypt | Touch ID or Hello, every time a note opens | Stays open for 5 minutes | 0 to 30 minutes |
 
 **Settings → Security:**
@@ -185,7 +185,7 @@ All the access module's tests carry over. These are added:
 | X6 | A token pasted into a note | Blocked by the secret scan |
 | X7 | A work workspace is opened on the Windows PC | Refused: its persona isn't allowed there |
 | X8 | The app window sits idle past its timeout | It locks. Unlock needs Touch ID, Hello or the device password. |
-| X9 | An employer login is used after its presence interval | Synapse asks for Touch ID or Hello again |
+| X9 | A provider login is used in the background, any time after login | It opens with the login session; Touch ID or Hello is never asked for (D288) |
 | X10 | An agent asks to read a sealed note | A prompt names the agent. Refused if dismissed, or if the persona doesn't allow it. |
 | X11 | The hub is compromised | It holds only ciphertext. The recovery backup can't be opened without a recovery method. The passphrase backup resists guessing. |
 | X12 | An encrypted remote is inspected | No readable content on the remote |

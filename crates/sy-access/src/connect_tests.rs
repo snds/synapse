@@ -3,7 +3,7 @@ use crate::connect::*;
 use crate::daemon::{Ctx, Role, Session, TokenStore, Tokens, handle_line, policy_path};
 use crate::policy::{Identity, Policy, Thresholds};
 use crate::signin::{Answer, Endpoints, Http, Secret};
-use crate::vault::{MemoryKeys, PRESENCE_DEFAULT, Vault};
+use crate::vault::{MemoryKeys, Vault};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
@@ -59,7 +59,6 @@ fn store(dir: &std::path::Path) -> Tokens {
     Arc::new(TokenStore::with_vault(Vault::new(
         dir,
         Box::<MemoryKeys>::default(),
-        PRESENCE_DEFAULT,
     )))
 }
 

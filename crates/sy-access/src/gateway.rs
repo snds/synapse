@@ -94,6 +94,8 @@ pub struct Session {
     pub ask: Option<Ask>,
     /// Gets a fresh token when the server refuses this one; None when there's no way to.
     pub renew: Option<Box<dyn FnMut() -> Option<Secret> + Send>>,
+    /// Whether access is locked now (D289): an open connection holds its token, so each message asks.
+    pub locked: Option<Box<dyn Fn() -> bool + Send>>,
 }
 
 /// Shows a prompt for a waiting call (the Mac's dialog in the access process; nothing in tests).
@@ -127,6 +129,7 @@ impl Session {
             looked_up: false,
             ask: None,
             renew: None,
+            locked: None,
         }
     }
 }
@@ -328,6 +331,14 @@ pub fn relay(s: &mut Session, line: &str) -> (Vec<String>, Option<ToolDecision>)
     let id = msg.get("id").cloned();
     let method = msg["method"].as_str().unwrap_or("");
     let mut decision = None;
+    if s.locked.as_ref().is_some_and(|l| l()) {
+        let (why, fix) = crate::lock::refusal();
+        let said = id.map(|id| {
+            json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32001, "message": format!("{why} ({fix})")}})
+                .to_string()
+        });
+        return (said.into_iter().collect(), None);
+    }
     if method == "tools/call" {
         let tool = msg
             .pointer("/params/name")

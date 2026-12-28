@@ -167,7 +167,8 @@ pub struct Thresholds {
     pub handouts_per_minute_alert: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refuse_scopes: Option<Vec<String>>,
-    /// `always`, `never`, or a window such as `8h` or `30m` after which presence is asked again.
+    /// `always`, `never`, or a window such as `8h`. Checked for form and otherwise unused since
+    /// D288 (being logged in to the computer is the check); kept so older policies still load.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub presence: Option<String>,
     /// The calling surfaces allowed (`claude-code`, or one install such as `claude-desktop@work`).

@@ -9,21 +9,19 @@
 //!   - **Mac** ([`mac::Keychain`]): wrapped by a Secure Enclave key, and the wrapped key kept in
 //!     the data protection keychain in the access process's own group, this device only. Only code
 //!     signed with the access process's identifier can see either (SP3b). That needs the signed
-//!     bundle with its profile; a bare program gets `-34018` and is told so. The personal class
-//!     opens with your session; any other class's Secure Enclave key asks for Touch ID or your
-//!     password.
+//!     bundle with its profile; a bare program gets `-34018` and is told so. Every class
+//!     opens with your session (D288): being logged in to this Mac is the check.
 //!   - **Linux** ([`FileKeys`]): a key file only you can read. Any program running as you can read
-//!     it too, so it guards the personal class only (D110) and refuses any class that needs
-//!     presence.
-//!   - **Windows:** with item 17 (a TPM key, Windows Hello for the employer class).
-//! - **Presence:** a class that needs it (any class but the personal one) is opened for the
-//!   presence interval (8 hours by default), then its key and its tokens are wiped from memory.
+//!     it too, so it guards the personal class only (D110) and refuses every other.
+//!   - **Windows:** with item 17 (a TPM key).
+//! - **Presence** (Touch ID, or your password) is asked for only by `sy as`, on every use
+//!   ([`KeyStore::confirm_presence`]). Opening a class never asks, so nothing in the background
+//!   can raise a prompt.
 //! - **Memory hygiene:** keys and tokens are wiped on drop and never printed ([`Key`],
 //!   [`crate::signin::Secret`]); the decrypted file is wiped once read.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
 
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
@@ -33,9 +31,6 @@ use zeroize::{Zeroize, Zeroizing};
 use crate::daemon::{Held, RenewKind, Renewal};
 use crate::policy::OPEN_CLASS;
 use crate::signin::Secret;
-
-/// How long a class that needs presence stays open after you confirm it.
-pub const PRESENCE_DEFAULT: Duration = Duration::from_secs(8 * 3600);
 
 /// The access process's keychain service and key labels (Mac).
 pub const KEYCHAIN_SERVICE: &str = "design.snds.sy.access.vault";
@@ -66,28 +61,28 @@ impl std::fmt::Debug for Key {
     }
 }
 
-/// Whether a class needs you present (Touch ID, or your password) before its key opens.
-pub fn needs_presence(class: &str) -> bool {
-    class != OPEN_CLASS
-}
-
 /// Where class keys live, and the system's check that releases them.
 pub trait KeyStore: Send + Sync {
     /// What `sy-access status` calls it.
     fn describe(&self) -> &'static str;
-    /// The class's key, made and kept on first use. For a class that [`needs_presence`], the
-    /// system asks first, showing `reason`.
-    fn class_key(&self, class: &str, reason: &str) -> Result<Key, String>;
-    /// Asks you to confirm you're here (Touch ID, or your password) now, whatever is open:
-    /// `sy as` asks on every use. Err when you didn't, or the platform can't ask. By default it
-    /// opens [`CONFIRM_CLASS`]'s key, which a store that checks presence asks for each time.
-    fn confirm_presence(&self, reason: &str) -> Result<(), String> {
-        self.class_key(CONFIRM_CLASS, reason).map(drop)
+    /// The class's key, made and kept on first use. Never asks you anything.
+    fn class_key(&self, class: &str) -> Result<Key, String>;
+    /// The class's key for something you just did (a sign-in, removing a token). Only here may a
+    /// key kept the old way, behind Touch ID, be opened: the system asks once, and the key is kept
+    /// the new way from then on.
+    fn class_key_for_you(&self, class: &str) -> Result<Key, String> {
+        self.class_key(class)
+    }
+    /// Asks you to confirm you're here (Touch ID, or your password) now: `sy as` asks on every
+    /// use. Err when you didn't, or the platform can't ask.
+    fn confirm_presence(&self, _reason: &str) -> Result<(), String> {
+        Err("this platform's storage can't ask you to confirm you're here".into())
     }
 }
 
-/// The class whose key only proves you're here (`sy as`): it seals nothing.
-pub const CONFIRM_CLASS: &str = "confirm";
+/// The class whose key only proves you're here (`sy as`, on the Mac): it seals nothing.
+#[cfg(target_os = "macos")]
+const CONFIRM_CLASS: &str = "confirm";
 
 /// Keys in memory only. **For tests:** nothing survives the process, and nothing is checked.
 #[derive(Default)]
@@ -97,7 +92,7 @@ impl KeyStore for MemoryKeys {
     fn describe(&self) -> &'static str {
         "memory only (tests)"
     }
-    fn class_key(&self, class: &str, _reason: &str) -> Result<Key, String> {
+    fn class_key(&self, class: &str) -> Result<Key, String> {
         let mut m = self.0.lock().map_err(|_| "the key lock is broken")?;
         if let Some(k) = m.get(class) {
             return Key::from_slice(k);
@@ -118,7 +113,7 @@ impl Drop for MemoryKeys {
     }
 }
 
-/// Linux: a key file per class, readable only by you. Refuses any class that needs presence.
+/// Linux: a key file, readable only by you. It keeps the personal class and refuses every other.
 pub struct FileKeys {
     pub dir: PathBuf,
 }
@@ -127,11 +122,11 @@ impl KeyStore for FileKeys {
     fn describe(&self) -> &'static str {
         "a key file only you can read (any program running as you can read it too)"
     }
-    fn class_key(&self, class: &str, _reason: &str) -> Result<Key, String> {
-        if needs_presence(class) {
+    fn class_key(&self, class: &str) -> Result<Key, String> {
+        if class != OPEN_CLASS {
             return Err(format!(
-                "the {class} class needs presence, which this platform's storage can't ask for; \
-                 it is kept only on a Mac (and on Windows with item 17)"
+                "any program running as you can read this platform's storage, so it doesn't keep \
+                 the {class} class; that is kept only on a Mac (and on Windows with item 17)"
             ));
         }
         check_class(class)?;
@@ -197,7 +192,7 @@ fn check_class(class: &str) -> Result<(), String> {
 }
 
 /// Writes `bytes` to `p` readable only by you: a temporary sibling, then a rename.
-fn write_private(p: &Path, bytes: &[u8]) -> Result<(), String> {
+pub(crate) fn write_private(p: &Path, bytes: &[u8]) -> Result<(), String> {
     let tmp = p.with_extension(format!("tmp-{}", std::process::id()));
     // A leftover from a crash is removed, then the file is made fresh: `create_new` refuses
     // anything already there (a symlink included), so the 0600 mode always applies and the
@@ -382,18 +377,10 @@ fn open(key: &Key, class: &str, text: &[u8]) -> Result<Entries, String> {
 
 // ------------------------------------------------------------------ the vault
 
-/// One class that needs presence, opened: its key, until when.
-struct Open {
-    key: Key,
-    until: Instant,
-}
-
 /// The vault: sealed files in `dir`, keys from a [`KeyStore`].
 pub struct Vault {
     dir: PathBuf,
     keys: Box<dyn KeyStore>,
-    presence: Duration,
-    open: std::sync::Mutex<BTreeMap<String, Open>>,
 }
 
 impl std::fmt::Debug for Vault {
@@ -404,12 +391,10 @@ impl std::fmt::Debug for Vault {
 
 impl Vault {
     /// The vault in the access folder `data`.
-    pub fn new(data: &Path, keys: Box<dyn KeyStore>, presence: Duration) -> Self {
+    pub fn new(data: &Path, keys: Box<dyn KeyStore>) -> Self {
         Self {
             dir: data.join("vault"),
             keys,
-            presence,
-            open: Default::default(),
         }
     }
 
@@ -421,74 +406,25 @@ impl Vault {
         self.dir.join(format!("{class}.sealed"))
     }
 
-    /// The class's key: from the store each time for the personal class (it opens with your
-    /// session), or held for the presence interval for any other.
-    fn key(&self, class: &str, now: Instant) -> Result<Key, String> {
-        check_class(class)?;
-        if !needs_presence(class) {
-            return self
-                .keys
-                .class_key(class, "open your personal tokens for the access process");
-        }
-        let mut open = self.open.lock().map_err(|_| "the vault's lock is broken")?;
-        if let Some(o) = open.get(class)
-            && now < o.until
-        {
-            return Key::from_slice(o.key.bytes());
-        }
-        open.remove(class);
-        let k = self.keys.class_key(
-            class,
-            &format!("open your {class} tokens for the access process"),
-        )?;
-        open.insert(
-            class.to_owned(),
-            Open {
-                key: Key::from_slice(k.bytes())?,
-                until: now + self.presence,
-            },
-        );
-        Ok(k)
-    }
-
-    /// Asks you to confirm you're here now (`sy as`), never from what's already open.
+    /// Asks you to confirm you're here now (`sy as`).
     pub fn confirm_presence(&self, reason: &str) -> Result<(), String> {
         self.keys.confirm_presence(reason)
     }
 
-    /// Whether a class that needs presence is open now.
-    pub fn is_open(&self, class: &str, now: Instant) -> bool {
-        !needs_presence(class)
-            || self
-                .open
-                .lock()
-                .is_ok_and(|o| o.get(class).is_some_and(|o| now < o.until))
-    }
-
-    /// Wipes every class key held past its interval. Returns the classes closed.
-    pub fn close_expired(&self, now: Instant) -> Vec<String> {
-        let Ok(mut open) = self.open.lock() else {
-            return vec![];
-        };
-        let gone: Vec<String> = open
-            .iter()
-            .filter(|(_, o)| now >= o.until)
-            .map(|(c, _)| c.clone())
-            .collect();
-        for c in &gone {
-            open.remove(c);
-        }
-        gone
-    }
-
-    fn read(&self, class: &str, now: Instant) -> Result<Option<(Key, Entries)>, String> {
+    /// The class's entries and its key, which `key` opens. None when nothing is kept.
+    fn read(
+        &self,
+        class: &str,
+        key: impl FnOnce(&str) -> Result<Key, String>,
+    ) -> Result<Option<(Key, Entries)>, String> {
+        check_class(class)?;
         let p = self.path(class);
         let text = match std::fs::read(&p) {
             Ok(t) => t,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(e) => return Err(format!("{}: {e}", p.display())),
         };
-        let key = self.key(class, now)?;
+        let key = key(class)?;
         let entries = open(&key, class, &text).map_err(|e| format!("{}: {e}", p.display()))?;
         Ok(Some((key, entries)))
     }
@@ -508,39 +444,33 @@ impl Vault {
 
     /// Keeps `held` as `identity`'s token in `class` (the policy's class for that identity; a
     /// token is only ever read back from the class the policy names now).
-    pub fn put(
-        &self,
-        identity: &str,
-        class: &str,
-        held: &Held,
-        now: Instant,
-    ) -> Result<(), String> {
-        let (key, mut entries) = match self.read(class, now)? {
+    pub fn put(&self, identity: &str, class: &str, held: &Held) -> Result<(), String> {
+        let (key, mut entries) = match self.read(class, |c| self.keys.class_key_for_you(c))? {
             Some(x) => x,
-            None => (self.key(class, now)?, Entries::new()),
+            None => (self.keys.class_key_for_you(class)?, Entries::new()),
         };
         entries.insert(identity.to_owned(), Entry::of(held));
         self.write(class, &key, &entries)
     }
 
     /// `identity`'s token in `class`, if kept.
-    pub fn get(&self, identity: &str, class: &str, now: Instant) -> Result<Option<Held>, String> {
+    pub fn get(&self, identity: &str, class: &str) -> Result<Option<Held>, String> {
         Ok(self
-            .read(class, now)?
+            .read(class, |c| self.keys.class_key(c))?
             .and_then(|(_, e)| e.get(identity).map(Entry::held)))
     }
 
     /// Removes `identity` from every class. Returns whether anything was kept.
-    pub fn remove(&self, identity: &str, now: Instant) -> Result<bool, String> {
+    pub fn remove(&self, identity: &str) -> Result<bool, String> {
         let mut any = false;
         for class in self.classes()? {
-            any |= self.remove_from(&class, identity, now)?;
+            any |= self.remove_from(&class, identity)?;
         }
         Ok(any)
     }
 
-    fn remove_from(&self, class: &str, identity: &str, now: Instant) -> Result<bool, String> {
-        let Some((key, mut entries)) = self.read(class, now)? else {
+    fn remove_from(&self, class: &str, identity: &str) -> Result<bool, String> {
+        let Some((key, mut entries)) = self.read(class, |c| self.keys.class_key_for_you(c))? else {
             return Ok(false);
         };
         let had = entries.remove(identity).is_some();
@@ -577,13 +507,16 @@ impl Vault {
 /// The Mac's key store: the data protection keychain and the Secure Enclave (SP3b).
 #[cfg(target_os = "macos")]
 pub mod mac {
-    use super::{KEYCHAIN_SERVICE, Key, KeyStore, needs_presence};
+    use super::{CONFIRM_CLASS, KEYCHAIN_SERVICE, Key, KeyStore};
+    use crate::policy::OPEN_CLASS;
     use security_framework::access_control::{ProtectionMode, SecAccessControl};
     use security_framework::item::{
         ItemClass, ItemSearchOptions, KeyClass, Location, Reference, SearchResult,
     };
     use security_framework::key::{Algorithm, GenerateKeyOptions, KeyType, SecKey, Token};
-    use security_framework::passwords::{generic_password, set_generic_password_options};
+    use security_framework::passwords::{
+        delete_generic_password_options, generic_password, set_generic_password_options,
+    };
     use security_framework::passwords_options::{AccessControlOptions, PasswordOptions};
     use zeroize::Zeroizing;
 
@@ -651,8 +584,8 @@ pub mod mac {
         SecKey::new(&o).map_err(|e| explain(e.code() as i32, "making the Secure Enclave key"))
     }
 
-    fn item(class: &str) -> PasswordOptions {
-        let mut o = PasswordOptions::new_generic_password(KEYCHAIN_SERVICE, class);
+    fn item(account: &str) -> PasswordOptions {
+        let mut o = PasswordOptions::new_generic_password(KEYCHAIN_SERVICE, account);
         o.use_protected_keychain();
         o
     }
@@ -669,49 +602,102 @@ pub mod mac {
             }
         }
 
-        /// Unwrapping with the presence key asks every time. The first use only makes the
-        /// class key (making it asks nothing), so it unwraps once more to ask.
-        fn confirm_presence(&self, reason: &str) -> Result<(), String> {
-            let existed = generic_password(item(super::CONFIRM_CLASS)).is_ok();
-            self.class_key(super::CONFIRM_CLASS, reason)?;
-            if !existed {
-                self.class_key(super::CONFIRM_CLASS, reason)?;
+        /// Unwrapping with the presence key asks every time. The first use only makes the key
+        /// (making it asks nothing), so it unwraps once more to ask.
+        fn confirm_presence(&self, _reason: &str) -> Result<(), String> {
+            if unwrap(CONFIRM_CLASS, CONFIRM_CLASS, true)?.is_none() {
+                make(CONFIRM_CLASS, CONFIRM_CLASS, true)?;
+                unwrap(CONFIRM_CLASS, CONFIRM_CLASS, true)?
+                    .ok_or("the key that checks you're here wasn't kept")?;
             }
             Ok(())
         }
 
-        fn class_key(&self, class: &str, _reason: &str) -> Result<Key, String> {
-            let presence = needs_presence(class);
-            let se = enclave_key(presence)?;
-            match generic_password(item(class)) {
-                Ok(wrapped) => {
-                    let plain = Zeroizing::new(
-                        se.decrypt_data(ALG, &wrapped)
-                            .map_err(|e| format!("unwrapping the {class} key: {e}"))?,
-                    );
-                    return Key::from_slice(&plain);
-                }
-                Err(e) if e.code() == NOT_FOUND => {}
-                Err(e) => return Err(explain(e.code(), &format!("reading the {class} key"))),
+        fn class_key(&self, class: &str) -> Result<Key, String> {
+            let account = account(class);
+            if let Some(k) = unwrap(class, &account, false)? {
+                return Ok(k);
             }
-            let key = Key::random()?;
-            let public = se
-                .public_key()
-                .ok_or("the Secure Enclave key has no public half")?;
-            let wrapped = public
-                .encrypt_data(ALG, key.bytes())
-                .map_err(|e| format!("wrapping the {class} key: {e}"))?;
-            let mut o = item(class);
-            o.set_access_control(
-                SecAccessControl::create_with_protection(
-                    Some(ProtectionMode::AccessibleWhenUnlockedThisDeviceOnly),
-                    0,
-                )
-                .map_err(|e| explain(e.code(), "the class key's access control"))?,
-            );
-            set_generic_password_options(&wrapped, o)
-                .map_err(|e| explain(e.code(), &format!("keeping the {class} key")))?;
-            Ok(key)
+            if account != class && wrapped(class, class)?.is_some() {
+                return Err(format!(
+                    "the {class} sign-ins were kept behind Touch ID by an earlier version; sign in again to keep them the new way"
+                ));
+            }
+            make(class, &account, false)
         }
+
+        fn class_key_for_you(&self, class: &str) -> Result<Key, String> {
+            let account = account(class);
+            if account != class
+                && wrapped(class, &account)?.is_none()
+                && let Some(k) = unwrap(class, class, true)?
+            {
+                // Kept the new way first, and only then is the old item removed.
+                keep(class, &account, &k, false)?;
+                if let Err(e) = delete_generic_password_options(item(class)) {
+                    eprintln!("sy-access: the old {class} key item stays: {}", e.code());
+                }
+                return Ok(k);
+            }
+            self.class_key(class)
+        }
+    }
+
+    /// The keychain account a class's key is kept under. An item under the bare name of any class
+    /// but the personal one is from before D288, and opens only with Touch ID.
+    fn account(class: &str) -> String {
+        if class == OPEN_CLASS {
+            class.to_owned()
+        } else {
+            format!("{class}.session")
+        }
+    }
+
+    /// The wrapped key under `account`, if there is one. Reading it asks nothing.
+    fn wrapped(class: &str, account: &str) -> Result<Option<Vec<u8>>, String> {
+        match generic_password(item(account)) {
+            Ok(w) => Ok(Some(w)),
+            Err(e) if e.code() == NOT_FOUND => Ok(None),
+            Err(e) => Err(explain(e.code(), &format!("reading the {class} key"))),
+        }
+    }
+
+    /// The key under `account`, unwrapped. With `presence` the system asks first.
+    fn unwrap(class: &str, account: &str, presence: bool) -> Result<Option<Key>, String> {
+        let Some(w) = wrapped(class, account)? else {
+            return Ok(None);
+        };
+        let plain = Zeroizing::new(
+            enclave_key(presence)?
+                .decrypt_data(ALG, &w)
+                .map_err(|e| format!("unwrapping the {class} key: {e}"))?,
+        );
+        Key::from_slice(&plain).map(Some)
+    }
+
+    /// A new key, kept under `account`.
+    fn make(class: &str, account: &str, presence: bool) -> Result<Key, String> {
+        let key = Key::random()?;
+        keep(class, account, &key, presence)?;
+        Ok(key)
+    }
+
+    fn keep(class: &str, account: &str, key: &Key, presence: bool) -> Result<(), String> {
+        let public = enclave_key(presence)?
+            .public_key()
+            .ok_or("the Secure Enclave key has no public half")?;
+        let wrapped = public
+            .encrypt_data(ALG, key.bytes())
+            .map_err(|e| format!("wrapping the {class} key: {e}"))?;
+        let mut o = item(account);
+        o.set_access_control(
+            SecAccessControl::create_with_protection(
+                Some(ProtectionMode::AccessibleWhenUnlockedThisDeviceOnly),
+                0,
+            )
+            .map_err(|e| explain(e.code(), "the class key's access control"))?,
+        );
+        set_generic_password_options(&wrapped, o)
+            .map_err(|e| explain(e.code(), &format!("keeping the {class} key")))
     }
 }
