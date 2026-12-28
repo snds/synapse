@@ -44,6 +44,7 @@ pub mod surfaces;
 pub mod uninstall;
 pub mod vault;
 pub mod watch;
+pub mod workspaces;
 
 pub const DEVICES: &str = "02-shared-references/devices.json";
 pub const OWNERS: &str = "02-shared-references/delivery-playbooks/context-remotes.json";
@@ -901,3 +902,5 @@ mod tests;
 mod vault_tests;
 #[cfg(test)]
 mod watch_tests;
+#[cfg(test)]
+mod workspaces_tests;

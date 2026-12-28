@@ -73,20 +73,25 @@ impl Refusal {
 pub const WAITING_TAIL: &str =
     "The tools connect on their own once that's fixed: no restart needed.";
 
-/// Asks the access process to open `service` for the repo with these remotes. `Ok` is a
+/// Asks the access process to open `service` for the repo with these remotes, from `folder`. `Ok` is a
 /// connection that now only relays lines; `Err` is every way it can be refused, each with a fix.
 #[cfg(unix)]
 pub fn open(
     data: &Path,
     service: &str,
     remotes: &[String],
+    folder: &Path,
     surface: &str,
 ) -> Result<Client, Refusal> {
     let mut client = Client::connect(data, "sy mcp").map_err(Refusal::of)?;
     let opened = client
         .call(
             "gateway.open",
-            json!({"service": service, "remotes": remotes, "surface": surface}),
+            crate::workspaces::with_folder(
+                json!({"service": service, "remotes": remotes, "surface": surface}),
+                data,
+                folder,
+            ),
         )
         .map_err(Refusal::of)?;
     if opened["relay"] == true {

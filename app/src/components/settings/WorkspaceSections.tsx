@@ -10,11 +10,14 @@ import { lazy, Suspense, useState } from "react";
 import { toast } from "@unicron/ui";
 import { Group, More, Row, ScopeMenu, SettingsPage } from "@/components/settings/Controls";
 import { Later } from "@/components/settings/Later";
-import { laterWhy, usePersonas, usePref, useUpkeep, useWorkspaces, useWrite } from "@/components/settings/store";
+import { laterWhy, useAccounts, usePref, useUpkeep, useWorkspaces, useWrite } from "@/components/settings/store";
 import { SetupSection } from "@/components/SetupSection";
 import { TitleBarDragStrip } from "@/components/TitleBar";
-import { ruleFiles, SCHEDULES, type Upkeep, type WorkspaceInfo } from "@/lib/connections";
+import { commitsAs, CONDUCT_WORDS, ruleFiles, SCHEDULES, type Conduct, type Upkeep, type WorkspaceInfo } from "@/lib/connections";
 import { api, filesQuery, importsQuery, sampleOnly } from "@/lib/engine";
+import type { AccessOverview } from "@/lib/access";
+import { CLASSES, classLabel } from "@/lib/workspace-class";
+import { useWorkspaceSwitch } from "@/shell/workspaces";
 import { reach, useEditorAnswers, useEditors, type AllowScope } from "@/lib/editors";
 import { ANY_SCOPE } from "@/lib/prefs";
 import { counted } from "@/lib/remedy";
@@ -71,6 +74,39 @@ export function SourcesRows({ size = "default" }: { size?: "default" | "stacked"
   );
 }
 
+type Change = (w: WorkspaceInfo, to: { class?: string; conduct?: Conduct }) => void;
+
+/** What a workspace may be used for: its accounts, commit names and what may leave follow it (D278). */
+function ClassItems({ w, change }: { w: WorkspaceInfo; change: Change }) {
+  return (
+    <DropdownMenuRadioGroup value={w.class ?? ""} onValueChange={(v: string) => change(w, { class: v })}>
+      {[...new Set([...CLASSES, ...(w.class ? [w.class] : [])])].map((c) => <DropdownMenuRadioItem key={c} value={c}>{classLabel(c)}</DropdownMenuRadioItem>)}
+    </DropdownMenuRadioGroup>
+  );
+}
+
+function ClassMenu({ w, change }: { w: WorkspaceInfo; change: Change }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<FieldRowAction aria-label="Change what this workspace is used for" />}>Change</DropdownMenuTrigger>
+      <DropdownMenuContent align="end" width="auto"><ClassItems w={w} change={change} /></DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function ConductMenu({ w, change }: { w: WorkspaceInfo; change: Change }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<FieldRowAction aria-label="Change how agents' changes land" />}>Change</DropdownMenuTrigger>
+      <DropdownMenuContent align="end" width="auto">
+        <DropdownMenuRadioGroup value={w.conduct ?? ""} onValueChange={(v: string) => change(w, { conduct: v as Conduct })}>
+          {(Object.keys(CONDUCT_WORDS) as Conduct[]).map((c) => <DropdownMenuRadioItem key={c} value={c}>{CONDUCT_WORDS[c]}</DropdownMenuRadioItem>)}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 /**
  * Workspace (drawn: Mobile / 16 `42:2440`, Desktop / 12 `43:4083`; Y-30), the section Settings
  * opens on: how this workspace is kept up on this device, where it lives, and the other workspaces
@@ -82,25 +118,28 @@ export function WorkspacesSection() {
   const frame = useAppFrame();
   const size = frame.phone ? "stacked" : "default";
   const list = useWorkspaces();
-  const personas = usePersonas();
+  const accounts = useAccounts();
+  const access = useQuery({ queryKey: ["access"], queryFn: () => api<AccessOverview>("access"), staleTime: 30_000 });
   const upkeep = useUpkeep();
   const setup = useQuery({ queryKey: ["setup"], queryFn: () => api<SetupStatus>("setup") });
   const imports = useOpenImports();
   const navigate = useNavigate();
-  const open = useWrite<WorkspaceInfo[]>("workspaces", "workspace_open", "Switching workspaces");
-  const update = useWrite<WorkspaceInfo[]>("workspaces", "workspace_update", "Changing a workspace");
-  const forget = useWrite<WorkspaceInfo[]>("workspaces", "workspace_forget", "Forgetting a workspace");
+  const switcher = useWorkspaceSwitch();
+  const update = useWrite<WorkspaceInfo[]>("workspaces", "workspace_update", "Changing a workspace", true);
+  const forget = useWrite<WorkspaceInfo[]>("workspaces", "workspace_forget", "Forgetting a workspace", true);
   const [forgetting, setForgetting] = useState<WorkspaceInfo | null>(null);
   const [copied, copy] = useCopied();
   const here = list.data?.find((w) => w.open);
   const others = list.data?.filter((w) => !w.open) ?? [];
   const waiting = setup.data?.requests.filter((r) => r.state === "waiting").length ?? 0;
   const last = upkeep.data?.last;
-  const personaOf = (w: WorkspaceInfo) => personas.data?.find((p) => p.id === w.persona)?.label;
+  const change = (w: WorkspaceInfo, to: { class?: string; conduct?: Conduct }) => update.mutate({ path: w.path, ...to });
+  const names = here?.class && access.data ? commitsAs(access.data, here.class) : [];
+  const logins = accounts.data?.filter((a) => a.class === here?.class) ?? [];
   const details = () => void navigate({ to: "/settings", search: { section: "upkeep" } });
 
   return (
-    <SettingsPage title="Workspace" description="This workspace on this device: how it is kept up and where it lives.">
+    <SettingsPage title="Workspace">
       <section aria-labelledby="ws-upkeep" className="flex flex-col">
         <SectionHeader id="ws-upkeep" title="Upkeep" />
         <FieldRow
@@ -118,6 +157,22 @@ export function WorkspacesSection() {
         </FieldRow>
       </section>
 
+      {here && (
+        <section aria-labelledby="ws-use" className="flex flex-col">
+          <SectionHeader id="ws-use" title="Accounts and commits" />
+          <FieldRow size={size} label="Used for" action={<ClassMenu w={here} change={change} />}>
+            {here.class ? classLabel(here.class) : "Not set"}
+          </FieldRow>
+          <FieldRow size={size} label="Agents' changes" action={<ConductMenu w={here} change={change} />}>
+            {here.conduct ? CONDUCT_WORDS[here.conduct] : "Not set"}
+          </FieldRow>
+          <FieldRow size={size} label="Commits as">{names.length ? <FieldRowValue truncate="wrap">{names.join(", ")}</FieldRowValue> : "Not set"}</FieldRow>
+          <FieldRow size={size} label="Accounts" action={<FieldRowAction href={hrefTo("/settings", { section: "accounts" })}>Open</FieldRowAction>}>
+            {logins.length ? <FieldRowValue truncate="wrap">{logins.map((a) => `${a.login} on ${a.host}`).join(", ")}</FieldRowValue> : "None"}
+          </FieldRow>
+        </section>
+      )}
+
       <section aria-labelledby="ws-sources" className="flex flex-col">
         <SectionHeader id="ws-sources" title="Sources" />
         {list.isPending ? (
@@ -128,24 +183,6 @@ export function WorkspacesSection() {
               <FieldRowValue><span className="font-mono">{here.path}</span></FieldRowValue>
             </FieldRow>
             <FieldRow size={size} label="Git">{here.remote ? <FieldRowValue><span className="font-mono">{here.remote}</span></FieldRowValue> : "No remote"}</FieldRow>
-            <FieldRow
-              size={size}
-              label="Persona"
-              disabledReason={update.why}
-              action={
-                <DropdownMenu>
-                  <DropdownMenuTrigger render={<FieldRowAction disabled={!!update.why} />}>Change</DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" width="auto">
-                    <DropdownMenuRadioGroup value={here.persona ?? ""} onValueChange={(v: string) => update.mutate({ path: here.path, patch: { persona: v || null } })}>
-                      <DropdownMenuRadioItem value="">Any persona</DropdownMenuRadioItem>
-                      {personas.data?.map((p) => <DropdownMenuRadioItem key={p.id} value={p.id}>{p.label}</DropdownMenuRadioItem>)}
-                    </DropdownMenuRadioGroup>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              }
-            >
-              {personaOf(here) ?? "Any persona"}
-            </FieldRow>
             {here.files !== null && <FieldRow size={size} label="Files">{here.files.toLocaleString("en-US")}</FieldRow>}
             <FieldRow size={size} label="Imports" action={<FieldRowAction href={hrefTo("/import", {})}>Open</FieldRowAction>}>
               {imports ? `${count3(imports)} not yet written` : "None"}
@@ -180,10 +217,10 @@ export function WorkspacesSection() {
                 key={w.path}
                 render={<li />}
                 title={w.name}
-                meta={[w.path, personaOf(w) ? `Persona ${personaOf(w)}` : null].filter(Boolean).join(" · ")}
+                meta={[w.class && classLabel(w.class), w.path].filter(Boolean).join(" · ")}
                 metaStyle="label"
                 action={
-                  <Button variant="ghost" size="sm" disabled={!!open.why} disabledReason={open.why} onClick={() => open.mutate({ path: w.path }, { onSuccess: (r) => r && toast(`${w.name} is open`) })}>
+                  <Button variant="ghost" size="sm" disabled={!!switcher.opening} onClick={() => void switcher.open(w).then((ok) => (ok ? toast(`${w.name} is open`) : toast.error(`Couldn't open ${w.name}`)))}>
                     Open
                   </Button>
                 }
@@ -191,15 +228,12 @@ export function WorkspacesSection() {
                 menu={
                   <>
                     <DropdownMenuGroup>
-                      <DropdownMenuLabel>Persona</DropdownMenuLabel>
-                      <DropdownMenuRadioGroup value={w.persona ?? ""} onValueChange={(v: string) => !update.why && update.mutate({ path: w.path, patch: { persona: v || null } })}>
-                        <DropdownMenuRadioItem value="" disabled={!!update.why}>Any persona</DropdownMenuRadioItem>
-                        {personas.data?.map((p) => <DropdownMenuRadioItem key={p.id} value={p.id} disabled={!!update.why}>{p.label}</DropdownMenuRadioItem>)}
-                      </DropdownMenuRadioGroup>
+                      <DropdownMenuLabel>Used for</DropdownMenuLabel>
+                      <ClassItems w={w} change={change} />
                     </DropdownMenuGroup>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem onClick={() => void navigator.clipboard.writeText(w.path).then(() => toast("Path copied"))}><Icon name="copy" /> Copy path</DropdownMenuItem>
-                    {!forget.why && <DropdownMenuItem onClick={() => setForgetting(w)}><Icon name="subtract--alt" /> Forget</DropdownMenuItem>}
+                    <DropdownMenuItem onClick={() => setForgetting(w)}><Icon name="subtract--alt" /> Forget</DropdownMenuItem>
                   </>
                 }
               />

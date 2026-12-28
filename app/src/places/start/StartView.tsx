@@ -1,12 +1,12 @@
 // Starting a workspace (Stage L item L6.6; plan 18 §7.2–§7.3, D263): a full window with no sidebar,
 // because the workspace doesn't exist yet (SY-80's note).
-// - The welcome (SY-80): three ways in (the interview, a starter persona, blank), then import.
-// - The starter personas (SY-85): all nine at once, none marked recommended.
+// - The welcome (SY-80): three ways in (the interview, a starter kit, blank), then import.
+// - The starter kits (SY-85): all nine at once, none marked recommended.
 // - Blank (SY-86): the skeleton as a small tree, and what each part is for.
 // - After a pick: the person's name, then the preview (SY-87) and the write, then done (SY-88): L6.7,
 //   in PreviewView.
 // - The interview (L6.2, SY-82) and the setup it builds (SY-84) are in InterviewView; its result
-//   comes back here as the pick `interview`, named and written like a persona's.
+//   comes back here as the pick `interview`, named and written like a kit's.
 // The engine's `start_options` and `start_plan` (sy_plan::start) give every card, part and count.
 //
 // Unicron parts the designs use that the code library doesn't have yet: Candidate Card (drawn here
@@ -53,7 +53,7 @@ const planQuery = (start: string, name = "") => ({
 export function StartView() {
   const search: Search = useSearch({ from: PATH });
   const { view, pick } = search;
-  if (view === "personas") return <Personas />;
+  if (view === "kits") return <Kits />;
   if (view === "interview") return <Interview />;
   if (view === "setup") return <Setup />;
   if (view === "research") return <ResearchStep />;
@@ -137,7 +137,7 @@ function Welcome() {
           <Choice
             n={2} name="Pick a starter kit" meta={`About 3 minutes · ${personas ?? 9} to choose from`}
             lines={["Full setups for designers, developers, writers…", "Preview everything before it is written", "Switch parts on or off afterwards"]}
-            action={<Button variant="secondary" onClick={() => void navigate({ to: PATH, search: { view: "personas" } })}>See the kits</Button>}
+            action={<Button variant="secondary" onClick={() => void navigate({ to: PATH, search: { view: "kits" } })}>See the kits</Button>}
           />
           <Choice
             n={3} name="Start blank" meta="One click · the baseline only" badge={<Badge>Fastest</Badge>}
@@ -163,16 +163,16 @@ function Welcome() {
 
 const exit = <Link to="/" className={cn(buttonVariants({ variant: "secondary" }))}>Exit</Link>;
 
-const PERSONAS_STEP: FlowStep = { current: 1, total: 2, title: "Your setup" };
+const KITS_STEP: FlowStep = { current: 1, total: 2, title: "Your setup" };
 
-/** SY-85: the nine starter personas, all at once. */
-function Personas() {
+/** SY-85: the nine starter kits, all at once. */
+function Kits() {
   const navigate = useNavigate();
   const options = useQuery(optionsQuery);
   const o = options.data;
   return (
-    <Frame step={PERSONAS_STEP} action={exit}>
-      <Head overline={stepOverline(PERSONAS_STEP)} title="Pick a starter kit" line="Pick one. Switch parts on or off afterwards." />
+    <Frame step={KITS_STEP} action={exit}>
+      <Head overline={stepOverline(KITS_STEP)} title="Pick a starter kit" line="Pick one. Switch parts on or off afterwards." />
       {options.isPending ? (
         <Skeleton variant="row" />
       ) : options.isError ? (

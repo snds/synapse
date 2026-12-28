@@ -12,6 +12,7 @@ import { Connect, ENTRY_STATE, EntriesPanel, agentEntriesQuery, entryDoes, place
 import type { AgentApp } from "@/generated/AgentApp";
 import { api } from "@/lib/engine";
 import { mixed, ordered, stateWords, summary, type Hosted, type HostedItem } from "@/lib/hosted";
+import { classLabel } from "@/lib/workspace-class";
 import { count3 } from "@/places/checks/model";
 import { DetailColumn, ListDetail, NothingChosen, useBlockInHead } from "@/shared/list-detail";
 import { ListRead } from "@/shared/list-states";
@@ -241,13 +242,13 @@ function HostedDetail({ item }: { item: HostedItem }) {
                   key={r.repo}
                   render={<li />}
                   title={<span className="font-mono">{r.repo}</span>}
-                  meta={[r.persona, r.identity, r.account, `needs ${r.needs}`].filter(Boolean).join(" · ")}
+                  meta={[classLabel(r.persona), r.identity, r.account, `needs ${r.needs}`].filter(Boolean).join(" · ")}
                   metaStyle="label"
                   status={r.reached === true ? "Reached" : r.reached === false ? "Not reached" : "Not checked"}
                 />
               ))}
             </ul>
-            {mixed(item) && <p className="pt-3 type-caption text-text-secondary">Mixed personas are allowed: each repo keeps its own identity and walls.</p>}
+            {mixed(item) && <p className="pt-3 type-caption text-text-secondary">It can hold personal and employer repos together. Each keeps its own account and rules.</p>}
           </section>
         )}
       </div>

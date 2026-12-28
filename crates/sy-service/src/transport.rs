@@ -1,8 +1,10 @@
-//! The hub's transport in the service (Stage L item L5.9; plan 18 §6.5): the persona walls (D15)
+//! The hub's transport in the service (Stage L item L5.9; plan 18 §6.5): the class walls (D15)
 //! over the access policy, so nothing from an employer repository ever leaves this machine.
 //!
 //! - **One rule.** A repository is classed by its remotes exactly as the access gateway classes it
 //!   (`sy_access::engine::classify` over the policy, D145). Only the open class, `personal`, leaves.
+//! - **A workspace counts too** (D278): a repository inside an employer workspace stays here even
+//!   when its remote is personal. Between the two, the stricter class holds.
 //! - **Fails closed.** No policy, a remote that doesn't read, a repository with only local remotes,
 //!   or one that matches no route: its state stays here.
 //! - **No secret here.** The hub gets a classing function, never the policy file or a credential.
@@ -35,12 +37,21 @@ pub fn class_of(policy: Option<&Policy>, urls: &[String]) -> Option<String> {
     sy_access::engine::classify(policy, &repos).ok().flatten()
 }
 
-/// The persona walls over the access policy in the access process's data folder, read once.
+/// The class walls over the access policy and the workspaces in the access process's data folder.
+/// The policy is read once.
 pub fn walls(access: &Path) -> impl Walls + 'static {
-    walls_for(sy_access::daemon::load_policy(access).ok())
+    let remotes = walls_for(sy_access::daemon::load_policy(access).ok());
+    let access = access.to_path_buf();
+    move |repo: &str| {
+        let class = remotes.class_of(repo)?;
+        let workspace = sy_access::workspaces::class_of(&access, Path::new(repo)).ok()?;
+        sy_access::engine::stricter(Some(class), workspace.as_deref())
+            .ok()
+            .flatten()
+    }
 }
 
-/// The persona walls over a policy already read.
+/// The class walls over a policy already read, by a repository's remotes alone.
 pub fn walls_for(policy: Option<Policy>) -> impl Walls + 'static {
     ByRemotes::new(move |urls: &[String]| class_of(policy.as_ref(), urls))
 }
@@ -137,5 +148,29 @@ mod tests {
         assert_eq!(w.class_of(&at("mine.git")).as_deref(), Some("personal"));
         assert_eq!(w.class_of(&at("work.git")).as_deref(), Some("employer"));
         assert_eq!(w.class_of(&at("missing.git")), None);
+
+        // Inside a workspace, the stricter of the two holds, both ways round.
+        let access = d.path().join("access");
+        std::fs::create_dir_all(&access).unwrap();
+        std::fs::write(sy_access::daemon::policy_path(&access), EXAMPLE).unwrap();
+        let set = |class: &str| {
+            sy_access::workspaces::set(&access, d.path(), class, sy_access::workspaces::DIRECT)
+                .unwrap();
+            let w = walls(&access);
+            (w.class_of(&at("mine.git")), w.class_of(&at("work.git")))
+        };
+        let (mine, work) = set("personal");
+        assert_eq!(
+            (mine.as_deref(), work.as_deref()),
+            (Some("personal"), Some("employer"))
+        );
+        let (mine, work) = set("employer");
+        assert_eq!(
+            (mine.as_deref(), work.as_deref()),
+            (Some("employer"), Some("employer"))
+        );
+        // Workspaces that can't be read: nothing leaves.
+        std::fs::write(sy_access::workspaces::file(&access), "{").unwrap();
+        assert_eq!(walls(&access).class_of(&at("mine.git")), None);
     }
 }

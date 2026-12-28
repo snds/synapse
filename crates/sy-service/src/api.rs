@@ -1189,7 +1189,21 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
         }
         // The workspaces this device knows, switching the open one, and where a new one goes by
         // default (X16 fixes). Before the Workspace place's `workspace_` methods below.
-        "workspaces" | "workspace_open" | "create_dest" => {
+        "workspaces" | "workspace_open" | "workspace_update" | "workspace_forget"
+        | "create_dest" => {
+            // What a workspace is used for decides its accounts, so once the access process is
+            // set up, only the app may change it.
+            if matches!(req.method.as_str(), "workspace_update" | "workspace_forget")
+                && sy_access::daemon::Registry::load(&access_dir()?)
+                    .map_err(failed)?
+                    .helpers
+                    .iter()
+                    .any(|h| h.role == sy_access::daemon::Role::Ui)
+            {
+                shared.guard.is_app(session.peer_pid).map_err(|e| {
+                    RpcError::new(RpcError::FAILED, format!("only the app changes this: {e}"))
+                })?;
+            }
             let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
             let files = shared.last_report.lock().map_err(failed)?.seen as u64;
             crate::workspaces::api(&req.method, &req.params, &root, Some(files)).map_err(failed)
@@ -1576,14 +1590,26 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
                     sy_access::policy::remotes_in(std::path::Path::new(folder)).map_err(failed)?,
                 );
             }
+            let folder = req
+                .params
+                .get("folder")
+                .and_then(Value::as_str)
+                .filter(|f| !f.is_empty())
+                .map(std::path::Path::new);
             let device = req
                 .params
                 .get("device")
                 .and_then(Value::as_str)
                 .map(str::to_owned);
-            let d =
-                sy_access::screens::explain(&access_dir()?, &hostname(), target, remotes, device)
-                    .map_err(failed)?;
+            let d = sy_access::screens::explain(
+                &access_dir()?,
+                &hostname(),
+                target,
+                remotes,
+                folder,
+                device,
+            )
+            .map_err(failed)?;
             serde_json::to_value(d).map_err(failed)
         }
         "access_activity" => {
@@ -2139,7 +2165,7 @@ fn editors(shared: &Shared, method: &str, params: &Value) -> Result<Value, RpcEr
     let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
     let now = chrono::Local::now().fixed_offset();
     let prefs = crate::prefs::current();
-    let who = crate::prefs::Reader::service(&prefs, crate::profile::current().device);
+    let who = crate::prefs::Reader::service(crate::profile::current().device);
     let (scope, only) = guard::scope_setting(&prefs, &who);
     if method == "editors" {
         let changes = shared.editors.lock().map_err(failed)?.changes.clone();

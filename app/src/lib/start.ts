@@ -1,4 +1,4 @@
-// Skip to a starter persona, or a blank workspace (Stage L item L6.6; SY-80, SY-85, SY-86): the
+// Skip to a starter kit, or a blank workspace (Stage L item L6.6; SY-80, SY-85, SY-86): the
 // words each card and row shows, from the engine's own shapes. No imports but types, so `npm test`
 // runs it directly.
 import type { SkeletonPart } from "../generated/SkeletonPart.ts";
@@ -14,7 +14,7 @@ function clause(s: string): string {
   return /^[A-Z][a-z]/.test(first) ? first[0].toLowerCase() + first.slice(1) : first;
 }
 
-/** The two lines under a persona card's name: what it gives, then what it connects to and checks. */
+/** The two lines under a kit card's name: what it gives, then what it connects to and checks. */
 export function evidence(c: StartCard): [string, string] {
   const skills = `${c.skills} ${c.skills === 1 ? "skill" : "skills"}`;
   const names = c.skill_names.slice(0, 3);
@@ -22,7 +22,7 @@ export function evidence(c: StartCard): [string, string] {
   return [names.length ? `${skills}: ${names.join(", ")}` : skills, [connects, clause(c.gate)].filter(Boolean).join(" · ")];
 }
 
-/** The line under the cards: what every persona shares, and which is lightest. */
+/** The line under the cards: what every kit shares, and which is lightest. */
 export function shared(o: StartOptions): string {
   const lightest = o.personas.find((p) => p.default)?.name;
   const { skills, connectors } = o.base;
@@ -48,7 +48,7 @@ export function partRow(p: SkeletonPart): { path: string; folder: boolean; files
   return { path: p.path, folder: p.path.endsWith("/"), files: p.files.length, use: PART_USE[p.id] ?? PART_USE.other };
 }
 
-/** `blank`, or a persona id: what the address's `pick` may hold. */
+/** `blank`, or a kit id: what the address's `pick` may hold. */
 export function isPick(s: string, o: StartOptions | undefined): boolean {
   return s === "blank" || !!o?.personas.some((p) => p.id === s);
 }

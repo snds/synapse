@@ -519,7 +519,7 @@ function ordinarySample(method: string, params: unknown): unknown {
           { key: "connector:chatgpt:linear", title: "chatgpt: the linear connector is off", look: "ChatGPT → Settings → Connectors", state: "due", checked: null, due: "2026-11-08", problems: [], repos: [] },
           {
             key: "environment:Default",
-            title: "claude-code cloud environment Default: repos, personas and GitHub connection",
+            title: "claude-code cloud environment Default: repos, accounts and GitHub connection",
             look: "the vendor's environment settings: its repos and its GitHub connection",
             state: "problem",
             checked: null,

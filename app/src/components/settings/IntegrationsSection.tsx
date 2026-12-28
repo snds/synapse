@@ -10,9 +10,10 @@ import { Group, SettingsPage } from "@/components/settings/Controls";
 import { policyMessage } from "@/lib/access-screens";
 import { api } from "@/lib/engine";
 import {
-  changeProblem, externalsOf, personaTitle, pinWords, planLines, rowWhat,
+  changeProblem, externalsOf, pinWords, planLines, rowWhat,
   type Change, type External, type ExternalPlan, type Integrations, type IntegrationRow,
 } from "@/lib/integrations";
+import { classLabel } from "@/lib/workspace-class";
 
 const STATUS: Record<IntegrationRow["status"], string> = { ok: "Working", problem: "Needs a fix", unchecked: "Not checked yet" };
 
@@ -207,7 +208,7 @@ function Externals({ data }: { data: Integrations["externals"] }) {
 }
 
 /**
- * Integrations (Stage 4, item 16; D113): one list per persona of every MCP server and CLI, the
+ * Integrations (Stage 4, item 16; D113): one list per class of every MCP server and CLI, the
  * account each uses, whether it's working and the gateway's tool policy; then the workspace's
  * externals. Employer connections show only on a device that allows them.
  */
@@ -218,7 +219,7 @@ export function IntegrationsSection() {
   return (
     <SettingsPage
       title="Integrations"
-      description="Every MCP server and CLI your agents reach your accounts through, per persona, with the account each uses and what the gateway lets agents do. No token is ever shown here."
+      description="Every MCP server and CLI your agents reach your accounts through, with the account each uses and what the gateway lets agents do. No token is ever shown here."
     >
       {q.isLoading && <span className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Reading…</span>}
       {q.error && <p className="text-sm text-danger-text">Couldn't read it: {String(q.error)}</p>}
@@ -232,13 +233,13 @@ export function IntegrationsSection() {
         </Empty>
       )}
       {d?.access.personas.map((p) => (
-        <Group key={p.class} title={personaTitle(p.class)} description={`${p.rows.length} ${p.rows.length === 1 ? "connection" : "connections"}`}>
+        <Group key={p.class} title={`${classLabel(p.class)} workspaces`} description={`${p.rows.length} ${p.rows.length === 1 ? "connection" : "connections"}`}>
           <ItemGroup>{p.rows.map((r) => <Row key={`${r.kind}:${r.name}:${r.identity}`} r={r} />)}</ItemGroup>
         </Group>
       ))}
       {d && d.access.not_on_this_device.length > 0 && (
         <p className="type-support text-muted-foreground">
-          {d.access.not_on_this_device.map(personaTitle).join(", ")} connections aren't on this device: they show only where your policy allows them.
+          {d.access.not_on_this_device.map(classLabel).join(", ")} connections aren't on this device: they show only where your policy allows them.
         </p>
       )}
       {d && (

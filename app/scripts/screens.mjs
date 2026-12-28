@@ -35,7 +35,6 @@ import history from "./screens/history.mjs";
 import devices from "./screens/devices.mjs";
 import knowledge from "./screens/knowledge.mjs";
 import overview from "./screens/overview.mjs";
-import personas from "./screens/personas.mjs";
 import projects from "./screens/projects.mjs";
 import search from "./screens/search.mjs";
 import settings from "./screens/settings.mjs";
@@ -117,7 +116,7 @@ export const INTERRUPTIONS = [
  */
 export const SCREENS = [
   ...overview, ...checks, ...harnesses, ...history, ...knowledge, ...graph, ...projects, ...skills,
-  ...personas, ...agents, ...settings, ...search, ...workspaces, ...welcome, ...shell,
+  ...agents, ...settings, ...search, ...workspaces, ...welcome, ...shell,
   ...devices,
   ...sources,
   ...coordination,

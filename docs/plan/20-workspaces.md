@@ -2,8 +2,8 @@
 title: Synapse — Workspaces in place of personas
 type: plan
 project: 26-synapse
-status: proposed
-updated: 2026-11-23
+status: partly built
+updated: 2026-12-28
 ---
 
 # Workspaces in place of personas
@@ -137,6 +137,14 @@ This is the gate that makes the wall more than words.
 | D283 | Persona fields, persona-aware placement and per-persona sealed facts (D64, D111, D113) are retired, with their records archived, not deleted | Proposed |
 
 ## Build order
+
+Built 2026-12-28 ([SEA-157](https://linear.app/snds/issue/SEA-157)): steps 1 and 2, and the screens of step 7.
+
+- **The record.** `workspaces.json`, beside the access policy, holds each workspace's `class` and `conduct`. `workspace.json` carries both to the next device. A file that can't be read refuses requests instead of guessing.
+- **Filled in once.** At start, a workspace with no record takes its class from `workspace.json`, then whose repo it is, then `default_persona`, then the persona that was in focus, else `personal`. A person's own choice is never overwritten.
+- **What follows it.** The accounts agents get, commit names, what may leave this device, and settings that apply to one kind of workspace. A remote of another class still wins; the stricter holds, and Watch reports the conflict.
+- **Settings > Workspace** replaces the Personas screen. Old addresses land there.
+- **Still named by persona:** `instances.toml`, project and skill front matter, and sealed stores (D283).
 
 1. `class` and `conduct` in `workspace.json`, written by Create, and the workspace records. This is small, and F9's `conduct` field on projects already started it.
 2. Workspace routes in the policy, and `sy mcp` resolving by folder. This also fixes the `linear-sy` "no rule" refusal.

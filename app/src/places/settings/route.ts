@@ -1,10 +1,13 @@
 // Settings: `/settings` with the section open and, inside a section, its own tab (Identities,
-// Rules or Activity in Identities & access). Two sections became places in 2026-11, and their
-// addresses land there: Personas (`/personas`) and Agent apps (`/agents`, with the app open).
+// Rules or Activity in Identities & access). Agent apps became a place in 2026-11, and its address
+// lands there (`/agents`, with the app open). `/personas` lands on Workspace (D278).
 import { settingsDetails, settingsPlace, settingsSection, type ForwardSection, type SettingsDetails, type SettingsSection } from "../../lib/settings.ts";
 import { carried, layers, str, type Layers, type Moved, type Raw } from "../../shared/search-params.ts";
 
 export const PATH = "/settings";
+/** Where Personas lived until each workspace carried its own setting (D278); it lands on Workspace. */
+export const PERSONAS_PATH = "/personas";
+export const personasMoved = (): Moved => ({ to: PATH, search: { section: "workspaces" } });
 
 export type Search = { section?: SettingsSection; tab?: string; details?: SettingsDetails } & Layers;
 
@@ -23,5 +26,5 @@ export const validateSearch = (s: Raw): Search => ({
 export function moved(s: Raw): Moved | null {
   const to = settingsPlace(s.section);
   if (!to) return null;
-  return { to, search: to === "/agents" ? carried({ app: str(s.app) }) : {} };
+  return { to, search: carried({ app: str(s.app) }) };
 }

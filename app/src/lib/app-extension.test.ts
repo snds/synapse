@@ -38,7 +38,7 @@ test("small text takes Unicron's small-text inks; no core role is redefined and 
   assert.match(rules, /--muted-foreground: var\(--small-label\);/);
 });
 
-test("persona blue is swatch 09 and rose is plum 11 (Synapse 11)", () => {
-  assert.match(rules, /--persona-blue: var\(--swatch-09\);/);
-  assert.match(rules, /--persona-rose: var\(--swatch-11\);/);
+test("a personal workspace is swatch 09 and an employer one swatch 02", () => {
+  assert.match(rules, /--class-personal: var\(--swatch-09\);/);
+  assert.match(rules, /--class-employer: var\(--swatch-02\);/);
 });

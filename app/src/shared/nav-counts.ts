@@ -13,7 +13,6 @@ export type NavInput = {
   skills?: unknown[];
   harnesses?: { harnesses: unknown[]; runs: Run[]; tools: { trusted: boolean }[]; proposals: unknown[] };
   projects?: { path: string }[];
-  personas?: unknown[];
   agents?: { id: string; label: string; detected: boolean }[];
   imports?: { state: string }[];
   /** A new build is ready (`updateBadge`). */
@@ -29,7 +28,7 @@ export type NavInput = {
   failing?: number;
 };
 
-export type Counted = "skills" | "knowledge" | "harnesses" | "checks" | "personas" | "projects" | "imports";
+export type Counted = "skills" | "knowledge" | "harnesses" | "checks" | "projects" | "imports";
 export type Marked = "checks" | "harnesses" | "projects";
 
 export type NavCounts = {
@@ -74,7 +73,6 @@ export function navCounts(input: NavInput): NavCounts {
   out.counts.checks = input.failing ?? new Set(mine.map((i) => i.check)).size;
   out.counts.knowledge = o.coverage.files;
   if (input.skills) out.counts.skills = input.skills.length;
-  if (input.personas) out.counts.personas = input.personas.length;
   if (input.projects) out.counts.projects = input.projects.length;
   if (input.imports) out.counts.imports = input.imports.filter((i) => i.state !== "written").length;
 

@@ -207,13 +207,16 @@ pub struct Use {
 pub fn key_for(g: &GitSsh, cwd: &Path, data: &Path) -> Result<Use, String> {
     let target = g.target()?;
     let remotes = crate::policy::remotes_in(cwd).unwrap_or_default();
-    let params = serde_json::json!({
-        "ask": {
+    let ask = crate::workspaces::with_folder(
+        serde_json::json!({
             "target": {"kind": "repo", "value": target},
             "remotes": remotes,
             "surface": "terminal",
-        },
-    });
+        }),
+        data,
+        cwd,
+    );
+    let params = serde_json::json!({ "ask": ask });
     used(data, &session(data, params)?)
 }
 

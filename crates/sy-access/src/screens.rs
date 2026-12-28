@@ -4,7 +4,7 @@
 //! edited as text, with `sy access check` catching mistakes, until a later item adds editing.
 
 use crate::audit;
-use crate::engine::{Decision, Request, Target, decide};
+use crate::engine::{Decision, Request, Target, decide_in};
 use crate::policy::{OPEN_CLASS, Pattern, Policy, Problem, WallKind, parse_within};
 use crate::watch::{Finding, Report};
 use serde::Serialize;
@@ -265,6 +265,7 @@ pub fn explain(
     hostname: &str,
     target: Target,
     remotes: Vec<String>,
+    folder: Option<&Path>,
     device: Option<String>,
 ) -> Result<Decision, String> {
     let (state, policy) = load(access);
@@ -279,7 +280,11 @@ pub fn explain(
         .ok_or_else(|| {
             format!("no device in the policy has this machine's hostname ({hostname}); pick one")
         })?;
-    Ok(decide(
+    let workspace = match folder {
+        Some(f) => crate::workspaces::class_of(access, f)?,
+        None => None,
+    };
+    Ok(decide_in(
         &policy,
         &Request {
             target,
@@ -288,6 +293,7 @@ pub fn explain(
             surface: Some("terminal".into()),
             as_identity: None,
         },
+        workspace.as_deref(),
     ))
 }
 
