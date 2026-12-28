@@ -238,6 +238,35 @@ fn reading_stays_inside_the_workspace() {
 }
 
 #[test]
+fn a_walled_personal_file_never_reaches_an_agent() {
+    // `wsx` kept personal context out of its MCP server. Here the file isn't in the index, with or
+    // without git, so no tool finds it, names it or reads it.
+    for git in [true, false] {
+        let w = world();
+        let dir = w.ws.path().join("notes");
+        std::fs::write(dir.join("personal.md"), "# Personal\n\nPlays the zither.\n").unwrap();
+        std::fs::write(w.ws.path().join(".gitignore"), "notes/personal.md\n").unwrap();
+        if git {
+            std::fs::create_dir(w.ws.path().join(".git")).unwrap();
+        }
+        let found = ok(&w.surface, "search", json!({"query": "zither"}));
+        assert!(found.starts_with("Nothing"), "git {git}: {found}");
+        refused(&w.surface, "read", json!({"path": "notes/personal.md"}));
+        refused(
+            &w.surface,
+            "directions",
+            json!({"item": "notes/personal.md"}),
+        );
+        let args = gated(json!({"title": "t", "why": "w",
+            "edits": [{"path": "notes/personal.md", "find": "zither", "replace": "harp"}]}));
+        let why = refused(&w.surface, "propose_change", args);
+        assert!(!why.contains("zither"), "git {git}: {why}");
+        // A note beside it still reads.
+        ok(&w.surface, "read", json!({"path": "notes/plan.md"}));
+    }
+}
+
+#[test]
 fn directions_follow_the_load_chain_with_hashes() {
     let w = world();
     let s = &w.surface;
