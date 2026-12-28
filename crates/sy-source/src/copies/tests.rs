@@ -91,7 +91,11 @@ fn each_part_gets_a_copy_that_outlives_its_source_and_goes_when_it_is_removed() 
     // The source is gone, and the copies still work.
     std::fs::remove_dir_all(&up).unwrap();
     assert_eq!(copies.sync(&lock, &cx, &fake), BTreeMap::new());
-    assert!(at(&lock, "bare").unwrap().join("bare/SKILL.md").exists());
+    // A linked item's copy is the item itself, so the router can check it against the lock.
+    let bare = at(&lock, "bare").unwrap();
+    assert!(bare.join("SKILL.md").exists());
+    let hash = sy_model::sources::content_hash(&bare).unwrap();
+    assert_eq!(hash, lock.entries[0].hash);
     let docs = at(&lock, "docs").unwrap();
     assert!(docs.join("start.md").exists() && !docs.join("tour.mp4").exists());
     assert_eq!(fake.did.borrow().len(), 1);

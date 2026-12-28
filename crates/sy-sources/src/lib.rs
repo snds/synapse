@@ -29,6 +29,7 @@ use sy_source::adopt::{self, Adopted, Answer, Ask};
 use sy_source::copies::{Copies, Place};
 use sy_source::gallery::{self, Gallery, Listing};
 use sy_source::integrate::hold::{self, Hold};
+use sy_source::integrate::wording::{self, Requests};
 use sy_source::integrate::{self, Add, Added, Settings, update};
 use sy_write::Proposal;
 use sy_write::store::{Fence, Saved, State, Store};
@@ -153,11 +154,17 @@ pub const METHODS: &[Method] = &[
                 false,
                 "The asks the person said yes to, by id.",
             ),
+            (
+                "phrases",
+                "array",
+                false,
+                "The phrases the person approved, each with text and parts, and origin when it isn't their own. sources_look offers some.",
+            ),
         ],
     },
     Method {
         name: "integrations_set",
-        about: "Change an integration's settings, as one proposal: on, projects (all, none, or project ids), chats, review, permissions by group, and each part's switch and permission.",
+        about: "Change an integration's settings, as one proposal: on, projects (all, none, or project ids), chats, review, permissions by group, each part's switch and permission, and what makes it fit a request: lead_when_fits, names, name_is_everyday_word, phrases, not_for and covers.",
         effect: Effect::Proposes,
         params: &[
             ("id", "string", true, "The integration's id."),
@@ -168,6 +175,17 @@ pub const METHODS: &[Method] = &[
                 "Only what changes; the rest stays as it is.",
             ),
         ],
+    },
+    Method {
+        name: "integrations_order",
+        about: "Say which integration leads when several fit a request, as one proposal.",
+        effect: Effect::Proposes,
+        params: &[(
+            "stack",
+            "array",
+            true,
+            "Every integration's id, top first, in lists that load together. One id is workspace, for the workspace's own skills.",
+        )],
     },
     Method {
         name: "integrations_check",
@@ -595,7 +613,9 @@ impl Engine {
             }
             "sources_look" => {
                 let l = sy_source::look::look(s("location")?.trim(), opt("ref"), &self.cx)?;
-                Ok(json!({ "look": l }))
+                // The phrases its own words offer, for the person to approve when adding it.
+                let phrases = wording::offered(&l, &Requests::read(root));
+                Ok(json!({ "look": l, "phrases": phrases }))
             }
             "sources_connect" => {
                 let location = s("location")?.trim();
@@ -614,7 +634,8 @@ impl Engine {
             "integrations_list" => {
                 let lock = self.lock_or_new()?;
                 let seen = checks::read(&self.checks_path());
-                Ok(json!({ "integrations": integrations_json(&lock, &seen, &self.copies()) }))
+                let all = integrations_json(&lock, &seen, &self.copies());
+                Ok(json!({ "integrations": all, "stack": lock.stack }))
             }
             "integrations_add" => {
                 let layout = self.layout()?;
@@ -692,7 +713,15 @@ impl Engine {
                         .ok_or("missing parameter settings")?,
                 )
                 .map_err(|e| format!("settings: {e}"))?;
-                let e = integrate::set(&self.lock()?, s("id")?, &to)?;
+                let e = integrate::set(&self.lock()?, s("id")?, &to, &Requests::read(root))?;
+                let p = sy_write::sources::propose(root, &e.lock, &e.title, &e.why)?;
+                Ok(json!({ "proposal": self.save_or_null(p.as_ref())? }))
+            }
+            "integrations_order" => {
+                let stack: Vec<Vec<String>> =
+                    serde_json::from_value(params.get("stack").cloned().unwrap_or_default())
+                        .map_err(|e| format!("stack: {e}"))?;
+                let e = wording::arrange(&self.lock()?, &stack)?;
                 let p = sy_write::sources::propose(root, &e.lock, &e.title, &e.why)?;
                 Ok(json!({ "proposal": self.save_or_null(p.as_ref())? }))
             }

@@ -18,6 +18,7 @@
 
 pub mod hold;
 pub mod update;
+pub mod wording;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -25,11 +26,12 @@ use std::path::Path;
 use serde::{Deserialize, Deserializer, Serialize};
 use sy_model::layout::Layout;
 use sy_model::sources::integration::{
-    Every, Integration, Part, PartKind, Permission, Permissions, Projects, Review,
+    Every, Integration, Name, Part, PartKind, Permission, Permissions, Projects, Review, join_stack,
 };
 use sy_model::sources::{FILE, Mode, SourceKind, SourcesLock};
 use sy_write::Proposal;
 
+use self::wording::{PhraseSetting, Requests};
 use crate::adopt::{self, Adopted, Answer, Ask, Tool};
 use crate::look::{self, Look, State};
 use crate::switches::{Edit, checked};
@@ -50,6 +52,9 @@ pub struct Add {
     /// The [`PartAsk::id`]s the person said yes to.
     #[serde(default)]
     pub consent: Vec<String>,
+    /// The phrases the person approved. None are added without a yes.
+    #[serde(default)]
+    pub phrases: Vec<PhraseSetting>,
 }
 
 /// One script, hook or server inside a part, waiting for a yes.
@@ -140,7 +145,7 @@ fn build(
         parts.push(part);
     }
 
-    let integration = Integration {
+    let mut integration = Integration {
         id: main,
         name: seen.name.clone(),
         description: seen.description.as_deref().map(|d| capped(d, 1000)),
@@ -148,12 +153,22 @@ fn build(
         on: true,
         projects: Projects::Every(Every::All),
         chats: true,
+        lead_when_fits: true,
+        names: Vec::new(),
+        name_is_everyday_word: wording::everyday(&seen.name),
+        phrases: Vec::new(),
+        not_for: Vec::new(),
+        covers: Vec::new(),
         review: Review::default(),
         permissions: Permissions::default(),
         parts,
     };
+    integration.names = wording::names(&integration);
+    let requests = Requests::read(root);
+    integration.phrases = wording::phrases(&integration, &what.phrases, &requests)?;
     unmute(&mut new, &integration);
     new.integrations.push(integration.clone());
+    join_stack(&mut new, &integration.id);
     let mut out = Added {
         proposal: None,
         integration,
@@ -439,6 +454,13 @@ pub struct Settings {
     pub chats: Option<bool>,
     pub review: Option<Review>,
     pub permissions: Option<GroupSettings>,
+    pub lead_when_fits: Option<bool>,
+    /// Each of these lists replaces the one there.
+    pub names: Option<Vec<Name>>,
+    pub name_is_everyday_word: Option<bool>,
+    pub phrases: Option<Vec<PhraseSetting>>,
+    pub not_for: Option<Vec<String>>,
+    pub covers: Option<Vec<String>>,
     /// By part id.
     pub parts: BTreeMap<String, PartSettings>,
 }
@@ -469,7 +491,12 @@ fn present<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Option<Permission>>
 
 /// The lock with these settings changed. A part whose files were never taken can't be switched on
 /// here; [`NEEDS_FILES`] starts the reason.
-pub fn set(lock: &SourcesLock, id: &str, to: &Settings) -> Result<Edit, String> {
+pub fn set(
+    lock: &SourcesLock,
+    id: &str,
+    to: &Settings,
+    requests: &Requests,
+) -> Result<Edit, String> {
     let mut out = lock.clone();
     let i = out
         .integrations
@@ -487,6 +514,23 @@ pub fn set(lock: &SourcesLock, id: &str, to: &Settings) -> Result<Edit, String> 
     }
     if let Some(v) = to.review {
         i.review = v;
+    }
+    if let Some(v) = to.lead_when_fits {
+        i.lead_when_fits = v;
+    }
+    if let Some(v) = to.name_is_everyday_word {
+        i.name_is_everyday_word = v;
+    }
+    for (slot, v) in [(&mut i.not_for, &to.not_for), (&mut i.covers, &to.covers)] {
+        if let Some(v) = v {
+            slot.clone_from(v);
+        }
+    }
+    if let Some(v) = &to.names {
+        i.names.clone_from(v);
+    }
+    if let Some(v) = &to.phrases {
+        i.phrases = wording::phrases(i, v, requests)?;
     }
     if let Some(g) = &to.permissions {
         use sy_model::sources::integration::Group;

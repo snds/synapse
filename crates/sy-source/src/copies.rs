@@ -10,7 +10,7 @@
 //!
 //! | Part | Folder | What it holds |
 //! |---|---|---|
-//! | linked skill, agent, command, rule | `items/<hash>/` | the item, checked against its hash |
+//! | linked skill, agent, command, rule | `items/<hash>/<name>` | the item, checked against its hash |
 //! | docs, examples, a tool or hook in the repository | `parts/<source>/<part>/<commit>/` | its files at that commit |
 //! | PyPI package | `pypi/<name>/<version>/` | the installed package |
 //! | npm package | `npm/<integration>/` | npm's own cache, with the package and all it needs |
@@ -30,42 +30,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use sha2::{Digest, Sha256};
 use sy_model::sources::integration::{Held, Integration, Part, PartKind, held};
 use sy_model::sources::{Mode, SourcesLock};
 
 use crate::Context;
 use crate::tree::{self, Where};
 
-/// The folder both this engine and the workspace's own tools keep device files in.
-pub fn device_dir() -> Option<PathBuf> {
-    let home = directories::BaseDirs::new()?.home_dir().to_path_buf();
-    Some(home.join(".config").join("snds-workspace"))
-}
-
-/// The key of a workspace's files on this device: the first 16 hex characters of the SHA-256 of
-/// its folder's full path. A git worktree has its main checkout's key.
-pub fn key(workspace: &Path) -> String {
-    let main = main_checkout(workspace).unwrap_or_else(|| workspace.to_path_buf());
-    let full = main.canonicalize().unwrap_or(main);
-    short_key(&full.to_string_lossy())
-}
-
-fn short_key(text: &str) -> String {
-    let d = Sha256::digest(text.as_bytes());
-    d.iter().take(8).map(|b| format!("{b:02x}")).collect()
-}
-
-/// The main checkout of a git worktree: its `.git` is a file that names a folder inside the main
-/// one's.
-fn main_checkout(workspace: &Path) -> Option<PathBuf> {
-    let text = std::fs::read_to_string(workspace.join(".git")).ok()?;
-    let dir = workspace.join(text.strip_prefix("gitdir:")?.trim());
-    let trees = dir.parent()?;
-    let git = trees.parent()?;
-    let is_worktree = trees.file_name()? == "worktrees" && git.file_name()? == ".git";
-    is_worktree.then(|| git.parent().map(Path::to_path_buf))?
-}
+use sy_model::device::short_key;
+pub use sy_model::device::{device_dir, key};
 
 /// Where a part's copy is.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -139,9 +111,14 @@ impl Copies {
         Place::Device(dir.join(plain(&p.id)).join(plain(at)))
     }
 
-    /// The part's copy on this device, when it has one.
+    /// The part's copy on this device, when it has one: an item's own file or folder, inside the
+    /// one named by its hash, so it hashes to what the lock says.
     pub fn found(&self, lock: &SourcesLock, i: &Integration, p: &Part) -> Option<PathBuf> {
         match self.place(lock, i, p) {
+            Place::Device(d) if d.is_dir() && p.kind.item().is_some() => {
+                let mut all = std::fs::read_dir(&d).into_iter().flatten().flatten();
+                all.next().map(|e| e.path())
+            }
             Place::Device(d) if d.is_dir() => Some(d),
             Place::Npm { cache, have } if have.is_file() => Some(cache),
             _ => None,

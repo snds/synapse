@@ -16,6 +16,7 @@ The file has these parts:
 - `sources`: one record per connected source ([`source.schema.json`](../../schemas/v1/source.schema.json)), with its switches and its place in the order.
 - `prefer`, when there is one: lists of items that do the same job, each in the person's order ([switches.md](switches.md)). A lock with none leaves the field out.
 - `integrations`, when there is one: the repositories a person added ([below](#integrations)).
+- `stack`, when there is an integration: the load order, top first. Items in one entry load together, and `workspace` is the workspace's own skills. With no list, integrations come first, by id, then `workspace`.
 - `entries`: one record per adopted item ([`lock-entry.schema.json`](../../schemas/v1/lock-entry.schema.json)).
 
 The whole file has its own schema, [`sources-lock.schema.json`](../../schemas/v1/sources-lock.schema.json).
@@ -40,6 +41,12 @@ The integration's own record says:
 - **Where it's on:** `projects` is `all`, `none` or a list of project ids, and `chats` covers chats outside projects. Ids only, never project titles, because this file can be public.
 - **What it may do:** `always`, `ask-first` or `never` for each group (`reads`, `changes`, `runs`, `sends`). A part can have its own.
 - **Background review:** `off`, `once-per-project` or `once-per-chat`.
+
+- **When it's used:** the fields the router reads. The rules are in the reference workspace's skill order spec, and `sy_route::order` follows them.
+  - `lead_when_fits` is "Prefer when it fits". Left out means on.
+  - `names` are what the person may call it, each with the parts it loads. `name_is_everyday_word` marks a name like "Motion", which counts only after use, using, with or via.
+  - `phrases` are the ones the person approved. Each has a `strength` (`strong` can lead, `weak` only suggests), an `origin` (`source`, `suggested`, `person`, `learned`), and its `parts`. A synonym has `stands_for`, the phrase it means, instead of parts.
+  - `not_for` lists phrases that keep it out, and `covers` lists workspace skills it fully replaces when it leads.
 
 A part with a known licence is copied in.
 One without is linked: only its place and commit are saved, and each device downloads its own copy.

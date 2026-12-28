@@ -44,7 +44,8 @@ A toast names it, and its one action opens it for review.
 | `sources_look {location, ref?}` | Read only: what a repository or folder holds and what the checks found, before connecting it ([sy-sources.md](sy-sources.md)). |
 | `integrations_list` | Read only: each integration with its parts and what each may do ([sources-lock.md](sources-lock.md#integrations)). |
 | `integrations_add {location, ref?, commit?, parts?, consent?}` | Adds a repository as one proposal. `commit` is the one `sources_look` showed. A script or hook inside a part comes back in `asks`, and nothing is proposed until each has a yes. |
-| `integrations_set {id, settings}` | Its switches, where it's on, its review and its permissions. |
+| `integrations_set {id, settings}` | Its switches, where it's on, its review, its permissions, and the names and phrases that pick it. |
+| `integrations_order {stack}` | Which one leads when several fit a request. |
 | `integrations_gallery {refresh?, text?}` | Integrations to suggest, from GitHub, npm, and Anthropic's plugin marketplace. It answers from the last refresh; `refresh` asks again, at most every 15 minutes. A source that fails keeps its last good list and says why, and when it's asked again. `text` searches, the MCP registry too, and also returns the ones that aren't suggested, with why in `out`. |
 | `integrations_check {id?}` | A part whose licence changed is `paused`, and its `allowed` is `never` until the person answers. Looks for updates, at most every 15 minutes, and proposes nothing. Each integration's `update` says when it was checked, what changed, and which changes need an answer. A failed check keeps the last good one. |
 | `integrations_update {id, commit?, choices?, consent?}` | Updates as one proposal. `choices` answers per part: `take`, `keep` (a local fork) or `off`. A changed licence or a part that's gone waits for an answer. |

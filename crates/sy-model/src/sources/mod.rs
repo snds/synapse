@@ -50,6 +50,10 @@ pub struct SourcesLock {
     /// The person's order for items that do the same job (L2.2). Absent from the file when empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub prefer: Vec<Preference>,
+    /// What leads when several fit a request, top first. Each entry holds ids that load together;
+    /// `workspace` is the workspace's own skills. Absent from the file when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stack: Vec<Vec<String>>,
     /// The repositories a person added, with where each is on and what it may do. Absent from the
     /// file when empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -63,6 +67,7 @@ impl Default for SourcesLock {
             version: 1,
             sources: Vec::new(),
             prefer: Vec::new(),
+            stack: Vec::new(),
             integrations: Vec::new(),
             entries: Vec::new(),
         }
@@ -462,7 +467,10 @@ impl SourcesLock {
     /// lifecycle state or is detached, else the version it already has.
     pub fn needed_version(&self) -> u32 {
         let newest = |e: &LockEntry| e.held.is_some() || e.copy_hash.is_some();
-        if !self.integrations.is_empty() || self.entries.iter().any(newest) {
+        if !self.integrations.is_empty()
+            || !self.stack.is_empty()
+            || self.entries.iter().any(newest)
+        {
             VERSION
         } else if self.entries.iter().any(LockEntry::uses_lifecycle) {
             self.version.max(2)
@@ -484,12 +492,21 @@ impl SourcesLock {
     }
 }
 
+/// Files a file manager leaves in any folder it shows. They aren't part of an item, so they never
+/// change its hash.
+const LEFT_BY_VIEWERS: [&str; 3] = [".DS_Store", "Thumbs.db", "desktop.ini"];
+
+fn left_by_viewer(rel: &str) -> bool {
+    LEFT_BY_VIEWERS.contains(&rel.rsplit('/').next().unwrap_or(rel))
+}
+
 /// The content hash of an adopted item (`sha256:` plus 64 hex characters).
 ///
 /// - A file: SHA-256 of its bytes, the same as `shasum -a 256`.
 /// - A folder: every file under it counts, in byte order of its `/`-separated path relative to the
 ///   folder. For each file the hash takes the path, a zero byte, the length as 8 big-endian bytes,
-///   then the bytes. A symlink is refused, since it could point anywhere.
+///   then the bytes. A file manager's own files don't count ([`LEFT_BY_VIEWERS`]). A symlink is
+///   refused, since it could point anywhere.
 pub fn content_hash(path: &Path) -> std::io::Result<String> {
     let meta = std::fs::symlink_metadata(path)?;
     let digest = if meta.file_type().is_symlink() {
@@ -499,6 +516,7 @@ pub fn content_hash(path: &Path) -> std::io::Result<String> {
     } else {
         let mut files = Vec::new();
         walk(path, "", &mut files)?;
+        files.retain(|f| !left_by_viewer(f));
         files.sort();
         let mut h = Sha256::new();
         for rel in files {
@@ -528,6 +546,7 @@ pub fn bytes_hash(bytes: &[u8]) -> String {
 /// to the folder and its bytes, in any order.
 pub fn folder_hash(files: &[(&str, &[u8])]) -> String {
     let mut files = files.to_vec();
+    files.retain(|(f, _)| !left_by_viewer(f));
     files.sort_by(|a, b| a.0.cmp(b.0));
     let mut h = Sha256::new();
     for (rel, bytes) in files {
