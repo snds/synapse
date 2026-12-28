@@ -1,0 +1,48 @@
+# The accessibility scan (S10's automated half): axe-core on every screen of the app. It takes over
+# 30 minutes, so it doesn't run on pull requests (D290). It runs weekly on main, on a version tag,
+# and by hand: Actions → Accessibility → Run workflow, on the branch of a very large interface change.
+# To scan only the screens a change touches: `npm run a11y -- --only "<screen>"`, in app/.
+name: Accessibility
+
+on:
+  push:
+    tags: ["v*"]
+  schedule:
+    # Mondays at 10:47 UTC: early morning in California.
+    - cron: "47 10 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: accessibility-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scan:
+    name: Accessibility
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      # @snds/dsa installs from git, and its prepare step runs pnpm through corepack.
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: App dependencies
+        working-directory: app
+        run: |
+          corepack enable
+          npm ci --no-audit --no-fund
+      - name: Accessibility (axe-core on every screen)
+        working-directory: app
+        # The runner's Chrome, headless; WebGL in software for the graph. Each screen has its own
+        # limit and the run caps itself at 35 minutes (scripts/a11y.mjs); this is the backstop.
+        timeout-minutes: 40
+        run: npm run a11y

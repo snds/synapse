@@ -4,7 +4,9 @@
 # its tests, then the unsigned app and the service, kept for a week to try on the Windows PC.
 #
 # When each part runs (2026-10-19, after October's free minutes ran out in four days):
-# - every push and pull request: the Linux checks (about 5 minutes);
+# - every push and pull request: the checks, for every system, run on Linux because its minutes are
+#   the cheapest (about 25 minutes);
+# - weekly, on a version tag, or by hand: the accessibility scan, in accessibility.yml (D290);
 # - nightly, only when main has changed since the last nightly: the macOS and Windows jobs
 #   (about 30 minutes, as counted against the free allowance);
 # - a version tag (v*) or "Run workflow": everything.
@@ -47,7 +49,7 @@ concurrency:
 
 jobs:
   checks:
-    name: Checks (Linux)
+    name: Checks
     # Every push already ran these; the nightly is for the other systems.
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
@@ -176,12 +178,6 @@ jobs:
           export COREPACK_ENABLE_DOWNLOAD_PROMPT=0
           npm ci --no-audit --no-fund
           npm run build
-      - name: Accessibility (S10's automated half, axe-core on every screen)
-        working-directory: app
-        # The runner's Chrome, headless; WebGL in software for the graph. Each screen has its own
-        # limit and the run caps itself at 35 minutes (scripts/a11y.mjs); this is the backstop.
-        timeout-minutes: 40
-        run: npm run a11y
       - name: The app's theme, measured (Unicron's unicron-contrast; misses named in src/contrast-exceptions.json)
         working-directory: app
         run: npm run contrast
