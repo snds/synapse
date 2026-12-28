@@ -16,8 +16,11 @@ path = "src/main.rs"
 [dependencies]
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "serde"] }
 directories = "6.0.0"
+getrandom = "0.4.3"
+hmac = "0.13.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
+sha2 = "0.11.1"
 sy-harness = { path = "../sy-harness" }
 sy-index = { path = "../sy-index" }
 sy-model = { path = "../sy-model" }

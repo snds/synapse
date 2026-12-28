@@ -353,3 +353,89 @@ fn a_chat_is_told_what_fits_and_can_read_its_files() {
         0
     );
 }
+
+/// The events kept on this device, as saved.
+fn events(w: &Ws) -> Vec<Value> {
+    let dir = w.engine.device.join("routing-learned");
+    let mut all = std::fs::read_dir(dir).unwrap().flatten();
+    let at = all.find(|e| e.file_name().to_string_lossy().ends_with(".events.jsonl"));
+    let text = std::fs::read_to_string(at.unwrap().path()).unwrap();
+    text.lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect()
+}
+
+#[test]
+fn corrections_and_answers_are_kept_on_this_device_without_the_request() {
+    let w = ws();
+    write(&w.up, "LICENSE", MIT);
+    let add = json!({
+        "location": w.up.to_string_lossy(),
+        "phrases": [{ "text": "generative kits", "parts": ["skill-tdd"] }],
+    });
+    w.apply(&w.call("integrations_add", add));
+    let i = w.call("integrations_list", json!({}))["integrations"][0].clone();
+    let (id, name) = (i["id"].as_str().unwrap(), i["name"].as_str().unwrap());
+    let ask = |chat: &str, request: &str, before: Value| {
+        w.call(
+            "integrations_fit",
+            json!({ "request": request, "project": "outside", "chat": chat, "can_ask": "card", "before": before }),
+        )
+    };
+
+    // It leads, then the person turns it down: noted, and it steps back in this chat.
+    ask("a", "Make generative kits", json!(null));
+    let before = json!({ "request": "Make generative kits", "led": [[id, "generative kits"]] });
+    let no = ask("a", &format!("Never use {name} here"), before);
+    assert_eq!(no["set_aside"], json!([[id, "generative kits"]]));
+    let kinds: Vec<Value> = events(&w).iter().map(|e| e["kind"].clone()).collect();
+    assert_eq!(kinds[..2], [json!("led"), json!("turned-down")]);
+    assert_eq!(events(&w)[1]["standing"], json!(true));
+
+    // A missed one leaves codes. Its words are kept only once two other chats had the same run.
+    for chat in ["b", "c", "d"] {
+        let missed = json!({ "request": "Draw screens that build", "led": [] });
+        ask(chat, &format!("Use {name}"), missed);
+    }
+    let missed: Vec<Value> = events(&w)
+        .into_iter()
+        .filter(|e| e["kind"] == "named-missed")
+        .collect();
+    assert_eq!(missed.len(), 3);
+    assert!(missed[0].get("words").is_none() && missed[1].get("words").is_none());
+    assert_eq!(missed[0]["runs"].as_array().unwrap().len(), 6);
+    assert_eq!(missed[0]["runs"][0].as_str().unwrap().len(), 32);
+    let words = missed[2]["words"].as_object().unwrap();
+    assert!(words.values().any(|v| v == "screens that build"));
+
+    // A term that just misses is asked about once, and "always" makes it stand for the phrase.
+    let near = "Try generating kits";
+    assert_eq!(
+        ask("e", near, json!(null))["fit"]["ask"]["term"],
+        "generating kits"
+    );
+    let say = |answer: &str| json!({ "term": "generating kits", "phrase": "generative kits", "integration": id, "chat": "e", "answer": answer });
+    w.call("integrations_answer", say("none"));
+    assert_eq!(ask("f", near, json!(null))["fit"]["ask"], json!(null));
+    w.call("integrations_answer", say("always"));
+    w.call("integrations_answer", say("none"));
+    assert_eq!(ask("f", near, json!(null))["fit"]["leads"][0]["lead"], id);
+}
+
+#[test]
+fn an_employers_work_leaves_no_word_codes() {
+    let w = ws();
+    write(&w.up, "LICENSE", MIT);
+    w.apply(&w.call(
+        "integrations_add",
+        json!({ "location": w.up.to_string_lossy() }),
+    ));
+    let name = w.call("integrations_list", json!({}))["integrations"][0]["name"].clone();
+    let request = format!("Use {}", name.as_str().unwrap());
+    let before = json!({ "request": "Plan the launch", "led": [] });
+    w.call(
+        "integrations_fit",
+        json!({ "request": request, "project": "outside", "chat": "a", "employer": true, "before": before }),
+    );
+    assert!(events(&w).iter().all(|e| e.get("runs").is_none()));
+}

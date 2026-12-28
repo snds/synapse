@@ -36,6 +36,7 @@ use sy_write::store::{Fence, Saved, State, Store};
 
 mod checks;
 pub mod mcp;
+mod teach;
 mod usable;
 
 /// What a method does to the workspace.
@@ -275,6 +276,29 @@ pub const METHODS: &[Method] = &[
                 false,
                 "The work is in an employer's repository, or one nobody could identify.",
             ),
+            (
+                "before",
+                "object",
+                false,
+                "The chat's last request and the integration and phrase pairs that led it: { request, led }. What the new request corrects is remembered on this device, and comes back in set_aside.",
+            ),
+        ],
+    },
+    Method {
+        name: "integrations_answer",
+        about: "Remember a near-miss question on this device: first none when it's shown, then what the person said. always makes the term stand for the phrase, once does so in this chat.",
+        effect: Effect::Reads,
+        params: &[
+            (
+                "term",
+                "string",
+                true,
+                "The term asked about, as ask gave it.",
+            ),
+            ("phrase", "string", true, "The phrase it probably means."),
+            ("integration", "string", true, "The integration's id."),
+            ("chat", "string", true, "The chat's id."),
+            ("answer", "string", true, "always, once, no or none."),
         ],
     },
     Method {
@@ -763,8 +787,47 @@ impl Engine {
                     serde_json::from_value(params.clone()).map_err(|e| e.to_string())?;
                 let (project, caller) = asking.split();
                 let router = sy_route::Router::load_on(root, &self.device);
-                let route = router.route_for(s("request")?, &project, &caller);
-                Ok(json!({ "fit": route.integrated.map(|i| fit_json(root, &i)) }))
+                let request = s("request")?;
+                let mut now = teach::Now {
+                    device: &self.device,
+                    root,
+                    day: &day,
+                    chat: caller.chat.clone(),
+                    employer: caller.employer,
+                    events: Vec::new(),
+                };
+                let mut caller = caller;
+                if let Some(before) = params.get("before").filter(|b| !b.is_null()) {
+                    let before: teach::Before =
+                        serde_json::from_value(before.clone()).map_err(|e| e.to_string())?;
+                    let said = router.said(request, &project, &caller);
+                    let aside = now.corrected(request, &before, &said);
+                    caller.set_aside.extend(aside);
+                }
+                let aside = caller.set_aside.clone();
+                let route = router.route_for(request, &project, &caller);
+                if let Some(i) = &route.integrated {
+                    now.led(&i.order.leads, &i.parts);
+                }
+                // A choice the person can still use beats a note about it.
+                let _ = now.save();
+                let fit = route.integrated.map(|i| fit_json(root, &i));
+                Ok(json!({ "fit": fit, "set_aside": aside }))
+            }
+            "integrations_answer" => {
+                let answer: teach::Said = serde_json::from_value(json!(s("answer")?))
+                    .map_err(|_| "answer is always, once, no or none")?;
+                let means = (s("integration")?.to_owned(), s("phrase")?.to_owned());
+                teach::answered(
+                    &self.device,
+                    root,
+                    s("term")?,
+                    answer,
+                    means,
+                    s("chat")?,
+                    &day,
+                )?;
+                Ok(json!({ "ok": true }))
             }
             "integrations_part" => {
                 let lock = self.lock_or_new()?;

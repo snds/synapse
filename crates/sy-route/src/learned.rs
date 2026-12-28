@@ -92,6 +92,9 @@ pub struct Learned {
     pub changes: Vec<Change>,
     #[serde(default)]
     pub answers: Vec<Asked>,
+    /// What a newer version added, kept when this one saves.
+    #[serde(flatten)]
+    pub more: serde_json::Map<String, serde_json::Value>,
 }
 
 impl Learned {

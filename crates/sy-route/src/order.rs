@@ -510,6 +510,56 @@ fn chains<'a>(skills: &'a [Skill], names: impl Iterator<Item = &'a str>) -> Vec<
     out
 }
 
+/// What a request says about an item by name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Said {
+    pub item: String,
+    /// An integration, not a workspace skill.
+    pub integration: bool,
+    /// It turns it down, instead of asking for it.
+    pub refused: bool,
+}
+
+/// The integrations and workspace skills a request names. A name inside a longer one that is also
+/// named doesn't count.
+pub fn said<'a>(
+    request: &str,
+    skills: impl Iterator<Item = &'a str>,
+    integrations: &[Integration],
+) -> Vec<Said> {
+    let r = Request::read(request);
+    let mut found: Vec<(Span, Said)> = Vec::new();
+    let mut look = |item: &str, name: &str, everyday: bool, integration: bool| {
+        if let (Some(at), refused) = named(&r, name, everyday) {
+            let item = item.to_owned();
+            found.push((
+                at,
+                Said {
+                    item,
+                    integration,
+                    refused,
+                },
+            ));
+        }
+    };
+    for i in integrations {
+        for (name, _) in &i.names {
+            look(&i.id, name, i.everyday, true);
+        }
+    }
+    for s in skills {
+        look(s, s, forms(s).len() == 1, false);
+    }
+    let mut out: Vec<Said> = Vec::new();
+    for (at, s) in &found {
+        let longer = found.iter().any(|(l, _)| l != at && inside(*at, *l));
+        if !longer && !out.iter().any(|o| o.item == s.item) {
+            out.push(s.clone());
+        }
+    }
+    out
+}
+
 /// The order for a request. `integrations` holds only the ones that are on here.
 pub fn order(
     request: &str,

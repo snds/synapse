@@ -6503,8 +6503,11 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "directories",
+ "getrandom 0.4.3",
+ "hmac 0.13.0",
  "serde",
  "serde_json",
+ "sha2 0.11.1",
  "sy-harness",
  "sy-index",
  "sy-model",

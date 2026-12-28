@@ -601,6 +601,20 @@ impl Router {
         self.integrated(plain, known, order)
     }
 
+    /// What a request says by name about the integrations here and the workspace's skills.
+    pub fn said(&self, utterance: &str, project: &Project, caller: &Caller) -> Vec<order::Said> {
+        let Some(known) = &self.known else {
+            return Vec::new();
+        };
+        let (learned, caller) = known.learned(caller);
+        let here = known.here(utterance, project, &caller, &learned);
+        order::said(
+            utterance,
+            self.skills.iter().map(|s| s.name.as_str()),
+            &here,
+        )
+    }
+
     /// The plain answers, changed to follow an order.
     fn integrated(&self, plain: Route, known: &Known, order: Order) -> Route {
         let parts = known.loaded(&order);
