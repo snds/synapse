@@ -188,7 +188,7 @@ pub fn place(mut plan: Plan, copies: &[Copy], seed: &str) -> Result<Plan, String
                 format!("{at}/{}", f.path)
             };
             let text = if path.ends_with(".md") {
-                id_for_copy(&f.text, &crate::create::node_id(seed, &path))
+                sy_model::id::with_id_for_copy(&f.text, &crate::create::node_id(seed, &path))
             } else {
                 f.text.clone()
             };
@@ -224,44 +224,6 @@ pub fn place(mut plan: Plan, copies: &[Copy], seed: &str) -> Result<Plan, String
         Ok(plan)
     } else {
         Err(problems.join("; "))
-    }
-}
-
-/// A copied markdown file with its permanent ID. The model's rule ([`sy_model::id::with_id`])
-/// puts it under a skill's `metadata`, else first in the frontmatter. For a copied skill
-/// (frontmatter with a `name`):
-/// - with no `metadata` block, `id` at its top would break the Agent Skills spec, so it gets a
-///   `metadata` block at the end of its frontmatter;
-/// - the workspace's skill schema needs `metadata.tier`, so a skill without one gets
-///   `tier: cross-cutting`, the one tier allowed for a skill that is no hub's spoke and names no
-///   triggers of its own.
-fn id_for_copy(text: &str, id: &str) -> String {
-    let skill = text.strip_prefix("---\n").and_then(|rest| {
-        let end = rest.find("\n---\n")?;
-        rest[..end]
-            .lines()
-            .any(|l| l.starts_with("name:"))
-            .then_some((rest, end))
-    });
-    let Some((rest, end)) = skill else {
-        return sy_model::id::with_id(text, id);
-    };
-    let front = &rest[..end];
-    let has_meta = front.starts_with("metadata:") || front.contains("\nmetadata:\n");
-    let has_tier = front.lines().any(|l| l.starts_with("  tier:"));
-    if !has_meta {
-        let (head, tail) = rest.split_at(end + 1);
-        return format!("---\n{head}metadata:\n  id: {id}\n  tier: cross-cutting\n{tail}");
-    }
-    let with = sy_model::id::with_id(text, id);
-    if has_tier {
-        with
-    } else {
-        with.replacen(
-            &format!("  id: {id}\n"),
-            &format!("  id: {id}\n  tier: cross-cutting\n"),
-            1,
-        )
     }
 }
 
@@ -354,7 +316,7 @@ fn group_of(path: &str) -> (&'static str, String) {
             row,
         );
     }
-    let g = if path.starts_with("03-skills/") {
+    let g = if path.starts_with("03-skills/") || path.starts_with(crate::fit::DIR) {
         "skills"
     } else if path == sy_model::sources::FILE
         || path == "06-context/change-ledger.jsonl"
@@ -488,7 +450,11 @@ pub fn preview(plan: &Plan, copies: &[(BundleItem, Copy)], fallbacks: Vec<Fallba
                 .map(|(_, r)| r.clone())
                 .collect();
             // The contract first, then the person's files, then the hidden ones (an app's pointer).
-            rows.sort_by_key(|r| (r.path != "AGENTS.md", r.path.starts_with('.')));
+            rows.sort_by_key(|r| {
+                // The notes on how skills fit the person lead their group: they're new to them.
+                let note = r.path.starts_with(&format!("{}/", crate::fit::DIR));
+                (r.path != "AGENTS.md", !note, r.path.starts_with('.'))
+            });
             PreviewGroup {
                 id: (*g).to_owned(),
                 files: rows.iter().map(|r| r.files.len() as u32).sum(),

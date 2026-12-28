@@ -8,16 +8,13 @@ import type { BridgeAccount } from "@/generated/BridgeAccount";
 import type { BridgeRun } from "@/generated/BridgeRun";
 import { chatAccount } from "@/lib/chat";
 import { api } from "@/lib/engine";
+import { followRun } from "@/lib/run";
 
 export type About = { role: string; summary: string; interests: string };
 export type DraftedSkill = { name: string; kind: "hub"; level: "intermediate"; desc: string; triggers: string };
 
 /** How long after the last keystroke the draft starts. */
 const SETTLE_MS = 1500;
-/** The longest the screen waits for a draft. */
-const LIMIT_MS = 120_000;
-
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** The value once it has stopped changing for `ms`. */
 function useSettled<T>(value: T, ms: number): T {
@@ -35,11 +32,7 @@ const empty = (a: About) => !a.role.trim() && !a.summary.trim() && !a.interests.
 export async function draftSkills(account: string, about: About): Promise<DraftedSkill[]> {
   try {
     const started = await api<{ run: BridgeRun }>("skills_draft", { id: account, about });
-    const until = Date.now() + LIMIT_MS;
-    for (let run = started.run; run.state === "running"; run = await api<BridgeRun>("bridge_run", { id: run.id })) {
-      if (Date.now() > until) return [];
-      await wait(800);
-    }
+    if (!(await followRun(started.run))) return [];
     return (await api<{ skills: DraftedSkill[] }>("skills_drafted", { run: started.run.id })).skills;
   } catch {
     return [];

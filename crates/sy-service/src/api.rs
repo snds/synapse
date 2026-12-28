@@ -65,6 +65,8 @@
 //! - **Preview and write (L6.7):** `start_fetch` (one catalog item read at its pin, into the
 //!   cache), `start_preview` (every file grouped, with origins, licences and fallbacks, and the
 //!   gate) and `start_write` (one step into a new folder, then the first commit).
+//! - **Fit the copied skills to the person (D291):** `skills_fit` and `skills_fitted`
+//!   ([`crate::fits`]).
 //! - **The Surface installer (Stage 3 item 12):** `surface_plan` (the writes for one app, to review),
 //!   `surface_install` (only the writes you reviewed), `surface_uninstall` and `surface_records`. An `import` event carries each change.
 //!
@@ -1229,6 +1231,11 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
             crate::interviews::skills(crate::bridge::here, &root, &req.method, &req.params)
                 .map_err(failed)
+        }
+        // Fit the copied skills to the person (D291): one short run, through the bridge.
+        "skills_fit" | "skills_fitted" => {
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            crate::fits::api(crate::bridge::here, &root, &req.method, &req.params).map_err(failed)
         }
         "start_options" | "start_plan" => {
             crate::creates::start(&req.method, &req.params).map_err(failed)
