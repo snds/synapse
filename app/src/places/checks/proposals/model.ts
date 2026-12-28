@@ -5,6 +5,7 @@ import type { GrowthItem } from "@/generated/GrowthItem";
 import type { GrowthStage } from "@/generated/GrowthStage";
 import type { MakeSkillOffer } from "@/generated/MakeSkillOffer";
 import { STEP_WORD, shortDay } from "../../../shared/review/growth.ts";
+import { counted } from "../../../lib/remedy.ts";
 
 export const STAGES: readonly GrowthStage[] = ["review", "trial", "archived"];
 export const STAGE_WORD: Record<GrowthStage, string> = { review: "To review", trial: "On trial", archived: "Archived" };
@@ -37,7 +38,7 @@ const CLASS_WORD: Record<string, string> = { rule: "Rule", spoke: "Skill", hub: 
 
 /** A row's meta line: `Make this a skill // 4 sessions`, `Rule // ends 22 Nov`, `Archive what it replaced`. */
 export function rowMetaOf(r: Row): string {
-  if (r.kind === "offer") return `Make this a skill · ${r.offer.seen.length} sessions`;
+  if (r.kind === "offer") return `Make this a skill · ${counted(r.offer.seen.length, "session")}`;
   if (r.offer) return r.item.stage === "trial" && r.item.ends ? `Make this a skill · ends ${shortDay(r.item.ends)}` : "Make this a skill · drafted";
   const parts: string[] = [];
   if (r.item.step) parts.push(STEP_WORD[r.item.step]);

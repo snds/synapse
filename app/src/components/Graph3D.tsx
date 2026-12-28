@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { TrackballControls } from "three/addons/controls/TrackballControls.js";
 import type { Graph as GraphData } from "@/generated/Graph";
 import { type Filters, type Height, ball, edgeShown, edgeStyle, groupsOf, heightOf, layout, linkedPaths, nodeRadius, visible } from "@/lib/graph";
+import { counted } from "@/lib/remedy";
 
 /** The colors the view draws with, as numbers for WebGL (from the page's palette). */
 export type Palette3D = {
@@ -409,7 +410,7 @@ export function Graph3D({ data, types, filters, selected, found, preview, onSele
         if (v.z <= 1) {
           const sx = ((v.x + 1) / 2) * w, sy = ((1 - v.y) / 2) * h;
           const hub = g.hubs[0] !== undefined ? nodes[index.get(g.hubs[0])!].label : null;
-          const words = [g.name, g.name !== g.region ? `in ${g.region}` : null, `${g.members.length.toLocaleString()} files`, hub ? `hub: ${hub}` : null]
+          const words = [g.name, g.name !== g.region ? `in ${g.region}` : null, counted(g.members.length, "file"), hub ? `hub: ${hub}` : null]
             .filter(Boolean).join(" · ");
           const text = words.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
           html += `<span class="${LABEL_STRONG}" style="transform:translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px) translate(-50%,-100%)">${text}</span>`;

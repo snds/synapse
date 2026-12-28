@@ -46,7 +46,7 @@ function rowParts(r: Row): { title: string; meta?: string; status?: string; badg
       const o = r.override;
       return {
         title: o.reason,
-        meta: [gateLabel(o.gate), `${count3(o.items.length)} files`, o.device, o.surface].join(" · "),
+        meta: [gateLabel(o.gate), counted(o.items.length, "file"), o.device, o.surface].join(" · "),
         status: o.verified ? "Signed" : undefined,
         badge: o.verified ? undefined : <Badge tone="critical">Not verified</Badge>,
       };

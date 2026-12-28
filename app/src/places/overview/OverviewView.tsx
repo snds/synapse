@@ -153,7 +153,7 @@ function Health({ data }: { data?: OverviewData }) {
   const chips = chipCounts(sectionsOf(data.issues, hints, ctx));
   const urgent = data.issues.filter((i) => (i.severity === "critical" || i.severity === "high") && !(i.check in (data.upkeep ?? {}))).length;
   const proposed = harnesses.data?.proposals.length ?? 0;
-  const n = (v?: number) => (v === undefined ? "…" : v.toLocaleString("en-US"));
+  const n = (v: number | undefined, one: string, many?: string) => (v === undefined ? "…" : counted(v, one, many));
   const tiles: TileProps[] = [
     {
       icon: "checkmark--outline", label: "Checks", href: "/health",
@@ -163,18 +163,18 @@ function Health({ data }: { data?: OverviewData }) {
     },
     {
       icon: "skill-level", label: "Skills", href: "/skills",
-      state: "idle", status: `${n(skills.data?.length)} skills`,
+      state: "idle", status: n(skills.data?.length, "skill"),
     },
     {
       icon: "book", label: "Knowledge", href: "/library",
       state: data.coverage.unknown ? "needs-you" : "done",
-      status: `${n(data.coverage.files)} notes`,
+      status: n(data.coverage.files, "note"),
       meta: data.coverage.unknown ? `${data.coverage.unknown.toLocaleString("en-US")} of unknown kind` : "Every note has a kind",
     },
     {
       icon: "flow", label: "Harnesses", href: "/harnesses",
       state: proposed ? "needs-you" : "idle",
-      status: `${n(harnesses.data?.harnesses.length)} harnesses`,
+      status: n(harnesses.data?.harnesses.length, "harness", "harnesses"),
       meta: proposed ? `${counted(proposed, "change")} proposed` : projects.data ? `${counted(projects.data.length, "project")} in the workspace` : undefined,
     },
   ];

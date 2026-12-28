@@ -802,6 +802,17 @@ fn the_library_opens_saves_and_merges() {
     assert_eq!(moved["proposal"]["removes"], json!(["notes/a.md"]));
     let taken = call("rename", json!({"path": "notes/a.md", "to": "notes/b.md"}));
     assert_eq!(taken["error"]["message"], "There's already a notes/b.md.");
+    // An issue nobody has can't be decided.
+    for m in ["issue_question", "issue_decide"] {
+        let none = call(
+            m,
+            json!({"id": "links.resolve:none.md", "choice": "remove"}),
+        );
+        assert_eq!(
+            none["error"]["message"], "no open issue links.resolve:none.md",
+            "{none}"
+        );
+    }
     // Today's note, from the built-in template: a proposal until it's applied.
     let note = call("scaffold", json!({"kind": "daily"}))["result"].clone();
     assert_eq!(note["proposal"]["files"], json!([note["path"]]), "{note}");

@@ -16,6 +16,7 @@ import { accessLock, accessLockQuery, LOCK_CHOICES, lockNote, type LockWhen } fr
 import { reachMessage } from "@/lib/approvals";
 import { PROVIDERS, type GitAccount, type Provider } from "@/lib/connections";
 import { api } from "@/lib/engine";
+import { counted } from "@/lib/remedy";
 
 const STATE: Record<GitAccount["state"], { label: string; tone: string; icon: "checkmark--outline" | "warning" | "time" }> = {
   connected: { label: "Connected", tone: "text-positive-text", icon: "checkmark--outline" },
@@ -238,7 +239,7 @@ export function DeviceSection() {
       <Group title="Security">
         <AccessLockRow />
         {s?.lock.available ? (
-          <Row label="Lock" description={`Unlocks with ${s.lock.method}. Locks after ${Math.round(s.lock.idle_s / 60)} minutes idle.`}
+          <Row label="Lock" description={`Unlocks with ${s.lock.method}. Locks after ${counted(Math.round(s.lock.idle_s / 60), "minute")} idle.`}
             control={<Badge variant="outline">{s.lock.locked ? "Locked" : "Unlocked"}</Badge>} />
         ) : (
           <Row label="Lock with Touch ID or Windows Hello"

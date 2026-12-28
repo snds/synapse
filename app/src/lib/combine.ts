@@ -5,6 +5,7 @@
 // from. The engine is `sy_overlap::combine`; the service's methods are `overlap_combine_start` and
 // `overlap_combine_finish`.
 import type { DiffLine } from "./engine.ts";
+import { counted } from "./remedy.ts";
 
 /** One item, as an overlap record names it. */
 export type OverlapItem = { source: string; path: string; kind?: string | null; name?: string | null };
@@ -59,7 +60,7 @@ export function combineScope(o: OverlapRecord) {
   return {
     item: null,
     label: `overlap ${o.id}`,
-    title: `${name}: ${o.members.length} copies`,
+    title: `${name}: ${counted(o.members.length, "copy", "copies")}`,
     kind: "overlap",
     key: `overlap:${o.id}`,
     overlap: o,

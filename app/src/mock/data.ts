@@ -423,7 +423,7 @@ function ordinarySample(method: string, params: unknown): unknown {
       return { proposal: drafted, fixed: 2, left: [] };
     }
     case "proposal":
-      return { ...(sampleProposals.find((x) => x.id === p.id) ?? sampleProposals[0]), id: String(p.id), diff: sampleDiff };
+      return { ...(sampleProposals.find((x) => x.id === p.id) ?? sampleProposals[0]), id: String(p.id), diff: p.id === "007-decide" ? sampleProposals.find((x) => x.id === p.id)?.diff : sampleDiff };
     case "agent_fix_estimate": {
       // The sample's agent can draft the long descriptions; the broken link needs the rest of the workspace.
       const asks = sampleOverview.issues
@@ -544,6 +544,29 @@ function ordinarySample(method: string, params: unknown): unknown {
     case "issue_prompt": {
       const id = String((params as { id?: string } | null)?.id ?? "");
       return { prompt: `Fix one issue Synapse found in the workspace at ~/workspace.\n\nIssue ${id}.\n\nChange only what the issue needs, in that one file. If the sy-health tool is connected, call health_submit_fix with issue "${id}" and your edits; Synapse checks it and saves it for review.` };
+    }
+    case "issue_question":
+      return {
+        question: "Which note should [[old-decision]] open?",
+        choices: [
+          { id: "note:06-context/memory/decision-3-naming.md", label: "06-context/memory/decision-3-naming.md" },
+          { id: "note:06-context/memory/decision-7.md", label: "06-context/memory/decision-7.md" },
+          { id: "remove", label: "Remove the link, keep its words" },
+        ],
+        any_note: true,
+      };
+    case "issue_decide": {
+      const to = String(p.choice).replace(/^note:/, "");
+      const name = to.split("/").pop()!.replace(/\.md$/, "");
+      const file = "06-context/memory/decision-3.md";
+      const made = {
+        ...sampleProposals[0], id: "007-decide", state: "proposed" as const, files: [file],
+        title: to === "remove" ? "Remove the link to old-decision" : `Point old-decision at ${name}`,
+        why: "Your decision. Only that link changes.",
+        diff: `--- a/${file}\n+++ b/${file}\n@@ -3 +3 @@\n-This replaces [[old-decision]].\n+This replaces ${to === "remove" ? "old-decision" : `[[${name}]]`}.\n`,
+      };
+      sampleProposals.splice(0, sampleProposals.length, made, ...sampleProposals.filter((x) => x.id !== made.id));
+      return { proposal: made };
     }
     case "agent_fix_stop": {
       const job = sampleFixJobs.find((j) => (j as { id: string }).id === p.id) as { state: string } | undefined;

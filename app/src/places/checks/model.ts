@@ -104,6 +104,18 @@ export function rowAction(row: Row): HeaderAction | null {
 /** An action's words: "Review", "Draft 003", "Fix 012". Counts in three digits, as mono writes them. */
 export const actionWords = (a: HeaderAction): string => (a.kind === "review" ? "Review" : `${a.kind === "draft" ? "Draft" : a.verb} ${count3(a.n)}`);
 
+const LINKS = new Set(["links.resolve", "links.ambiguous", "links.anchor"]);
+const PLACED = new Set(["projects.stray", "projects.wrong-layer"]);
+
+/**
+ * True when an issue's decision is made in the app (`sy_check::decide`): a link to point somewhere,
+ * a file to put in its project, a replaced note to archive. A link in a copy kept as its source has
+ * it is only information, and is left alone.
+ */
+export const canDecide = (i: Issue): boolean =>
+  i.count === 1 && i.severity !== "info" &&
+  ((LINKS.has(i.check) && i.summary.includes("[[")) || PLACED.has(i.check) || (i.check === "lifecycle.superseded" && i.fix_kind === "retire"));
+
 /** The word on the phone's primary button for a check's detail. */
 export function phoneWord(remedy: Remedy): string | null {
   if (remedy === "waiting") return "Review";

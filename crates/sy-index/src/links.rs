@@ -171,6 +171,14 @@ fn heading_key(h: &str) -> String {
         .to_lowercase()
 }
 
+/// Every heading outside code, in order, as written.
+pub fn headings(text: &str) -> Vec<String> {
+    HEADING
+        .captures_iter(&strip_code(&unix(text)))
+        .map(|m| m[1].trim().to_owned())
+        .collect()
+}
+
 pub fn has_heading(text: &str, heading: &str) -> bool {
     let want = heading_key(heading);
     HEADING
@@ -216,7 +224,7 @@ fn set_aside(rel: &str) -> bool {
 }
 
 /// A live note: Markdown, not set aside, and outside dot-folders (which hold generated copies).
-fn live_note(rel: &str) -> bool {
+pub fn live_note(rel: &str) -> bool {
     rel.ends_with(".md") && !set_aside(rel) && !folder(rel).split('/').any(|s| s.starts_with('.'))
 }
 

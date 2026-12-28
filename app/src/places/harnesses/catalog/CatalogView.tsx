@@ -28,6 +28,7 @@ import { PlaceHead } from "@/shared/PlaceHead";
 import { harnessCatalogQuery } from "@/shared/queries";
 import { ViewsRow } from "@/shared/list-detail";
 import { HarnessActions, useStartDraft } from "../author/actions";
+import { counted } from "@/lib/remedy";
 
 const LEVEL: Record<string, string> = { must: "Must", "must-not": "Must not" };
 
@@ -244,7 +245,7 @@ function CatalogSheet({ e, onClose }: { e?: CatalogEntry; onClose: () => void })
  */
 function factLine(m: ReturnType<typeof metrics>): string {
   const n = (v: number) => v.toLocaleString("en-US");
-  return [`${n(m.gates)} gates`, `${n(m.week.runs)} runs this week`, m.blocked ? `${n(m.blocked)} blocked` : null].filter(Boolean).join(" · ");
+  return [counted(m.gates, "gate"), `${counted(m.week.runs, "run")} this week`, m.blocked ? `${n(m.blocked)} blocked` : null].filter(Boolean).join(" · ");
 }
 
 export function CatalogView({ views, notices, waitingIn, proposed, run }: {
