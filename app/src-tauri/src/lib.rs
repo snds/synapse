@@ -163,6 +163,9 @@ const ALLOWED: &[&str] = &[
     // The first skills drafted from what the person said about their work (X16 fixes).
     "skills_draft",
     "skills_drafted",
+    // Fitting the copied skills to the person (D291).
+    "skills_fit",
+    "skills_fitted",
     "pair_start",
     "pair_state",
     "pair_confirm",

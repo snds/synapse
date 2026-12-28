@@ -313,7 +313,7 @@ fn an_instance_gets_its_own_folder_its_persona_in_the_block_and_only_its_skills(
     assert!(
         p.skipped
             .iter()
-            .any(|s| s.why.contains("belongs to the home persona"))
+            .any(|s| s.why.contains("the skill is for home"))
     );
     // The usual install's own files are untouched, and the records say whose the writes are.
     let made = apply(&p, &data.path().join("backups"), "2026-11-08T10:00:00Z").unwrap();
