@@ -80,7 +80,7 @@ These are kept apart on purpose. Signing in to a service proves who you are. It 
 | Layer | What it protects | Unlock | Default timeout | Range |
 |---|---|---|---|---|
 | **App window** | Seeing and changing anything in the app | Touch ID or Hello | Locks after 15 minutes idle, and when the screen locks or the Mac sleeps | 1 minute to 8 hours, or only on screen lock |
-| **Secret classes** | Provider logins used by tools and agents | Unlocked with your login session, every class (D288) | None of its own | None |
+| **Secret classes** | Provider logins used by tools and agents | Unlocked with your login session, every class (D288) | Locks when the computer sleeps, opens when you unlock it (D289) | When the computer sleeps, when the screen locks, or never |
 | **Sealed notes** | Notes you chose to encrypt | Touch ID or Hello, every time a note opens | Stays open for 5 minutes | 0 to 30 minutes |
 
 **Settings → Security:**

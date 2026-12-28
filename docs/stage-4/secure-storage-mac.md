@@ -99,6 +99,21 @@ in the vault.
 key behind Touch ID. Sign in to it once more and confirm the prompt; the key then moves to the new
 way and nothing asks again. Until you do, that sign-in reads as not connected.
 
+## The lock (D289)
+
+Access locks when the Mac sleeps, by default; Settings, Device and security changes it. Each request
+looks at the screen's lock itself. To see it work, choose "When the screen locks", then run this and
+lock the screen before the 20 seconds are up. The second answer should be a refusal that says access
+is locked:
+
+```bash
+sy=~/"Applications/Synapse.app/Contents/Library/LoginItems/Synapse Service.app/Contents/MacOS/sy"
+"$sy" linear-mirror status </dev/null; sleep 20; "$sy" linear-mirror status </dev/null
+```
+
+It rests on `CGSSessionScreenIsLocked`, which Apple doesn't document, so check it on each new macOS.
+It is as strong as the Mac's own lock: a Mac that asks for nothing on waking never locks access.
+
 ## Renewing by itself
 
 `scripts/renew-access.py` does step 1.5 and steps 2–3 for you when the installed profile has 3 days

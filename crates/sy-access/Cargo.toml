@@ -30,7 +30,11 @@ zeroize = "1.9.1"
 nix = { version = "0.30", default-features = false, features = ["socket", "user", "hostname"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+# How long the Mac has slept (`lock.rs`).
+nix = { version = "0.30", default-features = false, features = ["time"] }
 security-framework = { version = "3.7.0", features = ["OSX_10_15"] }
+# Whether the screen is locked: the one crate allowed `unsafe` (D92).
+sy-os = { path = "../sy-os" }
 
 [dev-dependencies]
 sy-model = { path = "../sy-model" }

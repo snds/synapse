@@ -35,7 +35,7 @@ export const SETTINGS_SECTIONS: { group: string; items: { id: SettingsSection; l
     { id: "plugins", label: "Plugins", icon: "extensions", keywords: "extensions" },
   ] },
   { group: "This device", items: [
-    { id: "device", label: "Device and security", icon: "laptop", keywords: "start login lock touch id" },
+    { id: "device", label: "Device and security", icon: "laptop", keywords: "start login lock touch id sleep screen access" },
     { id: "helper", label: "Helper model", icon: "machine-learning-model", keywords: "local model ai download offline borrow cloud repair" },
     { id: "about", label: "About", icon: "information", keywords: "version update updates check restart reload build channel" },
   ] },

@@ -30,6 +30,7 @@ pub mod hosted;
 pub mod install;
 pub mod linear_app;
 pub mod linear_mirror;
+pub mod lock;
 pub mod login_item;
 pub mod mcp_oauth;
 pub mod policy;
@@ -880,6 +881,8 @@ mod install_tests;
 mod linear_app_tests;
 #[cfg(test)]
 mod linear_mirror_tests;
+#[cfg(all(test, unix))]
+mod lock_tests;
 #[cfg(test)]
 mod mcp_oauth_tests;
 #[cfg(test)]

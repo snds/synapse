@@ -192,7 +192,7 @@ fn check_class(class: &str) -> Result<(), String> {
 }
 
 /// Writes `bytes` to `p` readable only by you: a temporary sibling, then a rename.
-fn write_private(p: &Path, bytes: &[u8]) -> Result<(), String> {
+pub(crate) fn write_private(p: &Path, bytes: &[u8]) -> Result<(), String> {
     let tmp = p.with_extension(format!("tmp-{}", std::process::id()));
     // A leftover from a crash is removed, then the file is made fresh: `create_new` refuses
     // anything already there (a symlink included), so the 0600 mode always applies and the

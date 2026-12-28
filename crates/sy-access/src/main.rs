@@ -377,6 +377,13 @@ fn serve(args: &[String]) -> Result<(u8, String), String> {
             daemon::TokenStore::default()
         }
     };
+    // D289: access follows the computer's own lock.
+    let lock = std::sync::Arc::new(sy_access::lock::Lock::new(
+        &data,
+        Box::new(sy_access::lock::This),
+    ));
+    lock.watch();
+    let tokens = tokens.with_lock(lock);
     // The doors' stand-in `gh` lives here (install::Places::shim_dir); never ask it for a token.
     let shim = data.join("shim");
     let ctx = daemon::Ctx {
