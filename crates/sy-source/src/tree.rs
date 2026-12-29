@@ -166,6 +166,21 @@ pub fn checkout(url: &str, git_ref: Option<&str>, cx: &Context) -> Result<Checko
         git(&dir, &["remote", "add", "origin", url])?;
     }
     let want = git_ref.unwrap_or("HEAD");
+    // This piece of work put the folder at this commit already. Anyone else who reads it puts it
+    // at the same one, and what is taken from it is checked against its hash.
+    let kept = cx.kept.as_ref().filter(|_| is_commit(want));
+    if kept.is_some_and(|k| crate::open(&k.clean).contains(&dir)) {
+        return Ok(Checkout {
+            root: dir,
+            commit: want.to_owned(),
+            held,
+        });
+    }
+    let done = |dir: &PathBuf| {
+        if let Some(k) = kept {
+            crate::open(&k.clean).insert(dir.clone());
+        }
+    };
     // A full commit never changes: when the folder already holds it, it is read with no network
     // (L6.7: a catalog item read again at its pin, for the preview and then the write).
     if is_commit(want) && git(&dir, &["rev-parse", "HEAD"]).is_ok_and(|h| h == want) {
@@ -174,6 +189,7 @@ pub fn checkout(url: &str, git_ref: Option<&str>, cx: &Context) -> Result<Checko
             &["checkout", "--quiet", "--force", "--detach", "HEAD"],
         )?;
         git(&dir, &["clean", "-ffdxq"])?;
+        done(&dir);
         return Ok(Checkout {
             root: dir,
             commit: want.to_owned(),
@@ -200,6 +216,7 @@ pub fn checkout(url: &str, git_ref: Option<&str>, cx: &Context) -> Result<Checko
     )?;
     git(&dir, &["clean", "-ffdxq"])?;
     let commit = git(&dir, &["rev-parse", "HEAD"])?;
+    done(&dir);
     Ok(Checkout {
         root: dir,
         commit,

@@ -286,6 +286,7 @@ pub fn update(
     today: &str,
 ) -> Result<Added, String> {
     let before = find(lock, &what.id)?;
+    let cx = &cx.remembering();
     let mut up = upstream(lock, before, cx, today)?;
     if up.commit != what.commit {
         return Err(format!(

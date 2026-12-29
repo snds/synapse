@@ -223,6 +223,38 @@ pub fn propose(
     answer: &Answer,
     today: &str,
 ) -> Result<Adopted, String> {
+    let mut a = propose_files(root, cx, lock, layout, ask, answer, today)?;
+    let g = &a.gate;
+    let mut new_lock = lock.clone();
+    new_lock
+        .entries
+        .retain(|e| !(e.item.source == g.source && e.item.path == g.item));
+    new_lock.entries.push(a.entry.clone());
+    if g.mode == Mode::Link && !g.update {
+        // A linked item is read in place, so its switch in the source goes on.
+        if let Some(s) = new_lock.sources.iter_mut().find(|s| s.id == g.source) {
+            s.items
+                .get_or_insert_with(Default::default)
+                .insert(g.item.clone(), true);
+        }
+    }
+    let lock_p = sy_write::sources::propose(root, &new_lock, &a.proposal.title, "")?;
+    let changes = lock_p.map(|p| p.changes).unwrap_or_default();
+    a.proposal.changes.extend(changes);
+    Ok(a)
+}
+
+/// [`propose`] without the change to `sources.lock`, for a caller that adopts many items and
+/// writes the lock once.
+pub(crate) fn propose_files(
+    root: &Path,
+    cx: &Context,
+    lock: &SourcesLock,
+    layout: Option<&Layout>,
+    ask: &Ask,
+    answer: &Answer,
+    today: &str,
+) -> Result<Adopted, String> {
     if !sy_model::notice::is_date(today) {
         return Err(format!("{today} isn't YYYY-MM-DD"));
     }
@@ -295,20 +327,6 @@ pub fn propose(
         held: None,
         copy_hash: None,
     };
-    let mut new_lock = lock.clone();
-    new_lock
-        .entries
-        .retain(|e| !(e.item.source == g.source && e.item.path == g.item));
-    new_lock.entries.push(entry.clone());
-    if g.mode == Mode::Link && !g.update {
-        // A linked item is read in place, so its switch in the source goes on.
-        if let Some(s) = new_lock.sources.iter_mut().find(|s| s.id == g.source) {
-            s.items
-                .get_or_insert_with(Default::default)
-                .insert(g.item.clone(), true);
-        }
-    }
-
     let verb = if g.update { "Update" } else { "Adopt" };
     let title = format!("{verb} {} from {}", g.name, g.source);
     let mut why = Vec::new();
@@ -362,9 +380,6 @@ pub fn propose(
             if g.comments.len() == 1 { "" } else { "s" }
         ));
     }
-    let lock_p = sy_write::sources::propose(root, &new_lock, &title, "")?;
-    changes.extend(lock_p.map(|p| p.changes).unwrap_or_default());
-
     let consented = g
         .tools
         .iter()

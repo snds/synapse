@@ -86,6 +86,7 @@ pub fn add(
     what: &Add,
     today: &str,
 ) -> Result<Added, String> {
+    let cx = &cx.remembering();
     let seen = look::look(&what.location, what.git_ref.as_deref(), cx)?;
     if seen.commit != what.commit {
         return Err(format!(
@@ -361,7 +362,7 @@ fn take(
         hash: gate.hash.clone(),
         consent: yes.into_iter().map(|t| t.id.clone()).collect(),
     };
-    let mut a = adopt::propose(root, cx, &at, layout, &ask, &answer, today)?;
+    let mut a = adopt::propose_files(root, cx, &at, layout, &ask, &answer, today)?;
     a.entry.copy_hash = copy_hash(&a);
     lock.entries.retain(|e| !here(e));
     lock.entries.push(a.entry.clone());

@@ -187,3 +187,23 @@ fn reads_owner_repo_as_github() {
         sy_source::tree::Where::Git("https://github.com/anthropics/skills.git".to_owned())
     );
 }
+
+#[test]
+fn one_piece_of_work_reads_a_commit_once_and_a_branch_each_time() {
+    let t = tempfile::tempdir().unwrap();
+    let up = t.path().join("up");
+    let head = repo("plugin-repo", &up);
+    let cx = context(t.path());
+    let work = cx.remembering();
+    let mut s = source("up", SourceKind::GitRepo, up.to_str().unwrap());
+    s.git_ref = Some(head.clone());
+    let first = sy_source::list(&s, &work).unwrap();
+    // With its cache gone, only what was kept can still answer.
+    std::fs::remove_dir_all(cx.cache.join("git")).unwrap();
+    std::fs::rename(&up, t.path().join("moved")).unwrap();
+    assert_eq!(sy_source::list(&s, &work).unwrap(), first);
+    assert!(sy_source::list(&s, &cx).is_err());
+    assert!(sy_source::list(&s, &cx.remembering()).is_err());
+    s.git_ref = None;
+    assert!(sy_source::list(&s, &work).is_err());
+}
