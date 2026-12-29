@@ -663,6 +663,46 @@ fn tray_loop(
                     }
                 });
             }
+            // Nightly upkeep: each workspace it's on for, at its time, with the workspace's own
+            // approved tool. What newly needs a look is told once.
+            if let (Some(at), Some(access)) = (
+                sy_service::upkeep_run::Places::here(),
+                sy_access::daemon::data_dir(),
+            ) {
+                let shared = shared.clone();
+                std::thread::spawn(move || {
+                    let now = || chrono::Local::now().fixed_offset();
+                    let mut awake = sy_service::nightly::Awake::new(now());
+                    loop {
+                        std::thread::sleep(sy_service::upkeep_run::TICK);
+                        // Paused from the tray: a night that falls due meanwhile runs after it.
+                        if sy_service::pause::active() {
+                            awake.look(now());
+                            continue;
+                        }
+                        for ran in sy_service::upkeep_run::tick(&at, &access, &mut awake, now) {
+                            match ran {
+                                Err(e) => eprintln!("sy-service: upkeep: {e}"),
+                                Ok(ran) => {
+                                    use sy_service::upkeep_run::Ended;
+                                    match &ran.ended {
+                                        Ended::Finished => sy_service::handled::record_here(&[
+                                            "Ran nightly upkeep".to_owned(),
+                                        ]),
+                                        Ended::StoodDown => {}
+                                        Ended::Stopped(why) => {
+                                            eprintln!("sy-service: upkeep stopped: {why}")
+                                        }
+                                    }
+                                    if let Some(data) = sy_service::upkeep_run::event(&ran) {
+                                        notify(&shared, "nightly", &data);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+            }
             // The change ledger (plan 16 step 3b, D187): once a day, the due changes' tests run
             // with no agent, and their verdicts become one proposal to review (D184: never an
             // undo, never a write on its own). A workspace with its own evaluator is left to it,
@@ -1181,6 +1221,10 @@ fn uninstall(purge: bool) -> Result<String, String> {
         .ok_or("no home folder")?
         .home_dir()
         .to_path_buf();
+    // The workspace's fallback timer takes nightly upkeep back.
+    if let Some(at) = sy_service::upkeep_run::Places::here() {
+        sy_service::upkeep_run::release_all(&at)?;
+    }
     let removed = sy_service::uninstall::clean(&home, data.as_deref(), purge);
     let text = sy_service::uninstall::report(&removed, data.as_deref(), purge);
     if removed.failed.is_empty() {

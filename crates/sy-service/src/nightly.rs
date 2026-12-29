@@ -121,6 +121,11 @@ impl Awake {
         self.last = now;
         self.since
     }
+
+    /// Notes that the time since the last look went into work, not sleep.
+    pub fn stayed_up(&mut self, now: DateTime<FixedOffset>) {
+        self.last = now;
+    }
 }
 
 #[cfg(test)]

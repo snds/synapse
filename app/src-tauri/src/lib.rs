@@ -314,6 +314,10 @@ const ALLOWED: &[&str] = &[
     "setup_apply",
     "setup_permit",
     "setup_dismiss",
+    // Nightly upkeep: its settings and results, the person's changes, and a run now.
+    "upkeep",
+    "upkeep_set",
+    "upkeep_run",
     // The Harnesses screen (Stage H, H3): the list and runs, a person's decision on a criterion, and
     // trusting or withdrawing trust in a workspace tool (D140, D143, D144).
     "harnesses",

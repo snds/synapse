@@ -119,6 +119,8 @@ pub mod transport;
 pub mod tray_owner;
 pub mod uninstall;
 pub mod upkeep;
+/// Nightly upkeep: the workspace's approved tool, started from here.
+pub mod upkeep_run;
 pub mod views;
 pub mod watch;
 pub mod workspace;

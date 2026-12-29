@@ -2,8 +2,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 import { toast } from "@unicron/ui";
 import { api, overviewQuery, profileQuery, sampleOnly, SOURCE } from "@/lib/engine";
+import type { Upkeep } from "@/generated/Upkeep";
 import type { AccessOverview } from "@/lib/access";
-import { accountsFrom, type GitAccount, type Upkeep, type WorkspaceInfo } from "@/lib/connections";
+import { accountsFrom, type GitAccount, type WorkspaceInfo } from "@/lib/connections";
 import { entryAt, putEntry, resolve, sameScope, type PrefContext, type PrefEntry, type Scope, type ScopeKinds } from "@/lib/prefs";
 
 type PrefList = { entries: PrefEntry[]; device: string };
@@ -104,7 +105,12 @@ export function useWorkspaces() {
 }
 
 export function useUpkeep() {
-  return useQuery({ queryKey: ["upkeep"], queryFn: () => (SOURCE === "sample" ? sampleOnly<Upkeep>("upkeep") : Promise.resolve(null)) });
+  return useQuery({
+    queryKey: ["upkeep"],
+    queryFn: () => api<Upkeep>("upkeep"),
+    // A run ends on its own, minutes after it starts.
+    refetchInterval: (q) => (q.state.data?.running ? 5_000 : 60_000),
+  });
 }
 
 /**

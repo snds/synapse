@@ -1,6 +1,7 @@
 import type { PrefEntry, Scope } from "@/lib/prefs";
 import { applyChoice, differences, putEntry, type BackupChoice, type BackupStatus, type Place } from "@/lib/prefs";
-import { accountsFrom, type Conduct, type GitAccount, type Upkeep, type WorkspaceInfo } from "@/lib/connections";
+import type { Upkeep } from "@/generated/Upkeep";
+import { accountsFrom, type Conduct, type GitAccount, type WorkspaceInfo } from "@/lib/connections";
 import { sampleAccess } from "@/mock/access";
 import brand from "@brand/brand.json";
 
@@ -52,7 +53,14 @@ export function rememberWorkspace(path: string): void {
   const name = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
   workspaces = [...workspaces, { path, name, open: false, remote: null, class: "personal", conduct: "direct-commit", files: 30 }];
 }
-let upkeep: Upkeep = { automatic: true, at: "03:30", network: { github: true, trackers: true }, fix_safe: true, last: { at: "2026-10-26T08:53:50-07:00", found: 3, fixed: 2, waiting: 1 } };
+let upkeep: Upkeep = {
+  automatic: true, at: "03:30", network: { github: true, trackers: true }, running: false, stopped: null, tools: "ready", refused: null, fix_safe: true,
+  last: { at: Date.parse("2026-10-26T03:41:50-07:00") / 1000, notices: ["The full workspace check failed: one link in 08-knowledge points nowhere."] },
+  held: [{
+    id: "repair-remote-jobs", does: "Reruns GitHub jobs that failed for lack of a machine.", changed: false, network: "github", safety: "writes-remote",
+    runs: ["09-tools/job_runs.py --repair"],
+  }],
+};
 
 
 export function settingsApi(method: string, p: Record<string, unknown>): unknown {
@@ -113,8 +121,9 @@ export function settingsApi(method: string, p: Record<string, unknown>): unknown
     case "upkeep_set":
       upkeep = { ...upkeep, ...(p.patch as Partial<Upkeep>) };
       return upkeep;
-    case "upkeep_scan":
-      upkeep = { ...upkeep, last: { at: new Date().toISOString(), found: 2, fixed: 1, waiting: 1 } };
+    case "upkeep_run":
+      upkeep = { ...upkeep, running: true };
+      setTimeout(() => { upkeep = { ...upkeep, running: false, last: { at: Date.now() / 1000, notices: [] } }; }, 4_000);
       return upkeep;
   }
   return undefined;

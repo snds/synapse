@@ -1,5 +1,4 @@
-import brand from "@brand/brand.json";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
   Button, ConfirmDialog, DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup,
@@ -10,11 +9,11 @@ import { lazy, Suspense, useState } from "react";
 import { toast } from "@unicron/ui";
 import { Group, More, Row, ScopeMenu, SettingsPage } from "@/components/settings/Controls";
 import { Later } from "@/components/settings/Later";
-import { laterWhy, useAccounts, usePref, useUpkeep, useWorkspaces, useWrite } from "@/components/settings/store";
-import { SetupSection } from "@/components/SetupSection";
+import { useAccounts, usePref, useUpkeep, useWorkspaces, useWrite } from "@/components/settings/store";
+import { Preview, SetupSection } from "@/components/SetupSection";
 import { TitleBarDragStrip } from "@/components/TitleBar";
-import { commitsAs, CONDUCT_WORDS, ruleFiles, UPKEEP_NETWORK, type Conduct, type Upkeep, type UpkeepNetwork, type WorkspaceInfo } from "@/lib/connections";
-import { api, filesQuery, importsQuery, sampleOnly } from "@/lib/engine";
+import { commitsAs, CONDUCT_WORDS, heldLine, ruleFiles, UPKEEP_NETWORK, type Conduct, type WorkspaceInfo } from "@/lib/connections";
+import { api, filesQuery, importsQuery } from "@/lib/engine";
 import type { AccessOverview } from "@/lib/access";
 import { CLASSES, classLabel } from "@/lib/workspace-class";
 import { useWorkspaceSwitch } from "@/shell/workspaces";
@@ -23,7 +22,9 @@ import { ANY_SCOPE } from "@/lib/prefs";
 import { counted } from "@/lib/remedy";
 import { count3 } from "@/places/checks/model";
 import { hrefTo } from "@/shell/nav";
-import type { SetupStatus } from "@/lib/setup";
+import type { Upkeep } from "@/generated/Upkeep";
+import type { UpkeepNetwork } from "@/generated/UpkeepNetwork";
+import type { SetupStatus, SetupTarget } from "@/lib/setup";
 import { ClockTime } from "@/shared/ClockTime";
 
 /** A moment in this device's own words. */
@@ -131,7 +132,7 @@ export function WorkspacesSection() {
   const [copied, copy] = useCopied();
   const here = list.data?.find((w) => w.open);
   const others = list.data?.filter((w) => !w.open) ?? [];
-  const waiting = setup.data?.requests.filter((r) => r.state === "waiting").length ?? 0;
+  const waiting = (setup.data?.requests.filter((r) => r.state === "waiting").length ?? 0) + (upkeep.data?.held.length ?? 0);
   const last = upkeep.data?.last;
   const change = (w: WorkspaceInfo, to: { class?: string; conduct?: Conduct }) => update.mutate({ path: w.path, ...to });
   const names = here?.class && access.data ? commitsAs(access.data, here.class) : [];
@@ -149,7 +150,7 @@ export function WorkspacesSection() {
         >
           <FieldRowValue truncate="wrap">
             {waiting ? `${counted(waiting, "change")} ${waiting === 1 ? "waits" : "wait"} for you` : "All set up"}
-            {last && <>. <ClockTime at={last.at} prefix="Last checked" /> · found {count3(last.found)} · fixed {count3(last.fixed)}</>}
+            {last && <>. <ClockTime at={last.at * 1000} prefix="Last run" />{last.notices.length > 0 && ` · found ${count3(last.notices.length)}`}</>}
           </FieldRowValue>
         </FieldRow>
         <FieldRow size={size} label="Runs">
@@ -325,11 +326,6 @@ export function RulesSection() {
   );
 }
 
-/**
- * Upkeep (D151): what keeps the workspace in shape on this device, as a sweep you can start and a
- * schedule you can set. Installers, pins and the doctor are how it works, not what you manage; they
- * stay one disclosure away for anyone curious.
- */
 /** The editor guard's settings: how far "Always allow" reaches, and who is allowed now. */
 function EditorsGroup() {
   const editors = useEditors();
@@ -357,91 +353,117 @@ function EditorsGroup() {
   );
 }
 
+/**
+ * Upkeep (D151): the nightly steps that keep the workspace in shape, run by the service. A step
+ * that's new or changed waits here until you approve this device's tools (the `pin` installer).
+ * Installers, pins and the doctor stay one disclosure away.
+ */
 export function UpkeepSection() {
+  const queries = useQueryClient();
   const upkeep = useUpkeep();
   const setup = useQuery({ queryKey: ["setup"], queryFn: () => api<SetupStatus>("setup") });
-  const set = useWrite<Upkeep>("upkeep", "upkeep_set", "Changing upkeep");
-  const scanWhy = laterWhy("A full sweep");
-  const scan = useMutation({
-    mutationFn: async () => {
-      if (scanWhy) return null;
-      await new Promise((r) => setTimeout(r, 900)); // the sample sweep takes a moment, as a real one would
-      return sampleOnly<Upkeep>("upkeep_scan");
-    },
-    onSuccess: (r) => {
-      if (!r) return;
-      void upkeep.refetch();
-      toast.success(r.last ? `Checked. ${r.last.fixed} fixed, ${r.last.waiting} waiting for you.` : "Checked.");
-    },
-  });
+  const set = useWrite<Upkeep>("upkeep", "upkeep_set", "Changing upkeep", true);
+  const run = useWrite<Upkeep>("upkeep", "upkeep_run", "Running upkeep", true);
+  const [target, setTarget] = useState<SetupTarget>();
   const u = upkeep.data;
-  const waiting = setup.data?.requests.filter((r) => r.state === "waiting") ?? [];
+  const asked = setup.data?.requests.filter((r) => r.state === "waiting") ?? [];
+  const held = u?.held ?? [];
+  const waiting = asked.length + held.length;
+  const found = u?.last?.notices ?? [];
+  const running = !!u?.running || run.isPending;
+  const off = u?.refused ?? undefined;
+  const toolsWhy = u && u.tools !== "ready" ? "Review the waiting steps first." : undefined;
+  const calm = !waiting && !found.length && !off && !u?.stopped;
+  const headline = running ? "Running…"
+    : off ? "Nightly upkeep can't run here"
+    : waiting ? `${counted(waiting, "change")} ${waiting === 1 ? "waits" : "wait"} for you`
+    : u?.stopped ? "The last run stopped early"
+    : found.length ? `${counted(found.length, "thing")} to look at`
+    : u?.last ? "All set up" : "Not run yet";
+  const change = (patch: Record<string, unknown>) => set.mutate({ patch });
   return (
-    <SettingsPage title="Upkeep" description={`${brand.name} keeps the workspace's hooks, rules and identities set up on this device, so you don't have to. It checks on a schedule and whenever you ask.`}>
-      <div className="flex items-center gap-4 rounded-lg border bg-card p-5">
-        <span className={`flex size-11 shrink-0 items-center justify-center rounded-full ${waiting.length > 0 ? "bg-warning-surface text-warning-text" : "bg-positive-surface text-positive-text"}`}>
-          <span className={scan.isPending ? "flex animate-spin" : "flex"}><Icon name={scan.isPending ? "renew" : "health-cross"} /></span>
-        </span>
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="text-base font-semibold">
-            {scan.isPending ? "Checking this device…" : waiting.length > 0 ? `${waiting.length} ${waiting.length === 1 ? "change waits" : "changes wait"} for you` : "All set up"}
+    <SettingsPage title="Upkeep">
+      <Preview target={target} permissions={setup.data?.permissions ?? []} fingerprint={setup.data?.fingerprint ?? null}
+        onClose={() => {
+          setTarget(undefined);
+          void queries.invalidateQueries({ queryKey: ["upkeep"] });
+        }} />
+      {!u ? (
+        upkeep.isError ? <p className="text-sm text-destructive">{String(upkeep.error)}</p> : <Skeleton variant="row" />
+      ) : (
+        <div className="flex items-center gap-4 rounded-lg border bg-card p-5">
+          <span className={`flex size-11 shrink-0 items-center justify-center rounded-full ${calm ? "bg-positive-surface text-positive-text" : "bg-warning-surface text-warning-text"}`}>
+            {running ? <Spinner /> : <Icon name="health-cross" />}
           </span>
-          <span className="text-sm text-muted-foreground">
-            {u?.last
-              ? `Last checked ${when(u.last.at)}: ${u.last.found} found, ${u.last.fixed} fixed on its own.`
-              : "Checks the workspace's setup against what's installed here."}
-          </span>
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="text-base font-semibold">{headline}</span>
+            {(off ?? u.stopped) ? (
+              <span className="text-sm text-muted-foreground">{off ?? u.stopped}</span>
+            ) : u.last && (
+              <span className="text-sm text-muted-foreground"><ClockTime at={u.last.at * 1000} prefix="Last run" /></span>
+            )}
+          </div>
+          <Later why={off ?? toolsWhy}>
+            <Button disabled={running || !!off || !!toolsWhy} onClick={() => run.mutate({})}>Run now</Button>
+          </Later>
         </div>
-        <Later why={scanWhy}>
-          <Button disabled={scan.isPending || !!scanWhy} onClick={() => scan.mutate()}>
-            {scan.isPending ? <Spinner /> : <Icon name="radar" />} Check now
-          </Button>
-        </Later>
-      </div>
+      )}
 
-      {waiting.length > 0 && (
-        <Group title="Waiting for you" description="An agent asked for these. Nothing changes until you look at exactly what will change and approve it.">
-          {waiting.map((w) => (
-            <Row key={w.id} label={w.why} description={`Asked by ${w.from} · ${w.action === "uninstall" ? "removes" : "sets up"} ${w.installer.replace(/-/g, " ")}`}
-              control={<Button variant="outline" onClick={() => document.getElementById("upkeep-details")?.scrollIntoView({ behavior: "smooth" })}>Review</Button>} />
+      {held.length > 0 && (
+        <Group title="New nightly steps" actions={<Button variant="outline" disabled={!setup.data?.approvals} onClick={() => setTarget({ name: "pin" })}>Review</Button>}>
+          {held.map((h) => (
+            <Row key={h.id} label={h.does ?? h.id} description={heldLine(h)}>
+              {h.runs.map((r) => <p key={r} className="font-mono text-xs break-all text-muted-foreground">{r}</p>)}
+            </Row>
           ))}
+        </Group>
+      )}
+
+      {asked.length > 0 && (
+        <Group title="Asked by agents">
+          {asked.map((w) => (
+            <Row key={w.id} label={w.why} description={`Asked by ${w.from} · ${w.action === "uninstall" ? "removes" : "sets up"} ${w.installer.replace(/-/g, " ")}`}
+              control={<Button variant="outline" disabled={!setup.data?.approvals} onClick={() => setTarget({ name: w.installer, arg: w.arg ?? undefined, action: w.action, request: w.id })}>Review</Button>} />
+          ))}
+        </Group>
+      )}
+
+      {found.length > 0 && (
+        <Group title="Found in the last run">
+          {found.map((n) => <Row key={n} label={n} />)}
         </Group>
       )}
 
       <Group title="Automatically">
         <Row label="Every night"
-          control={<Later why={set.why}><Switch aria-label="Every night" disabled={!!set.why} checked={u?.automatic ?? false} onCheckedChange={(on: boolean) => set.mutate({ patch: { automatic: on } })} /></Later>} />
+          control={<Later why={off}><Switch aria-label="Every night" disabled={!u || (!!off && !u.automatic)} checked={u?.automatic ?? false} onCheckedChange={(on: boolean) => change({ automatic: on })} /></Later>} />
         <Row label="Time" htmlFor="upkeep-at"
           control={
-            <Later why={set.why}>
-              <Input id="upkeep-at" type="time" disabled={!u?.automatic || !!set.why} value={u?.at ?? "03:30"}
-                onChange={(e) => { if (e.target.value) set.mutate({ patch: { at: e.target.value } }); }} />
-            </Later>
+            <Input id="upkeep-at" type="time" disabled={!u?.automatic} value={u?.at ?? "03:30"}
+              onChange={(e) => { if (e.target.value) change({ at: e.target.value }); }} />
           } />
-        <Row label="Fix what's safe without asking"
-          description="Only fixes the workspace marks as backed up, which can be undone. Anything touching identities, credentials, hooks or agent permissions always waits for you."
-          control={<Later why={set.why}><Switch aria-label="Fix what's safe without asking" disabled={!!set.why} checked={u?.fix_safe ?? false} onCheckedChange={(on: boolean) => set.mutate({ patch: { fix_safe: on } })} /></Later>} />
+        {u && u.fix_safe !== null && (
+          <Row label="Fix what's safe without asking"
+            description="Only fixes the workspace marks as backed up, which can be undone. Anything touching identities, credentials, hooks or agent permissions always waits for you."
+            control={<Switch aria-label="Fix what's safe without asking" checked={u.fix_safe} onCheckedChange={(on: boolean) => change({ fix_safe: on })} />} />
+        )}
       </Group>
 
       <Group title="Upkeep may use">
-        {(Object.keys(UPKEEP_NETWORK) as UpkeepNetwork[]).map((n) => (
+        {(Object.keys(UPKEEP_NETWORK) as (keyof UpkeepNetwork)[]).map((n) => (
           <Row key={n} label={UPKEEP_NETWORK[n]}
             control={
-              <Later why={set.why}>
-                <Switch aria-label={`Upkeep may use ${UPKEEP_NETWORK[n]}`} disabled={!u || !!set.why} checked={u?.network[n] ?? false}
-                  onCheckedChange={(on: boolean) => u && set.mutate({ patch: { network: { ...u.network, [n]: on } } })} />
-              </Later>
+              <Switch aria-label={`Upkeep may use ${UPKEEP_NETWORK[n]}`} disabled={!u} checked={u?.network[n] ?? false}
+                onCheckedChange={(on: boolean) => u && change({ network: { ...u.network, [n]: on } })} />
             } />
         ))}
       </Group>
 
       <EditorsGroup />
 
-      <div id="upkeep-details">
-        <More label="How upkeep works, and every step it can take" defaultOpen={waiting.length > 0}>
-          <SetupSection />
-        </More>
-      </div>
+      <More label="How upkeep works, and every step it can take">
+        <SetupSection />
+      </More>
     </SettingsPage>
   );
 }

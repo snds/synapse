@@ -21,6 +21,8 @@ pub fn switch_for(kind: &str) -> Option<(&'static str, bool)> {
         "proposal" | "contested" => Some(("notify.approvals", true)),
         // What upkeep found or did on its own: a problem with an account or setup, tools placed.
         "watch" | "agent_tools" => Some(("notify.upkeep", true)),
+        // Nightly upkeep found something it hadn't the night before.
+        "nightly" => Some(("notify.upkeep", true)),
         // A sign-in that ends soon, or has ended (tray design G5).
         "signin" => Some(("notify.upkeep", true)),
         // The sources' listener found changes (L2.3).
@@ -225,6 +227,25 @@ pub fn for_event(kind: &str, data: &Value, details: bool) -> Option<Notice> {
                 title: "Something needs your attention".to_owned(),
                 body,
                 link: format!("sy-app://health#watch:{}", encode(key)),
+            })
+        }
+        // Nightly upkeep found something it hadn't the night before.
+        "nightly" => {
+            let found: Vec<&str> = data["found"]
+                .as_array()?
+                .iter()
+                .filter_map(Value::as_str)
+                .collect();
+            let body = match (found.len(), details) {
+                (0, _) => return None,
+                (_, true) => found.join(" "),
+                (1, false) => "One thing needs a look. Open Upkeep to see it.".to_owned(),
+                (n, false) => format!("{n} things need a look. Open Upkeep to see them."),
+            };
+            Some(Notice {
+                title: "Nightly upkeep found something".to_owned(),
+                body,
+                link: "sy-app://settings?section=upkeep".to_owned(),
             })
         }
         // The sources' listener found changes in sources you watch (L2.3, SY-25).
