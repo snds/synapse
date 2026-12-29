@@ -64,7 +64,7 @@ pub mod workspace;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
 use sy_model::sources::{ItemKind, Source, SourceKind, SourcesLock};
@@ -252,6 +252,20 @@ pub struct Context {
     pub cache: PathBuf,
     /// How the registry adapter reaches the network.
     pub http: Arc<dyn Http>,
+    /// What this piece of work has read already ([`Context::remembering`]).
+    kept: Option<Arc<Kept>>,
+}
+
+/// What was read at a whole commit, whose files never change.
+#[derive(Default)]
+struct Kept {
+    listed: Mutex<Vec<(Source, Listing)>>,
+    /// The checkout folders already put right.
+    clean: Mutex<BTreeSet<PathBuf>>,
+}
+
+fn open<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 impl Context {
@@ -261,6 +275,16 @@ impl Context {
             workspace: workspace.into(),
             cache: cache.into(),
             http: Arc::new(http::Https),
+            kept: None,
+        }
+    }
+
+    /// The same context for one piece of work, which reads each source at a commit once. A
+    /// repository of hundreds of parts is otherwise read again in full for each part.
+    pub fn remembering(&self) -> Context {
+        Context {
+            kept: Some(Arc::default()),
+            ..self.clone()
         }
     }
 
@@ -312,6 +336,20 @@ pub fn connector(source: &Source, cx: &Context) -> Result<Box<dyn Connector>, Er
 
 /// Lists one source. Items come back sorted by path, each path once.
 pub fn list(source: &Source, cx: &Context) -> Result<Listing, Error> {
+    let pinned = source.git_ref.as_deref().is_some_and(tree::is_commit);
+    let Some(kept) = cx.kept.as_ref().filter(|_| pinned) else {
+        return list_now(source, cx);
+    };
+    let mut listed = open(&kept.listed);
+    if let Some((_, l)) = listed.iter().find(|(s, _)| s == source) {
+        return Ok(l.clone());
+    }
+    let l = list_now(source, cx)?;
+    listed.push((source.clone(), l.clone()));
+    Ok(l)
+}
+
+fn list_now(source: &Source, cx: &Context) -> Result<Listing, Error> {
     let c = connector(source, cx)?;
     let mut listing = c.list(source, cx)?;
     listing.items.sort_by(|a, b| a.path.cmp(&b.path));
