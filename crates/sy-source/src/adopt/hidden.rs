@@ -363,8 +363,12 @@ fn is_data_file(file: &str) -> bool {
         .any(|e| lower.ends_with(e))
 }
 
-/// Whether the quoted text around `i` also has Cyrillic or Greek letters that look like no Latin
-/// one. Then its short words (`о`, `в`, `на`) are that language's own.
+/// Languages written in Cyrillic or Greek, as a data file keys its translations.
+const FOREIGN: [&str; 9] = ["be", "bg", "el", "kk", "mk", "mn", "ru", "sr", "uk"];
+
+/// Whether the quoted text around `i` is plainly in Cyrillic or Greek: it also has letters that
+/// look like no Latin one, or its key says the language (`"ru": "Ретро"`). Then its look-alike
+/// words (`о`, `на`) are that language's own.
 fn foreign_quote(chars: &[char], i: usize) -> bool {
     let from = i.saturating_sub(NEAR);
     let to = chars.len().min(i + NEAR);
@@ -375,6 +379,12 @@ fn foreign_quote(chars: &[char], i: usize) -> bool {
     ) else {
         return false;
     };
+    let key: String = chars[from..from + start].iter().collect();
+    let key = key.trim_end().strip_suffix(':').map(str::trim_end);
+    let key = key.and_then(|k| k.strip_suffix('"')?.rsplit('"').next());
+    if key.is_some_and(|k| FOREIGN.contains(&k.split('-').next().unwrap_or(k))) {
+        return true;
+    }
     chars[from + start..i + end]
         .iter()
         .any(|&c| is_cyrillic_or_greek(c) && c.is_alphabetic() && !is_lookalike(c))
@@ -739,7 +749,7 @@ mod tests {
 
     #[test]
     fn a_translation_in_a_data_file_passes() {
-        let t = "{\"ru\": \"Сатира о коте Запретного города\", \"uk\": \"Погоня в пустоші\"}";
+        let t = "{\"ru\": \"Сатира о коте Запретного города\", \"uk\": \"Погоня в пустоші\", \"uk\": \"Ретро\"}";
         assert!(scan("a.json", t).is_empty(), "{:?}", scan("a.json", t));
         for t in [
             // Only look-alikes, a mixed word, and an address inside a real sentence.
