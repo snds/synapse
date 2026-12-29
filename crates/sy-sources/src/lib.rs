@@ -91,6 +91,20 @@ pub const METHODS: &[Method] = &[
         ],
     },
     Method {
+        name: "sources_reach",
+        about: "What the parts of a repository or folder reach for, such as the person's messages, clipboard or an address on the internet, beside what each says it does. Whether the two fit is for the reader to judge. Nothing in it runs.",
+        effect: Effect::Reads,
+        params: &[
+            (
+                "location",
+                "string",
+                true,
+                "A URL, owner/repo, or a folder.",
+            ),
+            ("ref", "string", false, "A branch, tag or commit."),
+        ],
+    },
+    Method {
         name: "sources_connect",
         about: "Connect a source (a git repository, a marketplace, a skills or APM lock, an MCP registry, or a folder). It starts muted.",
         effect: Effect::Proposes,
@@ -693,6 +707,10 @@ impl Engine {
                 // The phrases its own words offer, for the person to approve when adding it.
                 let phrases = wording::offered(&l, &Requests::read(root));
                 Ok(json!({ "look": l, "phrases": phrases }))
+            }
+            "sources_reach" => {
+                let r = sy_source::reach::reach(s("location")?.trim(), opt("ref"), &self.cx)?;
+                Ok(json!(r))
             }
             "sources_connect" => {
                 let location = s("location")?.trim();
