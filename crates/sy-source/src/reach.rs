@@ -20,7 +20,7 @@ use serde::Serialize;
 
 use crate::Context;
 use crate::adopt::tools::is_script;
-use crate::look::rate::Line;
+use crate::look::rate::{Line, Rating, Reason};
 use crate::look::{Look, Part, PartKind, look};
 use crate::tree::{self, Where};
 
@@ -69,7 +69,7 @@ pub struct Reach {
     pub lines: Vec<Line>,
 }
 
-/// One part, with what it says it does and what it reaches for.
+/// One part, with what it says it does, what it reaches for, and its rating.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Reaches {
     /// The part's id in [`Look::parts`], and in the integration once it's added.
@@ -81,6 +81,13 @@ pub struct Reaches {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub said: Option<Said>,
     pub reaches: Vec<Reach>,
+    /// How risky it is by its files alone, and why ([`crate::look`]).
+    pub rating: Rating,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub reasons: Vec<Reason>,
+    /// The hash of its files, so a reader can tell when a new version changed this part.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub content: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -93,7 +100,7 @@ pub struct Said {
 pub struct Reached {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub commit: Option<String>,
-    /// The parts that reach for something. One that isn't here has nothing to compare.
+    /// The parts that reach for something, or have a rating to tell. Nothing is known against the rest.
     pub parts: Vec<Reaches>,
 }
 
@@ -133,7 +140,7 @@ pub fn reach(location: &str, git_ref: Option<&str>, cx: &Context) -> Result<Reac
             continue;
         };
         let reaches = of(root, p, &l);
-        if !reaches.is_empty() {
+        if !reaches.is_empty() || p.rating != Rating::NoConcern {
             let (says, said) = says(root, p, &l);
             parts.push(Reaches {
                 part: p.id.clone(),
@@ -141,6 +148,9 @@ pub fn reach(location: &str, git_ref: Option<&str>, cx: &Context) -> Result<Reac
                 says,
                 said,
                 reaches,
+                rating: p.rating,
+                reasons: p.reasons.clone(),
+                content: sy_model::sources::content_hash(&root.join(&p.path)).ok(),
             });
         }
     }
