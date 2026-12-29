@@ -16,4 +16,8 @@ path: string | null,
 /**
  * Where to get the approved version from.
  */
-from: string, };
+from: string, 
+/**
+ * It is a clear risk, added as a locked copy: the chat that reads it has limits.
+ */
+locked?: boolean, };

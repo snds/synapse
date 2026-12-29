@@ -23,6 +23,8 @@
 //! - **Nothing runs while a copy is made.** npm installs with its scripts off, and pip takes only
 //!   ready-built packages.
 //! - **A copy is whole or absent**: it is made beside its place and renamed into it.
+//! - **A locked part's copy** ([`sy_model::sources::locked`]) can't be written to, and its hash is
+//!   kept beside the copies, in `locked/`. One that was changed all the same is refused ([`intact`]).
 //! - **What the lock no longer names goes** ([`sync`]): a removed part, or an older version once
 //!   the new one is here.
 
@@ -31,7 +33,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use sy_model::sources::integration::{Held, Integration, Part, PartKind, held};
-use sy_model::sources::{Mode, SourcesLock};
+use sy_model::sources::locked::Locked;
+use sy_model::sources::{Mode, SourcesLock, content_hash};
 
 use crate::Context;
 use crate::tree::{self, Where};
@@ -131,6 +134,7 @@ impl Copies {
     pub fn sync(
         &self,
         lock: &SourcesLock,
+        locked: &Locked,
         cx: &Context,
         packages: &dyn Packages,
     ) -> BTreeMap<String, BTreeMap<String, String>> {
@@ -146,7 +150,8 @@ impl Copies {
                 if held == Some(Held::Removed) {
                     continue;
                 }
-                let wanted = i.on && p.on && held.is_none();
+                let shut = locked.is_locked(lock, &i.id, p);
+                let wanted = i.on && p.on && (held.is_none() || shut);
                 if wanted
                     && !to.exists()
                     && let Err(e) = self.make(lock, i, p, cx, packages)
@@ -156,11 +161,53 @@ impl Copies {
                     // Its last copy, if any, is still better than none.
                     keep.extend(older(&to));
                 }
+                if shut && to.is_dir() && !self.hash_file(&to).exists() {
+                    self.shut(&to);
+                }
                 keep.insert(to);
             }
         }
         self.prune(&keep, packages);
         failed
+    }
+
+    /// Where the hash of a locked copy is kept.
+    fn hash_file(&self, copy: &Path) -> PathBuf {
+        let name = short_key(&copy.to_string_lossy());
+        self.dir.join("locked").join(name)
+    }
+
+    /// Notes a new copy's hash, then takes away the right to write to it. Without a hash it is
+    /// refused, so a failure here is safe.
+    fn shut(&self, copy: &Path) {
+        let note = self.hash_file(copy);
+        let made = note.parent().map(std::fs::create_dir_all);
+        if let (Some(Ok(())), Ok(h)) = (made, content_hash(copy))
+            && std::fs::write(&note, h).is_ok()
+        {
+            tree::writable(copy, false);
+        }
+    }
+
+    /// Whether a locked part's copy is still what was made. An npm package has none: npm checks
+    /// its own cache.
+    pub fn intact(&self, lock: &SourcesLock, i: &Integration, p: &Part) -> bool {
+        match self.place(lock, i, p) {
+            Place::Device(d) => {
+                let was = std::fs::read_to_string(self.hash_file(&d));
+                matches!((was, content_hash(&d)), (Ok(a), Ok(b)) if a == b)
+            }
+            Place::Npm { have, .. } => have.is_file(),
+            _ => false,
+        }
+    }
+
+    /// Lets go of one part's copy, so the next [`Copies::sync`] makes a clean one.
+    pub fn forget(&self, lock: &SourcesLock, i: &Integration, p: &Part) {
+        if let Place::Device(d) = self.place(lock, i, p) {
+            let _ = std::fs::remove_file(self.hash_file(&d));
+            tree::remove(&d);
+        }
     }
 
     /// Notes that copies were made for this lock, so they aren't tried again until it changes or
@@ -218,6 +265,7 @@ impl Copies {
                 at = at.iter().flat_map(|d| children(d)).collect();
             }
             for d in at.iter().filter(|d| !keep.contains(*d) && !is_new(d)) {
+                let _ = std::fs::remove_file(self.hash_file(d));
                 tree::remove(d);
             }
         }

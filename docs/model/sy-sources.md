@@ -38,10 +38,11 @@ Every part keeps a copy, so an integration works without its source. A licensed 
 | `call <ws> integrations_gallery '{…}'` | `integrations_gallery` | reads |
 | `call <ws> integrations_scan` | `integrations_scan` | reads (keeps what it found on this device) |
 | `call <ws> integrations_approvals` | `integrations_approvals` | reads |
-| `call <ws> integrations_approve '{…}'` | `integrations_approve` | proposes |
+| `call <ws> integrations_approve '{…}'` | none: only the person approves | proposes |
 | `call <ws> integrations_check` | `integrations_check` | reads |
 | `call <ws> integrations_update '{…}'` | `integrations_update` | proposes |
 | `call <ws> integrations_hold '{…}'` | `integrations_hold` | proposes |
+| `call <ws> integrations_unlock '{…}'` | none: only the person unlocks | proposes |
 | `call <ws> integrations_copies` | `integrations_copies` | reads (downloads to this device) |
 | `call <ws> integrations_fit '{…}'` | `integrations_fit` | reads (notes what led, and corrections, on this device) |
 | `call <ws> integrations_answer '{…}'` | `integrations_answer` | reads (notes the answer on this device) |

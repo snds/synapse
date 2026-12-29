@@ -6,6 +6,9 @@
 //!   proposal is neither read-only nor destructive, since it writes nothing in the workspace;
 //!   `apply` and `undo` are `destructiveHint`, and an agent host asks the
 //!   person before running them.
+//! - **What only the person may decide isn't here** ([`PERSON`]): an agent can't approve a source,
+//!   add a clear risk as a locked copy, or unlock one. Nor can it read a locked part, since nothing
+//!   here keeps the limits that come with it.
 //! - **The answers are JSON text**, so an agent reads the same facts the command line prints
 //!   with `--json`.
 
@@ -15,11 +18,29 @@ use serde_json::{Map, Value, json};
 
 use crate::{Effect, Engine, METHODS, Method};
 
+/// Methods an agent isn't offered.
+pub const PERSON: [&str; 2] = ["integrations_approve", "integrations_unlock"];
+
+fn offered(m: &Method) -> bool {
+    !PERSON.contains(&m.name)
+}
+
+/// The arguments, less what only an app the person is using may say.
+fn plain(mut args: Value) -> Value {
+    if let Some(all) = args.as_object_mut() {
+        all.remove("limits");
+        if let Some(yes) = all.get_mut("consent").and_then(Value::as_array_mut) {
+            yes.retain(|c| !c.as_str().is_some_and(|c| c.ends_with("/locked")));
+        }
+    }
+    args
+}
+
 /// One method's tool description.
 fn tool(m: &Method) -> Value {
     let mut props = Map::new();
     let mut required = Vec::new();
-    for (name, kind, needed, about) in m.params {
+    for (name, kind, needed, about) in m.params.iter().filter(|p| p.0 != "limits") {
         let schema = if *kind == "array" {
             json!({"type": "array", "items": {"type": "string"}, "description": about})
         } else {
@@ -45,7 +66,7 @@ fn tool(m: &Method) -> Value {
 
 /// Every tool.
 pub fn tools() -> Vec<Value> {
-    METHODS.iter().map(tool).collect()
+    METHODS.iter().filter(|m| offered(m)).map(tool).collect()
 }
 
 /// One JSON-RPC message's answer; none for a notification.
@@ -67,9 +88,9 @@ pub fn handle(engine: &Engine, msg: &Value) -> Option<Value> {
                 Value::Null => json!({}),
                 a => a.clone(),
             };
-            let (text, is_error) = match crate::method(name) {
+            let (text, is_error) = match crate::method(name).filter(|m| offered(m)) {
                 None => (format!("no tool {name}"), true),
-                Some(_) => match engine.call(name, &args) {
+                Some(_) => match engine.call(name, &plain(args)) {
                     Ok(v) => (serde_json::to_string_pretty(&v).unwrap_or_default(), false),
                     Err(e) => (e, true),
                 },

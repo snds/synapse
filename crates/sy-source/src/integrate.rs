@@ -17,6 +17,7 @@
 //! **Overlap is allowed.** A copy whose place is taken lands beside it, under its own name.
 
 pub mod hold;
+pub mod locked;
 pub mod update;
 pub mod wording;
 
@@ -50,7 +51,7 @@ pub struct Add {
     #[serde(default)]
     pub parts: Option<Vec<String>>,
     /// The [`PartAsk::id`]s the person said yes to, and a [`look::Part::anyway`] for each flagged
-    /// part they want all the same.
+    /// part they want all the same, or a [`look::Part::lock`] for a clear risk.
     #[serde(default)]
     pub consent: Vec<String>,
     /// The phrases the person approved. None are added without a yes.
@@ -126,10 +127,11 @@ fn build(
     let mut parts = Vec::new();
     let mut adopted: Vec<Adopted> = Vec::new();
     let mut asks = Vec::new();
+    let mut marks = Vec::new();
     for p in &seen.parts {
         let (from, commit) = place_of(&mut new, &main, seen, p, today)?;
         let on = picked.contains(p.id.as_str());
-        let part = part_of(p, from, commit, on);
+        let mut part = part_of(p, from, commit, on);
         // One left off is only named, so it can be switched on later without copying it now.
         if on && p.kind.item().is_some() {
             take(
@@ -143,6 +145,9 @@ fn build(
                 &mut adopted,
                 &mut asks,
             )?;
+        }
+        if p.flag.as_ref().is_some_and(|f| !f.can) {
+            marks.push(locked::mark_part(&mut new, &main, &mut part, p, today));
         }
         parts.push(part);
     }
@@ -178,7 +183,12 @@ fn build(
         adopted,
     };
     if out.asks.is_empty() {
-        out.proposal = proposal(root, &new, &out, "Add", Vec::new())?;
+        let id = out.integration.id.clone();
+        let marked = locked::edit(root, |all| {
+            all.retain(|m| m.integration != id);
+            all.extend(marks);
+        })?;
+        out.proposal = proposal(root, &new, &out, "Add", marked.into_iter().collect())?;
     }
     Ok(out)
 }
@@ -248,6 +258,7 @@ fn picks<'a>(
         };
         if let Some(f) = &p.flag
             && !(f.can && consent.contains(&look::Part::anyway(id)))
+            && !(f.lock && consent.contains(&look::Part::lock(id)))
         {
             return Err(format!("{} is left out. {}", p.name, f.seen.join("; ")));
         }
@@ -319,15 +330,19 @@ fn take(
             return Ok(());
         }
     }
+    // Locked, it stays on this device, out of the workspace's own files. Its scripts need no yes
+    // of their own, because the lock keeps them from running.
+    let lock_it = consent.contains(&look::Part::lock(&part.id));
     let mut ask = Ask {
         source: part.source.clone(),
         item: part.path.clone(),
-        link: held.as_ref().map_or_else(
-            || matches!(part.licence.as_str(), "NONE" | "NOASSERTION"),
-            |(link, _)| *link,
-        ),
+        link: lock_it
+            || held.as_ref().map_or_else(
+                || matches!(part.licence.as_str(), "NONE" | "NOASSERTION"),
+                |(link, _)| *link,
+            ),
         place: None,
-        hidden_seen: consent.contains(&look::Part::anyway(&part.id)),
+        hidden_seen: lock_it || consent.contains(&look::Part::anyway(&part.id)),
     };
     if !ask.link && held.is_none() {
         let item = Item::new(part.path.clone(), kind, part.name.clone());
@@ -360,8 +375,10 @@ fn take(
         ));
     }
     let id = |t: &Tool| format!("{}/{}", part.id, t.id);
-    let (yes, no): (Vec<&Tool>, Vec<&Tool>) =
-        gate.tools.iter().partition(|t| consent.contains(&id(t)));
+    let (yes, no): (Vec<&Tool>, Vec<&Tool>) = gate
+        .tools
+        .iter()
+        .partition(|t| lock_it || consent.contains(&id(t)));
     if !no.is_empty() {
         asks.extend(no.into_iter().map(|t| PartAsk {
             id: id(t),

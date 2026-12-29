@@ -130,6 +130,8 @@ pub struct Caller {
     pub asked: bool,
     /// The work is in an employer's repository, or one nobody could identify.
     pub employer: bool,
+    /// The caller enforces the limits of a clear risk, so it may have a locked part.
+    pub limits: bool,
 }
 
 /// Who does one job.

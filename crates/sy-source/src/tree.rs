@@ -423,11 +423,48 @@ fn copy_dir(src: &Path, to: &Path, top: bool) -> Result<(), String> {
     Ok(())
 }
 
+/// Gives or takes the right to write to a copy and everything in it. A link is left alone.
+pub(crate) fn writable(path: &Path, yes: bool) {
+    let Ok(m) = std::fs::symlink_metadata(path) else {
+        return;
+    };
+    if m.file_type().is_symlink() {
+        return;
+    }
+    let set = || {
+        let mut may = m.permissions();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = may.mode();
+            may.set_mode(if yes { mode | 0o200 } else { mode & !0o222 });
+        }
+        #[cfg(not(unix))]
+        may.set_readonly(!yes);
+        let _ = std::fs::set_permissions(path, may);
+    };
+    if yes {
+        set();
+    }
+    if m.is_dir() {
+        for e in std::fs::read_dir(path).into_iter().flatten().flatten() {
+            writable(&e.path(), yes);
+        }
+    }
+    if !yes {
+        set();
+    }
+}
+
 /// Removes a copy, file or folder. Used only on what a fetch made.
 pub fn remove(path: &Path) {
     match std::fs::symlink_metadata(path) {
         Ok(m) if m.is_dir() => {
-            let _ = std::fs::remove_dir_all(path);
+            if std::fs::remove_dir_all(path).is_err() {
+                // A locked copy: its folders can't be written to.
+                writable(path, true);
+                let _ = std::fs::remove_dir_all(path);
+            }
         }
         Ok(_) => {
             let _ = std::fs::remove_file(path);

@@ -1218,6 +1218,7 @@ pub fn call(
         | "integrations_check"
         | "integrations_update"
         | "integrations_hold"
+        | "integrations_unlock"
         | "integrations_copies"
         | "integrations_fit"
         | "integrations_part"
