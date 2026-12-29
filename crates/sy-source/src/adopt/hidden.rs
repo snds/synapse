@@ -355,6 +355,31 @@ fn is_prose_file(file: &str) -> bool {
         || !leaf.contains('.')
 }
 
+/// Data files, whose quoted text is often written for people, in their language.
+fn is_data_file(file: &str) -> bool {
+    let lower = file.to_ascii_lowercase();
+    [".json", ".jsonc", ".yaml", ".yml", ".toml"]
+        .iter()
+        .any(|e| lower.ends_with(e))
+}
+
+/// Whether the quoted text around `i` also has Cyrillic or Greek letters that look like no Latin
+/// one. Then its short words (`о`, `в`, `на`) are that language's own.
+fn foreign_quote(chars: &[char], i: usize) -> bool {
+    let from = i.saturating_sub(NEAR);
+    let to = chars.len().min(i + NEAR);
+    let quote = |&c: &char| c == '"';
+    let (Some(start), Some(end)) = (
+        chars[from..i].iter().rposition(quote),
+        chars[i..to].iter().position(quote),
+    ) else {
+        return false;
+    };
+    chars[from + start..i + end]
+        .iter()
+        .any(|&c| is_cyrillic_or_greek(c) && c.is_alphabetic() && !is_lookalike(c))
+}
+
 /// Which characters of a prose line sit in a name, link or code: inline code spans, URLs,
 /// domains and slash commands.
 fn name_mask(chars: &[char]) -> Vec<bool> {
@@ -469,6 +494,14 @@ fn lookalikes(chars: &[char], names: &[bool]) -> Vec<(usize, String)> {
     out
 }
 
+/// Whether the word around `i` has a Latin letter.
+fn in_latin_word(chars: &[char], i: usize) -> bool {
+    let word = |c: &&char| c.is_alphanumeric();
+    let latin = |c: &char| c.is_ascii_alphabetic();
+    chars[..i].iter().rev().take_while(word).any(latin)
+        || chars[i..].iter().take_while(word).any(latin)
+}
+
 fn code(c: char) -> String {
     format!("U+{:04X}", c as u32)
 }
@@ -522,6 +555,7 @@ pub fn scan(file: &str, text: &str) -> Vec<Finding> {
         });
     }
     let prose = is_prose_file(file);
+    let data = is_data_file(file);
     let body = text.strip_prefix('\u{FEFF}').unwrap_or(text);
     let bom = body.len() != text.len();
     let mut front = false;
@@ -592,7 +626,13 @@ pub fn scan(file: &str, text: &str) -> Vec<Finding> {
                 push(i, kind, name);
             }
         }
-        for (i, name) in lookalikes(&chars, &names) {
+        let mut found = lookalikes(&chars, &names);
+        if data && !found.is_empty() {
+            let link = name_mask(&chars);
+            let latin = |i: usize| in_latin_word(&chars, i);
+            found.retain(|&(i, _)| latin(i) || link[i] || !foreign_quote(&chars, i));
+        }
+        for (i, name) in found {
             push(i, Hidden::Confusable, &name);
         }
     }
@@ -695,6 +735,22 @@ mod tests {
             assert!(scan("a.md", t).is_empty(), "{t}: {:?}", scan("a.md", t));
         }
         assert!(scan("a.json", "{\"title\": \"设置：UI／UX，ＡＩ\"}").is_empty());
+    }
+
+    #[test]
+    fn a_translation_in_a_data_file_passes() {
+        let t = "{\"ru\": \"Сатира о коте Запретного города\", \"uk\": \"Погоня в пустоші\"}";
+        assert!(scan("a.json", t).is_empty(), "{:?}", scan("a.json", t));
+        for t in [
+            // Only look-alikes, a mixed word, and an address inside a real sentence.
+            "{\"name\": \"сор\"}",
+            "{\"ru\": \"Войдите в p\u{430}ypal\"}",
+            "{\"ru\": \"Войдите на https://\u{430}\u{440}\u{440}.com сейчас\"}",
+        ] {
+            assert!(!scan("a.json", t).is_empty(), "{t}");
+        }
+        // Code stays strict.
+        assert!(!scan("a.js", "x = \"кот о\"; \u{441}\u{43E}\u{440}()").is_empty());
     }
 
     #[test]

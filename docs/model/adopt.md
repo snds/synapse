@@ -49,6 +49,8 @@ Greek used as maths passes: `Δe`, `2π`, `cosθ`, `Hα`, `σ` and `λ`, in pros
 Greek letters that don't look Latin (`Δ π σ θ λ α κ τ φ`…) never stop the gate.
 A whole sentence in another language passes too, Russian or Greek, because its words aren't Latin words.
 
+So does quoted text in a data file (JSON, YAML, TOML) that is plainly in that language: `"ru": "Сатира о коте"`.
+
 Allowed: a byte-order mark at the very start of a file, emoji variation selectors, and a zero-width joiner between two emoji.
 
 The first rule flagged every Greek letter beside a Latin one. The read-only dry run on the owner's workspace (L6.9) found that stopped about 24 of his own items, all Greek maths (`Δe` in colour checks, `cosθ`, `2π`). On a copy of his `03-skills`, `01-frameworks` and `02-shared-references`, the first rule stopped 22 items (60 letters); the rule above stops none.
