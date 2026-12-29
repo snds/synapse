@@ -24,6 +24,7 @@ use serde::Serialize;
 use serde_json::Value;
 use sy_model::sources::ItemKind;
 
+use self::rate::{Rating, Reason};
 use crate::adopt::hidden;
 use crate::catalog::licence;
 use crate::scan::{Options, scan};
@@ -31,6 +32,7 @@ use crate::tree::{self, Where};
 use crate::{Context, Item};
 
 mod online;
+pub mod rate;
 
 pub use sy_model::sources::integration::{Group, PartKind};
 
@@ -68,7 +70,12 @@ pub struct Part {
     pub commands: Vec<String>,
     /// Its own licence, as an SPDX expression, `NOASSERTION` or `NONE`.
     pub licence: String,
-    /// Why it starts left out; none for most.
+    /// How risky it is, by what its files show.
+    pub rating: Rating,
+    /// Why, with the proof, the worst first.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub reasons: Vec<Reason>,
+    /// Why it starts left out, from its reasons; none for most.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub flag: Option<Flag>,
 }
@@ -79,8 +86,7 @@ pub struct Flag {
     pub why: Why,
     /// Where it was seen, one each.
     pub seen: Vec<String>,
-    /// Whether the person may add it anyway. Text made to hide instructions, and a package
-    /// reported as malware, are never added.
+    /// Whether the person may add it anyway. A clear risk is never added.
     pub can: bool,
 }
 
@@ -89,7 +95,7 @@ pub struct Flag {
 pub enum Why {
     /// Its files have text a person can't see.
     Hidden,
-    /// The version people would get has a known security problem.
+    /// Something else that isn't safe, or that couldn't be read ([`rate::What`]).
     Security,
 }
 
@@ -97,6 +103,19 @@ impl Part {
     /// The yes that adds this part though it is flagged, in [`crate::integrate::Add::consent`].
     pub fn anyway(id: &str) -> String {
         format!("{id}/anyway")
+    }
+
+    /// Adds these reasons, and everything that follows from them.
+    fn told(&mut self, more: Vec<Reason>) {
+        self.reasons.extend(more);
+        self.reasons.sort_by_key(|r| std::cmp::Reverse(r.rating));
+        self.rating = rate::worst(&self.reasons);
+        let hidden = self.reasons.iter().any(|r| r.what.hidden());
+        self.flag = (self.rating != Rating::NoConcern).then(|| Flag {
+            why: if hidden { Why::Hidden } else { Why::Security },
+            seen: self.reasons.iter().map(Reason::told).collect(),
+            can: self.rating != Rating::ClearRisk,
+        });
     }
 
     fn never(&self) -> bool {
@@ -365,6 +384,8 @@ fn read_tree(root: &Path, from: Option<&str>, f: &mut Found) {
                 url: None,
                 commands: Vec::new(),
                 licence: licence::detect(root, d).spdx,
+                rating: Rating::NoConcern,
+                reasons: Vec::new(),
                 flag: None,
             });
         }
@@ -384,25 +405,10 @@ fn item(root: &Path, i: &Item, from: Option<&str>, f: &mut Found) {
         _ => return,
     };
     let at = root.join(i.bytes_at());
-    let mut files = Vec::new();
-    text_files(&at, i.bytes_at(), &mut files);
-    let mut found = Vec::new();
-    for (path, text) in files {
-        found.extend(hidden::scan(&path, &text));
-    }
-    let mut seen = Vec::new();
-    for h in &found {
-        note(&mut seen, format!("{}:{}: {}", h.file, h.line, h.name));
-    }
-    let flag = (!found.is_empty()).then(|| Flag {
-        why: Why::Hidden,
-        seen,
-        can: !hidden::never(&found),
-    });
     if kind == PartKind::Hook {
         f.installs.push(format!("{}: a hook", i.path));
     }
-    f.parts.push(Part {
+    let mut part = Part {
         id: String::new(),
         kind,
         group: kind.group(),
@@ -417,30 +423,18 @@ fn item(root: &Path, i: &Item, from: Option<&str>, f: &mut Found) {
             .flatten(),
         commands: Vec::new(),
         licence: licence::detect(root, i.bytes_at()).spdx,
-        flag,
-    });
+        rating: Rating::NoConcern,
+        reasons: Vec::new(),
+        flag: None,
+    };
+    part.told(rate::rate(&at, i.bytes_at()));
+    f.parts.push(part);
 }
 
 /// One line can hold many of the same, and says it once.
 fn note(all: &mut Vec<String>, seen: String) {
     if all.last() != Some(&seen) {
         all.push(seen);
-    }
-}
-
-/// The text files of an item: all the gate would read when it's added.
-fn text_files(at: &Path, rel: &str, out: &mut Vec<(String, String)>) {
-    if at.is_file() {
-        if let Some(t) = read(at) {
-            out.push((rel.to_owned(), t));
-        }
-        return;
-    }
-    for (name, is_dir) in entries(at) {
-        if is_dir && matches!(name.as_str(), ".git" | "node_modules") {
-            continue;
-        }
-        text_files(&at.join(&name), &join(rel, &name), out);
     }
 }
 
@@ -556,6 +550,8 @@ fn npm(root: &Path, dir: &str, path: &str, f: &mut Found) {
         commands,
         // What the package states wins over the repository's: it is what ships in it.
         licence: text("license").unwrap_or(detected),
+        rating: Rating::NoConcern,
+        reasons: Vec::new(),
         flag: None,
     });
 }
@@ -619,6 +615,8 @@ fn python(root: &Path, dir: &str, path: &str, f: &mut Found) {
         name,
         commands,
         licence: text("license").unwrap_or(detected),
+        rating: Rating::NoConcern,
+        reasons: Vec::new(),
         flag: None,
     });
 }
@@ -650,6 +648,8 @@ fn server(root: &Path, dir: &str, path: &str, f: &mut Found) {
         url: remote_url(&v),
         commands: Vec::new(),
         licence: licence::detect(root, if dir.is_empty() { "." } else { dir }).spdx,
+        rating: Rating::NoConcern,
+        reasons: Vec::new(),
         flag: None,
     });
 }
@@ -762,18 +762,18 @@ fn companion(location: String, home: Option<&str>, cx: &Context, f: &mut Found) 
     }
 }
 
-/// Flags each package whose published version has a known problem.
+/// Rates each package whose published version has a known problem.
 fn flag_packages(parts: &mut [Part], asked: &online::Asked) {
     for p in parts {
-        let seen = asked.problems_of(p.published.as_deref());
-        if !seen.is_empty() {
-            let can = p.flag.as_ref().is_none_or(|h| h.can);
-            p.flag = Some(Flag {
-                why: Why::Security,
-                // The OSV ids of known malware start so.
-                can: can && !seen.iter().any(|s| s.contains(": MAL-")),
-                seen,
-            });
+        let Some(id) = p.published.clone() else {
+            continue;
+        };
+        let known = asked.problems_of(Some(&id));
+        // `npm:x 1.2: GHSA-…`
+        let known = known.iter().filter_map(|s| s.rsplit_once(": "));
+        let known: Vec<Reason> = known.map(|(_, r)| Reason::reported(&id, r)).collect();
+        if !known.is_empty() {
+            p.told(known);
         }
     }
 }
@@ -841,7 +841,13 @@ fn checks(f: &Found, home: Option<&str>, own: &str, asked: &online::Asked) -> Ve
         flag(CheckId::Hidden, f.hidden_docs.clone(), State::Warn)
     };
     let mut security = asked.security.clone();
-    if security.state == State::Warn && none_left {
+    let other = of(Why::Security);
+    if none_left && !other.is_empty() {
+        security = check(CheckId::Security, State::Stop, other);
+    }
+    // Whoever publishes malware gets nothing added, not only the package that is reported.
+    let malware = |r: &Reason| r.what == rate::What::Malware;
+    if f.parts.iter().any(|p| p.reasons.iter().any(malware)) {
         security.state = State::Stop;
     }
     vec![

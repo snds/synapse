@@ -293,6 +293,8 @@ fn cli() -> Part {
         published: Some("npm:@o/cli".into()),
         url: None,
         commands: vec!["o".into()],
+        rating: Rating::NoConcern,
+        reasons: Vec::new(),
         flag: None,
         licence: "MIT".into(),
     }
@@ -328,6 +330,23 @@ fn known_malware_stops_a_weakness_warns_and_a_silent_service_never_passes() {
     assert_eq!(
         asked(vec![(CLI, PUBLISHED), (OSV, bad), (HUB, LIVE)])[1],
         State::Stop
+    );
+    // It stops the whole repository, whatever else is in it.
+    let mut f = Found {
+        parts: vec![cli(), cli()],
+        ..Found::default()
+    };
+    f.parts[1].published = None;
+    let net = Net(vec![(CLI, PUBLISHED), (OSV, bad), (HUB, LIVE)]);
+    let a = online::ask(&f.parts, Some("o/r"), &net);
+    flag_packages(&mut f.parts, &a);
+    assert!(f.parts[0].never() && f.parts[1].flag.is_none());
+    let report = f.parts[0].reasons[0].report.as_deref();
+    assert_eq!(report, Some("https://osv.dev/vulnerability/MAL-2026-1"));
+    assert!(
+        checks(&f, Some("o/r"), "MIT", &a)
+            .iter()
+            .any(|c| c.state == State::Stop)
     );
     assert_eq!(asked(vec![]), [State::Unknown; 3]);
     // An answer for a different number of packages can't be matched to them.
