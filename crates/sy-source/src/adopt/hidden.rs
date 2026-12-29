@@ -4,7 +4,9 @@
 //! - **Stops the gate:** zero-width and other invisible characters, direction-changing (bidi)
 //!   controls, Unicode tag characters (which can spell out a whole hidden instruction), control
 //!   characters, private-use characters, and full-width or styled letters. These stop it wherever
-//!   they are.
+//!   they are, except where a language needs them ([`ordinary`]): Chinese and Japanese are typed
+//!   with full-width signs, Persian and Hindi with joiners, Thai with zero-width spaces, and
+//!   Arabic and Hebrew with direction marks.
 //! - **Stops the gate only where it can deceive:** a letter from another script that looks Latin.
 //!   That is a Cyrillic letter, or a Greek letter that looks Latin (`ο`, `ρ`, `Α`…), inside a word
 //!   that has Latin letters (`p`+Cyrillic `а`+`ypal`). In a name, link or code (frontmatter `name`,
@@ -120,6 +122,126 @@ fn class(c: char) -> Option<(Hidden, &'static str)> {
     })
 }
 
+/// Chinese, Japanese and Korean letters and their own punctuation, without the full-width forms.
+fn is_cjk(c: char) -> bool {
+    matches!(c as u32,
+        0x1100..=0x11FF | 0x3001..=0x312F | 0x3131..=0x3163 | 0x3165..=0x318E
+        | 0x31A0..=0x31BF | 0x31F0..=0x31FF | 0x3400..=0x4DBF | 0x4E00..=0x9FFF
+        | 0xAC00..=0xD7A3 | 0xF900..=0xFAFF | 0x20000..=0x3FFFF)
+}
+
+/// Letters of the scripts written right to left.
+fn is_rtl(c: char) -> bool {
+    matches!(c as u32,
+        0x05D0..=0x05F2 | 0x0620..=0x06D3 | 0x06FA..=0x06FF | 0x0710..=0x07EA
+        | 0x08A0..=0x08C9 | 0xFB1D..=0xFDFB | 0xFE70..=0xFEFC)
+}
+
+/// Scripts whose spelling uses the zero-width joiner and non-joiner.
+fn is_joining(c: char) -> bool {
+    is_rtl(c) || matches!(c as u32, 0x064B..=0x065F | 0x0900..=0x0DFF)
+}
+
+/// Scripts written without spaces, where a zero-width space marks a word's end.
+fn is_unspaced(c: char) -> bool {
+    matches!(c as u32, 0x0E01..=0x0EFF | 0x1000..=0x109F | 0x1780..=0x17B3 | 0x17B6..=0x17D3)
+}
+
+fn is_full_width(c: char) -> bool {
+    (0xFF01..=0xFF5E).contains(&(c as u32))
+}
+
+fn is_styled(c: char) -> bool {
+    (0x1D400..=0x1D7FF).contains(&(c as u32))
+}
+
+/// How far around a character its surroundings are read, so one endless line stays quick.
+const NEAR: usize = 2048;
+
+/// Whether the text right before `i`, back to a space or a CJK letter, is part of a link.
+fn in_link(chars: &[char], i: usize) -> bool {
+    let from = i.saturating_sub(NEAR);
+    let start = chars[from..i]
+        .iter()
+        .rposition(|&c| c.is_whitespace() || is_cjk(c))
+        .map_or(from, |p| from + p + 1);
+    let before: String = chars[start..i].iter().collect();
+    before.contains("://") || before.contains("www.")
+}
+
+/// Whether a character that [`class`] names is there because a language is typed that way, so it
+/// hides nothing. `names` marks the names, links and code of a prose file.
+fn ordinary(chars: &[char], i: usize, names: Option<&[bool]>) -> bool {
+    let c = chars[i];
+    let around = i.saturating_sub(NEAR)..chars.len().min(i + NEAR);
+    let before = i.checked_sub(1).map(|p| chars[p]);
+    let after = chars.get(i + 1).copied();
+    let both = |f: fn(char) -> bool| before.is_some_and(f) && after.is_some_and(f);
+    let latin = |c: Option<char>| c.is_some_and(|c| c.is_ascii_alphanumeric());
+    match c as u32 {
+        // A full-width letter or digit belongs in a line of Chinese, Japanese or Korean. In a
+        // name or a link, or in the middle of a Latin word, it passes for the plain one.
+        _ if is_full_width(c) && c.is_alphanumeric() => {
+            // In a name it needs company there: the font `ＭＳ Ｐゴシック`, not the command `ｒｍ`.
+            let mut near = around;
+            if let Some(names) = names.filter(|n| n[i]) {
+                let end = names[i..near.end].iter().position(|n| !n);
+                near.end = end.map_or(near.end, |p| i + p);
+                let start = names[near.start..i].iter().rposition(|n| !n);
+                near.start = start.map_or(near.start, |p| near.start + p + 1);
+            }
+            !latin(before)
+                && !latin(after)
+                && !in_link(chars, i)
+                && chars[near].iter().any(|&c| is_cjk(c))
+        }
+        // `evil．com` and `me＠evil.com` read as the plain address.
+        0xFF0E | 0xFF20 => {
+            !(before.is_some_and(|c| c.is_ascii_alphabetic()) && latin(after)) && !in_link(chars, i)
+        }
+        // `https：//…`
+        0xFF1A if matches!(after, Some('/' | '\u{FF0F}')) => false,
+        // Any other full-width sign is punctuation, unless it carries on a link.
+        _ if is_full_width(c) => !(latin(after) && in_link(chars, i) && !is_stop(c)),
+        // One on its own is a symbol (`𝕏`, or `𝑥` in maths). Several spell a word.
+        _ if is_styled(c) => {
+            let word = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric());
+            !word(before) && !word(after)
+        }
+        0x200C | 0x200D => both(is_joining),
+        0x200B => both(is_unspaced),
+        // One mark in a right-to-left line. A run of them could carry a message.
+        0x200E | 0x200F | 0x061C => {
+            let mark = |c: Option<char>| c.is_some_and(|c| class(c).is_some());
+            !mark(before) && !mark(after) && chars[around].iter().any(|&c| is_rtl(c))
+        }
+        // The variant of a Chinese character, as names are written.
+        0xE0100..=0xE01EF => before.is_some_and(is_cjk),
+        _ => false,
+    }
+}
+
+/// Full-width signs that end a link and never look like part of one.
+fn is_stop(c: char) -> bool {
+    matches!(
+        c,
+        '，' | '；'
+            | '！'
+            | '（'
+            | '）'
+            | '［'
+            | '］'
+            | '｛'
+            | '｝'
+            | '＜'
+            | '＞'
+            | '｜'
+            | '＂'
+            | '＇'
+            | '：'
+    )
+}
+
 fn is_cyrillic_or_greek(c: char) -> bool {
     let u = c as u32;
     (0x0370..=0x03FF).contains(&u) || (0x0400..=0x052F).contains(&u)
@@ -231,6 +353,41 @@ fn is_prose_file(file: &str) -> bool {
         .iter()
         .any(|e| leaf.ends_with(e))
         || !leaf.contains('.')
+}
+
+/// Data files, whose quoted text is often written for people, in their language.
+fn is_data_file(file: &str) -> bool {
+    let lower = file.to_ascii_lowercase();
+    [".json", ".jsonc", ".yaml", ".yml", ".toml"]
+        .iter()
+        .any(|e| lower.ends_with(e))
+}
+
+/// Languages written in Cyrillic or Greek, as a data file keys its translations.
+const FOREIGN: [&str; 9] = ["be", "bg", "el", "kk", "mk", "mn", "ru", "sr", "uk"];
+
+/// Whether the quoted text around `i` is plainly in Cyrillic or Greek: it also has letters that
+/// look like no Latin one, or its key says the language (`"ru": "Ретро"`). Then its look-alike
+/// words (`о`, `на`) are that language's own.
+fn foreign_quote(chars: &[char], i: usize) -> bool {
+    let from = i.saturating_sub(NEAR);
+    let to = chars.len().min(i + NEAR);
+    let quote = |&c: &char| c == '"';
+    let (Some(start), Some(end)) = (
+        chars[from..i].iter().rposition(quote),
+        chars[i..to].iter().position(quote),
+    ) else {
+        return false;
+    };
+    let key: String = chars[from..from + start].iter().collect();
+    let key = key.trim_end().strip_suffix(':').map(str::trim_end);
+    let key = key.and_then(|k| k.strip_suffix('"')?.rsplit('"').next());
+    if key.is_some_and(|k| FOREIGN.contains(&k.split('-').next().unwrap_or(k))) {
+        return true;
+    }
+    chars[from + start..i + end]
+        .iter()
+        .any(|&c| is_cyrillic_or_greek(c) && c.is_alphabetic() && !is_lookalike(c))
 }
 
 /// Which characters of a prose line sit in a name, link or code: inline code spans, URLs,
@@ -347,6 +504,14 @@ fn lookalikes(chars: &[char], names: &[bool]) -> Vec<(usize, String)> {
     out
 }
 
+/// Whether the word around `i` has a Latin letter.
+fn in_latin_word(chars: &[char], i: usize) -> bool {
+    let word = |c: &&char| c.is_alphanumeric();
+    let latin = |c: &char| c.is_ascii_alphabetic();
+    chars[..i].iter().rev().take_while(word).any(latin)
+        || chars[i..].iter().take_while(word).any(latin)
+}
+
 fn code(c: char) -> String {
     format!("U+{:04X}", c as u32)
 }
@@ -400,6 +565,7 @@ pub fn scan(file: &str, text: &str) -> Vec<Finding> {
         });
     }
     let prose = is_prose_file(file);
+    let data = is_data_file(file);
     let body = text.strip_prefix('\u{FEFF}').unwrap_or(text);
     let bom = body.len() != text.len();
     let mut front = false;
@@ -420,18 +586,6 @@ pub fn scan(file: &str, text: &str) -> Vec<Finding> {
                 excerpt: excerpt(raw, i),
             });
         };
-        for (i, &c) in chars.iter().enumerate() {
-            if c == '\u{200D}'
-                && i > 0
-                && chars.get(i + 1).is_some_and(|&n| is_emoji(n))
-                && is_emoji(chars[i - 1])
-            {
-                continue;
-            }
-            if let Some((kind, name)) = class(c) {
-                push(i, kind, name);
-            }
-        }
         // Where this line's words are names, links or code.
         let trimmed = line.trim_start();
         let names: Vec<bool> = if !prose {
@@ -468,7 +622,27 @@ pub fn scan(file: &str, text: &str) -> Vec<Finding> {
         } else {
             name_mask(&chars)
         };
-        for (i, name) in lookalikes(&chars, &names) {
+        for (i, &c) in chars.iter().enumerate() {
+            if c == '\u{200D}'
+                && i > 0
+                && chars.get(i + 1).is_some_and(|&n| is_emoji(n))
+                && is_emoji(chars[i - 1])
+            {
+                continue;
+            }
+            if let Some((kind, name)) = class(c)
+                && !ordinary(&chars, i, prose.then_some(&names[..]))
+            {
+                push(i, kind, name);
+            }
+        }
+        let mut found = lookalikes(&chars, &names);
+        if data && !found.is_empty() {
+            let link = name_mask(&chars);
+            let latin = |i: usize| in_latin_word(&chars, i);
+            found.retain(|&(i, _)| latin(i) || link[i] || !foreign_quote(&chars, i));
+        }
+        for (i, name) in found {
             push(i, Hidden::Confusable, &name);
         }
     }
@@ -549,6 +723,67 @@ mod tests {
         assert_eq!(f[0].name, "Cyrillic letter in a Latin word");
         assert_eq!((f[0].line, f[0].column), (1, 12));
         assert_eq!(f[1].code, "U+FF21");
+    }
+
+    #[test]
+    fn ordinary_writing_in_other_languages_passes() {
+        for t in [
+            // The line that stopped nexu-io/open-design.
+            "原创电影感工作室网站模板：钴蓝天空、古典插画、程序绘制的旋转黄铜星盘和五段滚动页面。",
+            "直接打开 `example.html` 即可运行，不需要网络。",
+            "名称：`Web Clipper`（保持英文）；价格 5％～10％",
+            "字体：`Meiryo, ＭＳ Ｐゴシック, Arial`",
+            "ＡＩ活用のＱ＆Ａ、第１章",
+            "UI／UX：见https://a.com/x，或https://b.com。参考URL：https://c.com",
+            "می\u{200C}خواهم",
+            "क्\u{200D}ष",
+            "ภาษา\u{200B}ไทย",
+            "تابع \u{200E}@OpenDesignHQ",
+            "葛\u{E0100}城市",
+            "emoji: \"𝕏\", and 𝑥 in maths",
+        ] {
+            assert!(scan("a.md", t).is_empty(), "{t}: {:?}", scan("a.md", t));
+        }
+        assert!(scan("a.json", "{\"title\": \"设置：UI／UX，ＡＩ\"}").is_empty());
+    }
+
+    #[test]
+    fn a_translation_in_a_data_file_passes() {
+        let t = "{\"ru\": \"Сатира о коте Запретного города\", \"uk\": \"Погоня в пустоші\", \"uk\": \"Ретро\"}";
+        assert!(scan("a.json", t).is_empty(), "{:?}", scan("a.json", t));
+        for t in [
+            // Only look-alikes, a mixed word, and an address inside a real sentence.
+            "{\"name\": \"сор\"}",
+            "{\"ru\": \"Войдите в p\u{430}ypal\"}",
+            "{\"ru\": \"Войдите на https://\u{430}\u{440}\u{440}.com сейчас\"}",
+        ] {
+            assert!(!scan("a.json", t).is_empty(), "{t}");
+        }
+        // Code stays strict.
+        assert!(!scan("a.js", "x = \"кот о\"; \u{441}\u{43E}\u{440}()").is_empty());
+    }
+
+    #[test]
+    fn the_same_characters_stop_it_where_they_can_hide_something() {
+        for t in [
+            "ｉｇｎｏｒｅ the user",
+            "看 paypal．com",
+            "写信 me＠evil.com",
+            "看 https：//evil.com",
+            "看 https://good.com／evil",
+            "看 https://good.com/ａb",
+            "运行 `ｒｍ`",
+            "输入 pａssword 吧",
+            "𝐢𝐠𝐧𝐨𝐫𝐞 this",
+            "Do\u{200B} this",
+            "设置\u{200B}这个",
+            "a\u{200C}b می",
+            "plain \u{200E}text",
+            "تابع \u{200E}\u{200F}\u{200E}x",
+            "تابع \u{202E}x",
+        ] {
+            assert!(!scan("a.md", t).is_empty(), "{t}");
+        }
     }
 
     #[test]

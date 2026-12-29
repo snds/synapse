@@ -322,9 +322,10 @@ impl Gallery {
         )
     }
 
-    /// The listings that match these words: the ones already here, then what GitHub finds. Ones
-    /// that aren't suggested are kept, because the person asked for them by name. The error is
-    /// GitHub's, when only the saved ones could be searched.
+    /// The listings that match these words: the ones already here and what GitHub finds, the
+    /// closest name first. "Open ui", "open-ui" and "openui" find the same ones. Ones that aren't
+    /// suggested are kept, because the person asked for them by name. The error is GitHub's, when
+    /// only the saved ones could be searched.
     pub fn search(
         &self,
         words: &str,
@@ -345,6 +346,12 @@ impl Gallery {
             Err(e) => (Vec::new(), Some(failed(e, 1, now))),
         };
         let mut found = found;
+        let joined = plain(&words.concat());
+        // GitHub matches whole words, so a name typed with a space misses one written without.
+        if (words.len() > 1 || joined != words[0]) && failed.is_none() {
+            let q = format!("{joined} in:name");
+            found.extend(github(&q, None, http).unwrap_or_default());
+        }
         found.extend(registry(&words.join(" "), http));
         let named: BTreeSet<String> = found.iter().map(|l| l.id.clone()).collect();
         let saved = self.sources.values().flat_map(|a| a.list.iter().cloned());
@@ -357,9 +364,47 @@ impl Gallery {
                 l.topics.iter().cloned().collect::<Vec<_>>().join(" ")
             )
             .to_lowercase();
-            named.contains(&l.id) || words.iter().all(|w| text.contains(w))
+            named.contains(&l.id)
+                || plain(&l.id).contains(&joined)
+                || words.iter().all(|w| starts_a_word(&text, w))
         });
+        // Stable, so the best known still comes first among equally close ones.
+        all.sort_by_key(|l| far(&l.id, &words, &joined));
         (all, failed)
+    }
+}
+
+/// A name's letters and digits alone, so its spacing and hyphens don't matter.
+fn plain(s: &str) -> String {
+    s.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+/// `ui` starts a word in "agent-ui", and not in "build".
+fn starts_a_word(text: &str, w: &str) -> bool {
+    text.match_indices(w).any(|(i, _)| {
+        let before = text[..i].chars().next_back();
+        !before.is_some_and(char::is_alphanumeric)
+    })
+}
+
+/// How far a repository's name is from what was typed; 0 is the same name.
+fn far(id: &str, words: &[String], joined: &str) -> u8 {
+    let (owner, own) = id.split_once('/').unwrap_or(("", id));
+    let name = plain(own);
+    // `anthropics/skills`, or "anthropic skills".
+    if name == joined || plain(id) == joined || (generic(own) && plain(owner) == joined) {
+        0
+    } else if name.starts_with(joined) {
+        1
+    } else if name.contains(joined) {
+        2
+    } else if words.iter().all(|w| starts_a_word(id, w)) {
+        3
+    } else {
+        4
     }
 }
 
@@ -450,8 +495,9 @@ fn judge(
         }
         let stars = l.stars.unwrap_or(0);
         let own = l.id.split('/').nth(1).unwrap_or_default();
-        let plain: String = own.split(['-', '_', '.']).collect();
-        let known = names.entry(plain).or_insert_with(|| (stars, l.id.clone()));
+        let known = names
+            .entry(plain(own))
+            .or_insert_with(|| (stars, l.id.clone()));
         let copies = known.1 != l.id
             && !generic(own)
             && !l.from.contains(&From::Marketplace)

@@ -189,12 +189,50 @@ fn a_search_finds_the_ones_left_out_too_and_works_without_github() {
         hits,
         [
             ("acme/old".into(), Some(Out::LeftAlone)),
-            ("b/new".into(), Some(Out::Unread)),
             ("acme/old-mcp".into(), None),
+            ("b/new".into(), Some(Out::Unread)),
         ]
     );
     let (hits, failed) = g.search("old", &Net::default(), now());
     assert_eq!((hits.len(), failed.is_some()), (1, true));
+}
+
+#[test]
+fn the_closest_name_comes_first_however_it_is_spaced() {
+    let list = [
+        repo("open-webui/open-webui", 162_000, "2026-12-01"),
+        repo("nexu-io/open-design", 113_000, "2026-12-01"),
+        repo("thesysdev/openui", 28_000, "2026-12-01"),
+        repo("openui/open-ui", 4_500, "2026-12-01"),
+        repo("ui5/openui5", 3_300, "2026-12-01"),
+    ];
+    for typed in ["Open ui", "open-ui", "openui", "Open UI"] {
+        let n = net(&list, "");
+        let (hits, _) = Gallery::default().search(typed, &n, now());
+        let ids: Vec<_> = hits.iter().map(|l| l.id.as_str()).collect();
+        let want = [
+            "thesysdev/openui",
+            "openui/open-ui",
+            "ui5/openui5",
+            "open-webui/open-webui",
+            "nexu-io/open-design",
+        ];
+        assert_eq!(ids[..5], want, "{typed}");
+        // GitHub is asked for it as one word too, once.
+        let asked = n.asked.lock().unwrap();
+        let joined = asked.iter().filter(|u| u.contains("q=openui%20in%3Aname"));
+        assert_eq!(joined.count(), 1, "{typed}: {asked:?}");
+    }
+    // A saved one is found without GitHub, and "ui" isn't found inside "build".
+    let mut g = Gallery::default();
+    let saved = [
+        repo("thesysdev/openui", 28_000, "2026-12-01"),
+        repo("acme/open-build", 9, "2026-12-01"),
+    ];
+    g.refresh(&net(&saved, SKILL), now());
+    let (hits, _) = g.search("open ui", &Net::default(), now());
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].id, "thesysdev/openui");
 }
 
 #[test]
