@@ -1253,6 +1253,7 @@ pub fn preview(
                 item: p.item.clone(),
                 link: false,
                 place: Some(p.place.clone()),
+                hidden_seen: false,
             };
             (
                 p.item.clone(),
@@ -1326,6 +1327,7 @@ pub fn promote(
             item: p.item.clone(),
             link: false,
             place: Some(p.place.clone()),
+            hidden_seen: false,
         };
         let answer = Answer {
             hash: p.hash.clone(),

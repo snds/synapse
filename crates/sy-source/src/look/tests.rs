@@ -111,10 +111,34 @@ fn a_monorepo_lists_its_tool_packages_and_docs() {
 }
 
 #[test]
-fn hidden_text_in_a_skill_stops_it_and_in_docs_only_warns() {
-    let l = look_at(&[("skills/a/SKILL.md", "---\nname: a\n---\nDo\u{200b} this.\n")]);
+fn hidden_text_leaves_out_its_part_and_stops_only_when_nothing_else_is_left() {
+    let odd = ("skills/b/SKILL.md", "---\nname: b\n---\nDo\u{200b} this.\n");
+    let trap = ("skills/c/SKILL.md", "---\nname: c\n---\nDo\u{E0041} it.\n");
+    let flags = |l: &Look| {
+        let of = |p: &Part| p.flag.as_ref().map(|f| (f.why, f.can));
+        l.parts
+            .iter()
+            .map(|p| (p.name.clone(), of(p)))
+            .collect::<Vec<_>>()
+    };
+    let l = look_at(&[SKILL, odd, trap]);
+    assert_eq!(
+        flags(&l),
+        [
+            ("a".into(), None),
+            ("b".into(), Some((Why::Hidden, true))),
+            ("c".into(), Some((Why::Hidden, false))),
+        ]
+    );
+    assert!(l.can_add);
+    // One the person may add anyway doesn't stop the repository; one nobody may add does.
+    assert!(look_at(&[odd]).can_add);
+    let l = look_at(&[trap]);
     assert_eq!(state(&l, CheckId::Hidden), State::Stop);
     assert!(!l.can_add);
+    // A script beside the skill is read too, as the gate would.
+    let l = look_at(&[SKILL, ("skills/a/run.py", "x = '\u{202E}'\n")]);
+    assert!(l.parts[0].never());
     let l = look_at(&[SKILL, ("docs/x.md", "A\u{200b}b\n")]);
     assert_eq!(state(&l, CheckId::Hidden), State::Warn);
     assert!(l.can_add);
@@ -269,17 +293,19 @@ fn cli() -> Part {
         published: Some("npm:@o/cli".into()),
         url: None,
         commands: vec!["o".into()],
+        flag: None,
         licence: "MIT".into(),
     }
 }
 
 /// The states of the maker, security and alive checks, with these answers from the network.
 fn asked(net: Vec<(&'static str, &'static str)>) -> [State; 3] {
-    let f = Found {
+    let mut f = Found {
         parts: vec![cli()],
         ..Found::default()
     };
     let a = online::ask(&f.parts, Some("o/r"), &Net(net));
+    flag_packages(&mut f.parts, &a);
     let all = checks(&f, Some("o/r"), "MIT", &a);
     [CheckId::Maker, CheckId::Security, CheckId::Alive]
         .map(|id| all.iter().find(|c| c.id == id).unwrap().state)
@@ -292,7 +318,12 @@ fn the_registry_confirms_the_maker_and_osv_the_version() {
 }
 
 #[test]
-fn a_known_problem_stops_and_a_silent_service_never_passes() {
+fn known_malware_stops_a_weakness_warns_and_a_silent_service_never_passes() {
+    let weak = r#"{"results":[{"vulns":[{"id":"GHSA-x"}]}]}"#;
+    assert_eq!(
+        asked(vec![(CLI, PUBLISHED), (OSV, weak), (HUB, LIVE)])[1],
+        State::Warn
+    );
     let bad = r#"{"results":[{"vulns":[{"id":"MAL-2026-1"}]}]}"#;
     assert_eq!(
         asked(vec![(CLI, PUBLISHED), (OSV, bad), (HUB, LIVE)])[1],

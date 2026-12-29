@@ -46,10 +46,11 @@ pub struct Add {
     /// The commit [`look::look`] showed. Left out only for a folder that has none.
     #[serde(default)]
     pub commit: Option<String>,
-    /// The parts to switch on, by id; every part but hooks when left out.
+    /// The parts to switch on, by id; every part but hooks and flagged ones when left out.
     #[serde(default)]
     pub parts: Option<Vec<String>>,
-    /// The [`PartAsk::id`]s the person said yes to.
+    /// The [`PartAsk::id`]s the person said yes to, and a [`look::Part::anyway`] for each flagged
+    /// part they want all the same.
     #[serde(default)]
     pub consent: Vec<String>,
     /// The phrases the person approved. None are added without a yes.
@@ -115,7 +116,7 @@ fn build(
             .collect();
         return Err(format!("{} can't be added. {}", seen.name, why.join("; ")));
     }
-    let picked = picks(seen, what.parts.as_deref())?;
+    let picked = picks(seen, what.parts.as_deref(), &what.consent)?;
     let mut new = lock.clone();
     let main = source(&mut new, &seen.location, what.git_ref.as_deref(), today)?;
     if new.integrations.iter().any(|i| i.id == main) {
@@ -230,15 +231,25 @@ fn part_of(p: &look::Part, source: String, commit: Option<String>, on: bool) -> 
 }
 
 /// The parts to switch on.
-fn picks<'a>(seen: &'a Look, want: Option<&'a [String]>) -> Result<BTreeSet<&'a str>, String> {
+fn picks<'a>(
+    seen: &'a Look,
+    want: Option<&'a [String]>,
+    consent: &[String],
+) -> Result<BTreeSet<&'a str>, String> {
     let Some(want) = want else {
         // A hook runs by itself, so it is only ever on when it was picked.
-        let all = seen.parts.iter().filter(|p| p.kind != PartKind::Hook);
+        let all = seen.parts.iter();
+        let all = all.filter(|p| p.kind != PartKind::Hook && p.flag.is_none());
         return Ok(all.map(|p| p.id.as_str()).collect());
     };
     for id in want {
-        if !seen.parts.iter().any(|p| p.id == *id) {
+        let Some(p) = seen.parts.iter().find(|p| p.id == *id) else {
             return Err(format!("{} has no part {id}", seen.name));
+        };
+        if let Some(f) = &p.flag
+            && !(f.can && consent.contains(&look::Part::anyway(id)))
+        {
+            return Err(format!("{} is left out. {}", p.name, f.seen.join("; ")));
         }
     }
     if want.is_empty() {
@@ -316,6 +327,7 @@ fn take(
             |(link, _)| *link,
         ),
         place: None,
+        hidden_seen: consent.contains(&look::Part::anyway(&part.id)),
     };
     if !ask.link && held.is_none() {
         let item = Item::new(part.path.clone(), kind, part.name.clone());

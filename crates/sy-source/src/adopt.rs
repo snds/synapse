@@ -69,6 +69,10 @@ pub struct Ask {
     /// Where the copy goes, when not where the routing map says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place: Option<String>,
+    /// The person saw that it has text they can't see, and wants it anyway. It never lets
+    /// through text made to hide instructions ([`hidden::never`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hidden_seen: bool,
 }
 
 /// What the person said at the gate.
@@ -625,7 +629,7 @@ fn build(
         tool_list.retain(|t| t.kind != ToolKind::Script);
     }
 
-    if !hidden_found.is_empty() {
+    if !hidden_found.is_empty() && (!ask.hidden_seen || hidden::never(&hidden_found)) {
         let mut where_: Vec<String> = hidden_found
             .iter()
             .map(|f| format!("{} line {} ({})", f.file, f.line, f.name))

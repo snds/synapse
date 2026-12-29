@@ -19,6 +19,8 @@
 //! - **Allowed:** a byte-order mark at the very start of a file, the tab and line endings, emoji
 //!   variation selectors, and a zero-width joiner between two emoji (family and flag emoji use it).
 
+use std::collections::BTreeMap;
+
 use serde::Serialize;
 
 /// What kind of hidden text a finding is.
@@ -650,6 +652,26 @@ pub fn scan(file: &str, text: &str) -> Vec<Finding> {
     out
 }
 
+/// How many invisible characters on one line could spell something.
+const SPELLS: usize = 8;
+
+/// Whether these were put there to hide something, so nobody gets to let them in: tag characters,
+/// which spell text no one sees, characters that turn text around, and a run of invisible ones
+/// long enough to carry a message.
+pub fn never(found: &[Finding]) -> bool {
+    let mut on_line: BTreeMap<(&str, usize), usize> = BTreeMap::new();
+    found.iter().any(|f| match f.kind {
+        Hidden::Tag => true,
+        Hidden::Bidi => !f.name.ends_with("mark"),
+        Hidden::Invisible if f.code != "U+00AD" => {
+            let n = on_line.entry((&f.file, f.line)).or_default();
+            *n += 1;
+            *n >= SPELLS
+        }
+        _ => false,
+    })
+}
+
 /// Every HTML comment in a Markdown or HTML file, word for word (cut at [`COMMENT_MAX`]).
 pub fn comments(file: &str, text: &str) -> Vec<Comment> {
     let lower = file.to_ascii_lowercase();
@@ -784,6 +806,18 @@ mod tests {
         ] {
             assert!(!scan("a.md", t).is_empty(), "{t}");
         }
+    }
+
+    #[test]
+    fn text_made_to_hide_something_is_never_let_in() {
+        let never = |t: &str| never(&scan("a.md", t));
+        assert!(never("tag\u{E0041}"));
+        assert!(never("flip \u{202E}txt.exe"));
+        assert!(never(&format!("a{}b", "\u{200B}\u{200C}".repeat(4))));
+        assert!(!never("hid\u{200B}den"));
+        assert!(!never("p\u{430}ypal and ｉｇｎｏｒｅ"));
+        assert!(!never(&"wahr\u{AD}nehm\u{AD}bar ".repeat(9)));
+        assert!(!never("clean"));
     }
 
     #[test]

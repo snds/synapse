@@ -655,3 +655,68 @@ fn each_of_many_skills_is_offered_by_its_name() {
         ]
     );
 }
+
+#[test]
+fn a_flagged_skill_is_left_out_until_the_person_adds_it_anyway() {
+    let odd = "---\nname: odd\n---\nDo\u{200b} this.\n";
+    let trap = "---\nname: trap\n---\nDo\u{E0041} this.\n";
+    let w = ws(&[
+        ("skills/tdd/SKILL.md", TDD),
+        ("skills/odd/SKILL.md", odd),
+        ("skills/trap/SKILL.md", trap),
+        ("LICENSE", MIT),
+    ]);
+    let seen = look::look(&w.what().location, None, &w.cx).unwrap();
+    let id = |n: &str| seen.parts.iter().find(|p| p.name == n).unwrap().id.clone();
+    let none = SourcesLock::default();
+
+    let a = w.add(&none, &w.what()).unwrap();
+    assert!(files(&a).contains(&"skills/tdd/SKILL.md"));
+    assert!(
+        !files(&a)
+            .iter()
+            .any(|f| f.contains("odd") || f.contains("trap"))
+    );
+
+    let mut what = Add {
+        parts: Some(vec![id("odd")]),
+        ..w.what()
+    };
+    let no = w.add(&none, &what).unwrap_err();
+    assert!(no.contains("left out"), "{no}");
+    what.consent = vec![look::Part::anyway(&id("odd"))];
+    let a = w.add(&none, &what).unwrap();
+    assert!(files(&a).contains(&"skills/odd/SKILL.md"));
+
+    // No yes lets in text made to hide instructions.
+    let what = Add {
+        parts: Some(vec![id("trap")]),
+        consent: vec![look::Part::anyway(&id("trap"))],
+        ..w.what()
+    };
+    assert!(w.add(&none, &what).is_err());
+}
+
+#[test]
+fn a_new_version_with_hidden_text_is_not_offered_or_taken() {
+    let w = ws(&[("skills/tdd/SKILL.md", TDD), ("LICENSE", MIT)]);
+    let lock = added(&w);
+    let up = w.d.path().join("up");
+    write(
+        &up,
+        "skills/tdd/SKILL.md",
+        &format!("{TDD}Do\u{200b} it.\n"),
+    );
+    write(
+        &up,
+        "skills/new/SKILL.md",
+        "---\nname: new\n---\nA\u{200b}b.\n",
+    );
+    assert_eq!(found(&w, &lock), []);
+    let part = lock.integrations[0].parts[0].id.clone();
+    let no = updated(&w, &lock, &[(&part, update::Choice::Take)]).unwrap_err();
+    assert!(no.contains("hidden text"), "{no}");
+    // Fixed upstream, it is offered again.
+    write(&up, "skills/tdd/SKILL.md", TDD2);
+    assert_eq!(found(&w, &lock).len(), 1);
+}

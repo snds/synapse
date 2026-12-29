@@ -68,6 +68,40 @@ pub struct Part {
     pub commands: Vec<String>,
     /// Its own licence, as an SPDX expression, `NOASSERTION` or `NONE`.
     pub licence: String,
+    /// Why it starts left out; none for most.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub flag: Option<Flag>,
+}
+
+/// Something wrong with one part. It is left out, and the rest of the repository can be added.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Flag {
+    pub why: Why,
+    /// Where it was seen, one each.
+    pub seen: Vec<String>,
+    /// Whether the person may add it anyway. Text made to hide instructions, and a package
+    /// reported as malware, are never added.
+    pub can: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Why {
+    /// Its files have text a person can't see.
+    Hidden,
+    /// The version people would get has a known security problem.
+    Security,
+}
+
+impl Part {
+    /// The yes that adds this part though it is flagged, in [`crate::integrate::Add::consent`].
+    pub fn anyway(id: &str) -> String {
+        format!("{id}/anyway")
+    }
+
+    fn never(&self) -> bool {
+        self.flag.as_ref().is_some_and(|f| !f.can)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -76,7 +110,7 @@ pub enum State {
     Ok,
     /// Something to know before adding.
     Warn,
-    /// It can't be added.
+    /// Nothing in it can be added.
     Stop,
     /// The files don't say.
     Unknown,
@@ -214,6 +248,7 @@ pub fn look(location: &str, git_ref: Option<&str>, cx: &Context) -> Result<Look,
             p.version = Some(got.version.clone());
         }
     }
+    flag_packages(&mut f.parts, &asked);
     let checks = checks(&f, home.as_deref(), &own, &asked);
     let can_add = checks.iter().all(|c| c.state != State::Stop);
     Ok(Look {
@@ -268,7 +303,6 @@ struct Found {
     /// What a package's own `os` list says: `name: darwin, linux`.
     systems: Vec<(String, Vec<String>)>,
     installs: Vec<String>,
-    hidden: Vec<String>,
     hidden_docs: Vec<String>,
     accounts: BTreeSet<String>,
     tracking: BTreeSet<String>,
@@ -331,6 +365,7 @@ fn read_tree(root: &Path, from: Option<&str>, f: &mut Found) {
                 url: None,
                 commands: Vec::new(),
                 licence: licence::detect(root, d).spdx,
+                flag: None,
             });
         }
     }
@@ -351,11 +386,19 @@ fn item(root: &Path, i: &Item, from: Option<&str>, f: &mut Found) {
     let at = root.join(i.bytes_at());
     let mut files = Vec::new();
     text_files(&at, i.bytes_at(), &mut files);
+    let mut found = Vec::new();
     for (path, text) in files {
-        for h in hidden::scan(&path, &text) {
-            note(&mut f.hidden, format!("{path}:{}: {}", h.line, h.name));
-        }
+        found.extend(hidden::scan(&path, &text));
     }
+    let mut seen = Vec::new();
+    for h in &found {
+        note(&mut seen, format!("{}:{}: {}", h.file, h.line, h.name));
+    }
+    let flag = (!found.is_empty()).then(|| Flag {
+        why: Why::Hidden,
+        seen,
+        can: !hidden::never(&found),
+    });
     if kind == PartKind::Hook {
         f.installs.push(format!("{}: a hook", i.path));
     }
@@ -374,6 +417,7 @@ fn item(root: &Path, i: &Item, from: Option<&str>, f: &mut Found) {
             .flatten(),
         commands: Vec::new(),
         licence: licence::detect(root, i.bytes_at()).spdx,
+        flag,
     });
 }
 
@@ -384,18 +428,16 @@ fn note(all: &mut Vec<String>, seen: String) {
     }
 }
 
-/// The Markdown files of an item: what an agent would read as instructions.
+/// The text files of an item: all the gate would read when it's added.
 fn text_files(at: &Path, rel: &str, out: &mut Vec<(String, String)>) {
     if at.is_file() {
-        if (rel.ends_with(".md") || rel.ends_with(".mdc") || rel.ends_with(".txt"))
-            && let Some(t) = read(at)
-        {
+        if let Some(t) = read(at) {
             out.push((rel.to_owned(), t));
         }
         return;
     }
     for (name, is_dir) in entries(at) {
-        if is_dir && SKIPPED.contains(&name.as_str()) {
+        if is_dir && matches!(name.as_str(), ".git" | "node_modules") {
             continue;
         }
         text_files(&at.join(&name), &join(rel, &name), out);
@@ -514,6 +556,7 @@ fn npm(root: &Path, dir: &str, path: &str, f: &mut Found) {
         commands,
         // What the package states wins over the repository's: it is what ships in it.
         licence: text("license").unwrap_or(detected),
+        flag: None,
     });
 }
 
@@ -576,6 +619,7 @@ fn python(root: &Path, dir: &str, path: &str, f: &mut Found) {
         name,
         commands,
         licence: text("license").unwrap_or(detected),
+        flag: None,
     });
 }
 
@@ -606,6 +650,7 @@ fn server(root: &Path, dir: &str, path: &str, f: &mut Found) {
         url: remote_url(&v),
         commands: Vec::new(),
         licence: licence::detect(root, if dir.is_empty() { "." } else { dir }).spdx,
+        flag: None,
     });
 }
 
@@ -717,6 +762,22 @@ fn companion(location: String, home: Option<&str>, cx: &Context, f: &mut Found) 
     }
 }
 
+/// Flags each package whose published version has a known problem.
+fn flag_packages(parts: &mut [Part], asked: &online::Asked) {
+    for p in parts {
+        let seen = asked.problems_of(p.published.as_deref());
+        if !seen.is_empty() {
+            let can = p.flag.as_ref().is_none_or(|h| h.can);
+            p.flag = Some(Flag {
+                why: Why::Security,
+                // The OSV ids of known malware start so.
+                can: can && !seen.iter().any(|s| s.contains(": MAL-")),
+                seen,
+            });
+        }
+    }
+}
+
 fn checks(f: &Found, home: Option<&str>, own: &str, asked: &online::Asked) -> Vec<Check> {
     let check = |id, state, seen: Vec<String>| Check { id, state, seen };
     let flag = |id, seen: Vec<String>, bad| {
@@ -765,19 +826,29 @@ fn checks(f: &Found, home: Option<&str>, own: &str, asked: &online::Asked) -> Ve
         .filter(|(_, os)| !runs_on(os, here))
         .map(|(n, os)| format!("{n}: {}", os.join(", ")))
         .collect();
-    let hidden = if !f.hidden.is_empty() {
-        check(CheckId::Hidden, State::Stop, f.hidden.clone())
+    // One flagged part is left out. The repository stops only when nothing else is left.
+    let usable = |p: &&Part| !matches!(p.kind, PartKind::Docs | PartKind::Examples);
+    let none_left = f.parts.iter().filter(usable).all(Part::never);
+    let of = |why: Why| {
+        let all = f.parts.iter().filter_map(|p| p.flag.as_ref());
+        let all = all.filter(|x| x.why == why);
+        all.flat_map(|x| x.seen.iter().cloned()).collect::<Vec<_>>()
+    };
+    let hidden = of(Why::Hidden);
+    let hidden = if none_left && !hidden.is_empty() {
+        check(CheckId::Hidden, State::Stop, hidden)
     } else {
         flag(CheckId::Hidden, f.hidden_docs.clone(), State::Warn)
     };
+    let mut security = asked.security.clone();
+    if security.state == State::Warn && none_left {
+        security.state = State::Stop;
+    }
     vec![
         check(
             CheckId::Usable,
             // Docs or examples alone are something to read, not something to use.
-            if f.parts
-                .iter()
-                .any(|p| !matches!(p.kind, PartKind::Docs | PartKind::Examples))
-            {
+            if f.parts.iter().any(|p| usable(&p)) {
                 State::Ok
             } else {
                 State::Stop
@@ -795,7 +866,7 @@ fn checks(f: &Found, home: Option<&str>, own: &str, asked: &online::Asked) -> Ve
             flag(CheckId::WorksHere, not_here, State::Warn)
         },
         hidden,
-        asked.security.clone(),
+        security,
         flag(CheckId::RunsByItself, f.installs.clone(), State::Warn),
         flag(
             CheckId::Account,

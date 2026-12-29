@@ -55,6 +55,8 @@ Allowed: a byte-order mark at the very start of a file, emoji variation selector
 
 The first rule flagged every Greek letter beside a Latin one. The read-only dry run on the owner's workspace (L6.9) found that stopped about 24 of his own items, all Greek maths (`Δe` in colour checks, `cosθ`, `2π`). On a copy of his `03-skills`, `01-frameworks` and `02-shared-references`, the first rule stopped 22 items (60 letters); the rule above stops none.
 
+When a whole repository is added, a part with hidden text is left out and the rest can be added. The person may add that part anyway, by a yes of its own (`<part>/anyway` in `consent`), except when the text was made to hide something: tag characters, characters that turn text around, or eight or more invisible characters on one line. The same goes for a package with a known security problem, except one reported as malware (an OSV id that starts with `MAL-`). An update never brings in a new version with hidden text or a known problem; the version already added stays.
+
 HTML comments don't stop the gate. A rendered preview hides them, so the gate lists each one and the proposal's diff carries them.
 
 ## Tools need approval, one by one (LS3)
