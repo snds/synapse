@@ -125,6 +125,7 @@ fn caller(s: &Value) -> Caller {
     let answers = s["answers"].as_array().into_iter().flatten();
     Caller {
         chat: None,
+        limits: false,
         set_aside: pairs(&s["set_aside"]),
         stepped_back: learned
             .filter(|l| l["change"] == "step-back" && l["state"] == "confirmed")

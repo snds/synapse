@@ -22,6 +22,7 @@
 //!   items that do the same job. The switch and order rules are applied by `sy_index::sources`.
 
 pub mod integration;
+pub mod locked;
 pub mod migrate;
 pub mod origin;
 

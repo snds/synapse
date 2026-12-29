@@ -443,6 +443,7 @@ const ALLOWED: &[&str] = &[
     "integrations_check",
     "integrations_update",
     "integrations_hold",
+    "integrations_unlock",
     "integrations_copies",
     "integrations_remove",
     "sources_drift",

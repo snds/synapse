@@ -536,6 +536,9 @@ pub fn remove(
     };
     let l = sy_write::sources::propose(root, &new, &title, &why)?;
     changes.extend(l.map(|p| p.changes).unwrap_or_default());
+    changes.extend(super::locked::edit(root, |all| {
+        all.retain(|m| m.integration != id);
+    })?);
     let p = Proposal {
         title,
         why,

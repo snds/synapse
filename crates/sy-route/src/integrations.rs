@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use sy_model::sources::integration::{self as model, PartKind, Projects, Strength, held};
+use sy_model::sources::locked::Locked;
 use sy_model::sources::{FILE, LockEntry, Mode, SourcesLock, content_hash};
 
 use crate::learned::{Kind, Learned};
@@ -44,6 +45,8 @@ pub struct Asking {
     pub set_aside: Vec<(String, String)>,
     /// The work is in an employer's repository, or one nobody could identify.
     pub employer: bool,
+    /// The app enforces the limits of a clear risk, so it may have a locked part.
+    pub limits: bool,
 }
 
 impl Asking {
@@ -58,6 +61,7 @@ impl Asking {
             can_ask: self.can_ask,
             set_aside: self.set_aside,
             employer: self.employer,
+            limits: self.limits,
             ..Caller::default()
         };
         (project, caller)
@@ -77,6 +81,9 @@ pub struct Loaded {
     pub path: Option<String>,
     /// Where to get the approved version from.
     pub from: String,
+    /// It is a clear risk, added as a locked copy: the chat that reads it has limits.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub locked: bool,
 }
 
 /// An order, with the integrations' parts it loads.
@@ -115,6 +122,7 @@ struct DeviceFile {
 pub struct Known {
     root: PathBuf,
     lock: SourcesLock,
+    locked: Locked,
     /// This workspace's file and copies on this device.
     usable: PathBuf,
     copies: PathBuf,
@@ -138,6 +146,7 @@ impl Known {
         let key = sy_model::device::key(root);
         Some(Known {
             root: root.to_path_buf(),
+            locked: Locked::read(root),
             lock,
             usable: device.join("usable-parts").join(format!("{key}.json")),
             copies: device.join("copies").join(&key),
@@ -229,20 +238,25 @@ impl Known {
     }
 
     /// Whether a part can be used here. Its files are hashed only when `check` says so.
-    fn usable(&self, i: &str, p: &model::Part, lines: &[Line], check: bool) -> bool {
+    fn usable(&self, i: &str, p: &model::Part, lines: &[Line], check: bool, limits: bool) -> bool {
         let entry = self.entry(p);
-        let taken = p.kind.item().is_none() || entry.is_some_and(LockEntry::active);
+        let locked = self.locked.is_locked(&self.lock, i, p);
+        let taken = locked || p.kind.item().is_none() || entry.is_some_and(LockEntry::active);
         let line = self.line(lines, i, p);
         if !p.on
             || p.kind == PartKind::Hook
             || !taken
-            || held(&self.lock, p).is_some()
+            || (held(&self.lock, p).is_some() && !(locked && limits))
             || !self.live(&p.source)
             || line.is_some_and(|l| !l.usable)
         {
             return false;
         }
-        let Some(e) = entry.filter(|_| check) else {
+        // A locked copy is only used once it is here and proven unchanged.
+        if locked && self.copy(line).is_none() {
+            return false;
+        }
+        let Some(e) = entry.filter(|_| check || locked) else {
             return true;
         };
         let (at, want) = match e.mode {
@@ -307,7 +321,9 @@ impl Known {
                     not_for: i.not_for.clone(),
                     covers: i.covers.clone(),
                     parts: parts
-                        .filter(|p| self.usable(&i.id, p, &lines, near.contains(&p.id)))
+                        .filter(|p| {
+                            self.usable(&i.id, p, &lines, near.contains(&p.id), caller.limits)
+                        })
                         .map(|p| Part {
                             id: p.id.clone(),
                             skill: p.kind == PartKind::Skill,
@@ -349,6 +365,7 @@ impl Known {
                 let source = self.lock.source(&p.source);
                 let at = p.commit.as_deref().or(p.version.as_deref()).unwrap_or("?");
                 out.push(Loaded {
+                    locked: self.locked.is_locked(&self.lock, &i.id, p),
                     id,
                     name: p.name.clone(),
                     kind: p.kind.as_str().to_owned(),

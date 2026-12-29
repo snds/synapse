@@ -7,6 +7,9 @@
 //!   chose the copy they have. A removed copy is fetched again, which is an update
 //!   ([`super::update`]).
 //!
+//! A clear risk added as a locked copy is quarantined too, and only unlocking it
+//! ([`super::locked`]) brings it back.
+//!
 //! None of this needs the network, so it works when the repository itself is gone.
 
 use super::*;
@@ -74,6 +77,7 @@ pub fn hold(
         .find(|i| i.id == what.id)
         .cloned()
         .ok_or_else(|| format!("no integration {}", what.id))?;
+    let marks = sy_model::sources::locked::Locked::read(root);
     let mut moves = Vec::new();
     let mut did: BTreeMap<&str, Vec<String>> = BTreeMap::new();
     for (id, to) in &what.parts {
@@ -83,6 +87,9 @@ pub fn hold(
             .iter_mut()
             .find(|p| p.id == *id)
             .ok_or_else(|| format!("{name} has no part {id}"))?;
+        if to.is_none() && marks.is_locked(lock, &what.id, p) {
+            return Err(format!("{} is locked. Unlock it first.", p.name));
+        }
         moves.push(mark(root, &mut new, p, *to, archive, today)?);
         if to.is_none() {
             p.on = true;

@@ -24,13 +24,15 @@ use serde_json::{Value, json};
 use sy_harness::steward::archive_dir;
 use sy_model::layout::Layout;
 use sy_model::node::NodeType;
-use sy_model::sources::integration::{Held, Permission, held};
+use sy_model::sources::integration::{Group, Held, Permission, held};
+use sy_model::sources::locked::{self as marks, Locked};
 use sy_model::sources::{SourceKind, SourcesLock};
 use sy_source::adopt::{self, Adopted, Answer, Ask};
 use sy_source::approved::{self, Approvals};
 use sy_source::copies::{Copies, Place};
 use sy_source::gallery::{self, Gallery, Listing};
 use sy_source::integrate::hold::{self, Hold};
+use sy_source::integrate::locked as locking;
 use sy_source::integrate::wording::{self, Requests};
 use sy_source::integrate::{self, Add, Added, Settings, update};
 use sy_source::nightly::{self, Scans};
@@ -64,6 +66,13 @@ pub struct Method {
 
 const SOURCE: (&str, &str, bool, &str) = ("source", "string", true, "The source's id.");
 const ITEM: (&str, &str, bool, &str) = ("item", "string", true, "The item's key in its source.");
+
+const LIMITS: (&str, &str, bool, &str) = (
+    "limits",
+    "boolean",
+    false,
+    "The app keeps a chat that reads a clear risk from saved keys, asks before anything is sent, and runs none of its scripts. Only then may it have a locked part.",
+);
 
 /// Every method, in the order a person meets them.
 pub const METHODS: &[Method] = &[
@@ -287,7 +296,24 @@ pub const METHODS: &[Method] = &[
         name: "integrations_copies",
         about: "Make this device's own copies of the parts that aren't in the workspace, so they work offline. Says which it couldn't. Nothing in the workspace changes, and nothing downloaded is run.",
         effect: Effect::Reads,
-        params: &[],
+        params: &[
+            (
+                "id",
+                "string",
+                false,
+                "With part: get a clean copy of that one.",
+            ),
+            ("part", "string", false, "The part's id."),
+        ],
+    },
+    Method {
+        name: "integrations_unlock",
+        about: "Unlock a part that was added as a clear risk, as one proposal. Its own permission holds from then on, on every device. Only when the person asked for it.",
+        effect: Effect::Proposes,
+        params: &[
+            ("id", "string", true, "The integration's id."),
+            ("part", "string", true, "The part's id."),
+        ],
     },
     Method {
         name: "integrations_fit",
@@ -325,6 +351,7 @@ pub const METHODS: &[Method] = &[
                 false,
                 "The work is in an employer's repository, or one nobody could identify.",
             ),
+            LIMITS,
             (
                 "before",
                 "object",
@@ -363,6 +390,7 @@ pub const METHODS: &[Method] = &[
                 false,
                 "A file in it; its own first page when left out.",
             ),
+            LIMITS,
         ],
     },
     Method {
@@ -640,9 +668,12 @@ impl Engine {
         let _one = ONE
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let failed = self
-            .copies()
-            .sync(lock, &self.cx, &sy_source::copies::Installed);
+        let failed = self.copies().sync(
+            lock,
+            &Locked::read(&self.root),
+            &self.cx,
+            &sy_source::copies::Installed,
+        );
         self.copies().mark(lock);
         self.note_usable()?;
         Ok(json!(failed))
@@ -811,7 +842,7 @@ impl Engine {
             "integrations_list" => {
                 let lock = self.lock_or_new()?;
                 let seen = checks::read(&self.checks_path());
-                let all = integrations_json(&lock, &seen, &self.copies());
+                let all = integrations_json(&lock, &Locked::read(root), &seen, &self.copies());
                 Ok(json!({ "integrations": all, "stack": lock.stack }))
             }
             "integrations_add" => {
@@ -901,7 +932,7 @@ impl Engine {
                 let aimed = self.aimed(lock.clone())?;
                 let seen = checks::run(&aimed, one, &self.cx, &self.checks_path(), now)?;
                 self.note_usable()?;
-                let mut all = integrations_json(&lock, &seen, &self.copies());
+                let mut all = integrations_json(&lock, &Locked::read(root), &seen, &self.copies());
                 all.retain(|v| one.is_none_or(|id| v["id"] == id));
                 Ok(json!({ "integrations": all }))
             }
@@ -917,11 +948,23 @@ impl Engine {
                 let p = hold::hold(root, &self.lock()?, &what, &archive, &day)?;
                 Ok(json!({ "proposal": self.save_or_null(p.as_ref())? }))
             }
+            "integrations_unlock" => {
+                let archive = archive_dir(&self.layout()?, root);
+                let lock = self.lock()?;
+                let p = locking::unlock(root, &lock, s("id")?, s("part")?, &archive, &day)?;
+                Ok(json!({ "proposal": self.save(&p)? }))
+            }
             "integrations_copies" => {
                 let lock = self.lock_or_new()?;
+                if let (Some(id), Some(part)) = (opt("id"), opt("part")) {
+                    let i = lock.integrations.iter().find(|i| i.id == id);
+                    let p = i.and_then(|i| Some((i, i.parts.iter().find(|p| p.id == part)?)));
+                    let (i, p) = p.ok_or("no such part")?;
+                    self.copies().forget(&lock, i, p);
+                }
                 let failed = self.make_copies(&lock)?;
                 let seen = checks::read(&self.checks_path());
-                let all = integrations_json(&lock, &seen, &self.copies());
+                let all = integrations_json(&lock, &Locked::read(root), &seen, &self.copies());
                 Ok(json!({ "integrations": all, "failed": failed }))
             }
             "integrations_fit" => {
@@ -988,7 +1031,7 @@ impl Engine {
                     .find(|p| Some(p.id.as_str()) == opt("part"))
                     .ok_or("no such part")?;
                 let seen = checks::read(&self.checks_path());
-                let all = integrations_json(&lock, &seen, &self.copies());
+                let all = integrations_json(&lock, &Locked::read(root), &seen, &self.copies());
                 let mut here = all.iter().filter(|v| v["id"] == json!(i.id));
                 let mut parts = here
                     .next()
@@ -996,10 +1039,20 @@ impl Engine {
                     .into_iter()
                     .flatten();
                 let now = parts.find(|v| v["id"] == json!(p.id));
-                if !p.on || now.is_none_or(|v| v["allowed"] == json!(Permission::Never)) {
+                let copies = self.copies();
+                let shut = Locked::read(root).is_locked(&lock, &i.id, p);
+                if shut {
+                    if params.get("limits") != Some(&json!(true)) {
+                        return Err(format!("{} is a clear risk, and locked", p.name));
+                    }
+                    if copies.found(&lock, i, p).is_some() && !copies.intact(&lock, i, p) {
+                        return Err(format!("{} was changed on this device", p.name));
+                    }
+                }
+                let key = if shut { "limited" } else { "allowed" };
+                if !p.on || now.is_none_or(|v| v[key] == json!(Permission::Never)) {
                     return Err(format!("{} isn't in use", p.name));
                 }
-                let copies = self.copies();
                 let at = match copies.place(&lock, i, p) {
                     Place::Workspace(at) => Some(root.join(at)),
                     _ => copies.found(&lock, i, p),
@@ -1015,7 +1068,20 @@ impl Engine {
                         .ok_or("missing parameter settings")?,
                 )
                 .map_err(|e| format!("settings: {e}"))?;
-                let e = integrate::set(&self.lock()?, s("id")?, &to, &Requests::read(root))?;
+                let (lock, id) = (self.lock()?, s("id")?);
+                let marks = Locked::read(root);
+                for p in lock
+                    .integrations
+                    .iter()
+                    .filter(|i| i.id == id)
+                    .flat_map(|i| &i.parts)
+                {
+                    let on = to.parts.get(&p.id).is_some_and(|x| x.on == Some(true));
+                    if on && marks.left_out(id, p) {
+                        return Err(format!("{} is a clear risk, so it was left out", p.name));
+                    }
+                }
+                let e = integrate::set(&lock, id, &to, &Requests::read(root))?;
                 let p = sy_write::sources::propose(root, &e.lock, &e.title, &e.why)?;
                 Ok(json!({ "proposal": self.save_or_null(p.as_ref())? }))
             }
@@ -1274,7 +1340,12 @@ fn gallery_json(
 /// the changes still open. A part whose licence changed, or that its source dropped, is `paused`
 /// until the person answers; one they took out of use is `held`. `copy` is where it works from:
 /// `here`, `missing` or `online`; none for a part that was never taken.
-fn integrations_json(lock: &SourcesLock, seen: &checks::Checks, copies: &Copies) -> Vec<Value> {
+fn integrations_json(
+    lock: &SourcesLock,
+    locked: &Locked,
+    seen: &checks::Checks,
+    copies: &Copies,
+) -> Vec<Value> {
     let one = |i: &sy_model::sources::integration::Integration| {
         let mut v = json!(i);
         let last = seen.get(&i.id);
@@ -1314,6 +1385,23 @@ fn integrations_json(lock: &SourcesLock, seen: &checks::Checks, copies: &Copies)
                 Place::Npm { have, .. } => there(have.is_file()),
             };
             out["copy"] = json!(copy);
+            if let Some((m, state)) = locked.mark(lock, &i.id, p) {
+                out["lock"] = json!(state);
+                out["reasons"] = m.reasons.clone();
+                if state == marks::State::Locked {
+                    // What it may do for a caller that enforces the limits. Any other sees it held.
+                    let most = match i.permission(p) {
+                        Permission::Always if p.kind.group() != Group::Reads => {
+                            Permission::AskFirst
+                        }
+                        own => own,
+                    };
+                    out["limited"] = json!(most);
+                    if copy == Some("here") && !copies.intact(lock, i, p) {
+                        out["copy"] = json!("changed");
+                    }
+                }
+            }
         }
         if let Some(l) = last {
             v["update"] = json!({

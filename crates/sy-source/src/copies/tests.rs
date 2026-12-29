@@ -85,12 +85,18 @@ fn each_part_gets_a_copy_that_outlives_its_source_and_goes_when_it_is_removed() 
         copies.found(lock, i, i.parts.iter().find(|p| p.id == id).unwrap())
     };
 
-    assert_eq!(copies.sync(&lock, &cx, &fake), BTreeMap::new());
+    assert_eq!(
+        copies.sync(&lock, &Default::default(), &cx, &fake),
+        BTreeMap::new()
+    );
     assert_eq!(*fake.did.borrow(), ["add @o/pkg 1.0.0"]);
     assert_eq!(at(&lock, "live"), None);
     // The source is gone, and the copies still work.
     std::fs::remove_dir_all(&up).unwrap();
-    assert_eq!(copies.sync(&lock, &cx, &fake), BTreeMap::new());
+    assert_eq!(
+        copies.sync(&lock, &Default::default(), &cx, &fake),
+        BTreeMap::new()
+    );
     // A linked item's copy is the item itself, so the router can check it against the lock.
     let bare = at(&lock, "bare").unwrap();
     assert!(bare.join("SKILL.md").exists());
@@ -103,11 +109,11 @@ fn each_part_gets_a_copy_that_outlives_its_source_and_goes_when_it_is_removed() 
     // Quarantined keeps its copy; removed doesn't.
     lock.entries[0].held = Some(Held::Quarantined);
     lock.integrations[0].parts[1].held = Some(Held::Removed);
-    copies.sync(&lock, &cx, &fake);
+    copies.sync(&lock, &Default::default(), &cx, &fake);
     assert!(at(&lock, "bare").is_some());
     assert_eq!(at(&lock, "docs"), None);
     lock.entries[0].held = Some(Held::Removed);
-    copies.sync(&lock, &cx, &fake);
+    copies.sync(&lock, &Default::default(), &cx, &fake);
     assert_eq!(at(&lock, "bare"), None);
 
     // A new version that can't be fetched leaves the old one; once it can, the old one goes.
@@ -121,12 +127,15 @@ fn each_part_gets_a_copy_that_outlives_its_source_and_goes_when_it_is_removed() 
         fails: true,
         ..Fake::default()
     };
-    assert_eq!(copies.sync(&lock, &cx, &offline).len(), 1);
+    assert_eq!(
+        copies.sync(&lock, &Default::default(), &cx, &offline).len(),
+        1
+    );
     assert_eq!(at(&lock, "pkg"), None);
     set(&mut lock, "1.0.0");
     assert!(at(&lock, "pkg").is_some());
     set(&mut lock, "2.0.0");
-    copies.sync(&lock, &cx, &fake);
+    copies.sync(&lock, &Default::default(), &cx, &fake);
     let did = fake.did.borrow();
     assert_eq!(did[1..], ["add @o/pkg 2.0.0", "drop @o/pkg 1.0.0"]);
 }
@@ -145,7 +154,7 @@ fn one_that_cant_be_copied_says_why_and_stops_no_other() {
         fails: true,
         ..Fake::default()
     };
-    let failed = copies.sync(&lock, &cx, &offline);
+    let failed = copies.sync(&lock, &Default::default(), &cx, &offline);
     let failed: Vec<_> = failed["up"]
         .iter()
         .map(|(p, e)| (p.as_str(), e.as_str()))

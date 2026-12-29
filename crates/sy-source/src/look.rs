@@ -86,8 +86,12 @@ pub struct Flag {
     pub why: Why,
     /// Where it was seen, one each.
     pub seen: Vec<String>,
-    /// Whether the person may add it anyway. A clear risk is never added.
+    /// Whether the person may add it anyway. A clear risk is only ever added as a locked copy
+    /// ([`Part::lock`]).
     pub can: bool,
+    /// Whether a clear risk may be added as a locked copy. One that hides instructions may not:
+    /// reading it is the harm, and no lock helps with that.
+    pub lock: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -105,6 +109,11 @@ impl Part {
         format!("{id}/anyway")
     }
 
+    /// The yes that adds a clear risk as a locked copy, in [`crate::integrate::Add::consent`].
+    pub fn lock(id: &str) -> String {
+        format!("{id}/locked")
+    }
+
     /// Adds these reasons, and everything that follows from them.
     fn told(&mut self, more: Vec<Reason>) {
         self.reasons.extend(more);
@@ -115,6 +124,11 @@ impl Part {
             why: if hidden { Why::Hidden } else { Why::Security },
             seen: self.reasons.iter().map(Reason::told).collect(),
             can: self.rating != Rating::ClearRisk,
+            lock: self.rating == Rating::ClearRisk
+                && !self
+                    .reasons
+                    .iter()
+                    .any(|r| r.rating == Rating::ClearRisk && r.what.hidden()),
         });
     }
 
