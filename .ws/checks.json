@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "doc": "CI's Checks job, for the workspace's local-ci.py. Change this, .ws/box.sh and .github/workflows/ci.yml together. The intent gate stays on GitHub, because it needs the pull request's base.",
+  "checks": [
+    {"id": "setup", "run": ["sh", ".ws/box.sh", "setup"], "os": ["linux"], "timeout_s": 1800},
+    {"id": "format", "run": ["sh", ".ws/box.sh", "format"], "os": ["linux"], "timeout_s": 1800},
+    {"id": "lint", "run": ["sh", ".ws/box.sh", "lint"], "os": ["linux"], "timeout_s": 1800},
+    {"id": "types", "run": ["sh", ".ws/box.sh", "types"], "os": ["linux"], "timeout_s": 1800},
+    {"id": "app-crate", "run": ["sh", ".ws/box.sh", "app-crate"], "os": ["linux"], "timeout_s": 1800},
+    {"id": "msrv", "run": ["sh", ".ws/box.sh", "msrv"], "os": ["linux"], "timeout_s": 1800},
+    {"id": "data", "run": ["sh", ".ws/box.sh", "data"], "os": ["linux"], "timeout_s": 1800},
+    {"id": "planted", "run": ["sh", ".ws/box.sh", "planted"], "os": ["linux"], "timeout_s": 1800},
+    {"id": "engine", "run": ["sh", ".ws/box.sh", "engine"], "os": ["linux"], "timeout_s": 1800},
+    {"id": "routing", "run": ["sh", ".ws/box.sh", "routing"], "os": ["linux"], "timeout_s": 1800},
+    {"id": "scripts", "run": ["sh", ".ws/box.sh", "scripts"], "os": ["linux"], "timeout_s": 1800},
+    {"id": "editor", "run": ["sh", ".ws/box.sh", "editor"], "os": ["linux"], "timeout_s": 1800},
+    {"id": "app", "run": ["sh", ".ws/box.sh", "app"], "os": ["linux"], "timeout_s": 1800},
+    {"id": "phone", "run": ["sh", ".ws/box.sh", "phone"], "os": ["linux"], "timeout_s": 1800},
+    {"id": "release-dry-run", "run": ["sh", ".ws/box.sh", "release-dry-run"], "os": ["linux"], "timeout_s": 1800}
+  ]
+}
