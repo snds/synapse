@@ -1511,6 +1511,60 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
                 }
             }
         }
+        // Nightly upkeep: when it runs, what it may reach, and what the last run found.
+        "upkeep" | "upkeep_set" | "upkeep_run" => {
+            use crate::upkeep_run as upkeep;
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            let access = access_dir()?;
+            let at = upkeep::Places::here()
+                .ok_or_else(|| RpcError::new(RpcError::INVALID, "no home folder"))?;
+            let setup = sy_access::setup::data_dir()
+                .ok_or_else(|| RpcError::new(RpcError::INVALID, "no data folder"))?;
+            let now = chrono::Local::now().fixed_offset();
+            // Agents may read this. Once the access process is set up, only the app may change it:
+            // turning network use on takes a person.
+            if req.method != "upkeep"
+                && sy_access::daemon::Registry::load(&access)
+                    .map_err(failed)?
+                    .helpers
+                    .iter()
+                    .any(|h| h.role == sy_access::daemon::Role::Ui)
+            {
+                shared.guard.is_app(session.peer_pid).map_err(|e| {
+                    RpcError::new(RpcError::FAILED, format!("only the app changes this: {e}"))
+                })?;
+            }
+            match req.method.as_str() {
+                "upkeep_set" => {
+                    let patch = &req.params["patch"];
+                    let on = patch["automatic"].as_bool();
+                    if on == Some(true) {
+                        upkeep::refuse(&access, &root).map_err(failed)?;
+                    }
+                    if !patch["network"].is_null() {
+                        let to = serde_json::from_value(patch["network"].clone())
+                            .map_err(|e| RpcError::new(RpcError::BAD_PARAMS, e.to_string()))?;
+                        upkeep::set_network(&at, to).map_err(failed)?;
+                    }
+                    if on.is_some() || patch["at"].is_string() {
+                        upkeep::set(&at, &root, on, patch["at"].as_str(), now).map_err(failed)?;
+                    }
+                    if let Some(on) = patch["fix_safe"].as_bool() {
+                        let env = sy_access::Env::from_process();
+                        upkeep::set_fix_safe(&root, &setup, &env, on).map_err(failed)?;
+                    }
+                }
+                "upkeep_run" => upkeep::run_now(at.clone(), &access, &root, now, |ran| {
+                    if let Err(e) = ran {
+                        eprintln!("sy-service: upkeep: {e}");
+                    }
+                })
+                .map_err(failed)?,
+                _ => {}
+            }
+            serde_json::to_value(upkeep::view(&at, &access, &setup, &root).map_err(failed)?)
+                .map_err(failed)
+        }
         // Personas & access, read-only (D146): the workspace's identities and owner rules, and
         // what this device holds. No secret is read or returned.
         "access" => {

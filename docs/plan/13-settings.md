@@ -157,7 +157,7 @@ Accounts are listed by provider with "Another GitHub account"; providers with no
 | Rule files | Real: the Library's editor, autosave and merge | Sample files |
 | Device (start at login) | Real | In memory |
 | Personas, accounts, workspaces | Read from the workspace's tables (`access`); a change says it comes with Stage 4 and changes nothing | Every flow works, in memory |
-| Upkeep's status, schedule and sweep | Says it comes with Stage 4; the D147 approvals below it are real | Works, in memory |
+| Upkeep's status, schedule and sweep | Works ([D292](decisions.md#d292)) | Works, in memory |
 
 The writes for personas, accounts and workspaces need the workspace's tables to take changes from
 the app (`devices.json`, `context-remotes.json`), which is Stage 4's access process.

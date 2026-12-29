@@ -35,7 +35,7 @@ function Group({ title, note, children }: { title: string; note?: string; childr
  * One installer's preview, and your approval of exactly it (D147). The service previews it without
  * writing, you read the diff, and Apply writes a one-use approval for that diff and runs it.
  */
-function Preview({ target, permissions, fingerprint, onClose }: {
+export function Preview({ target, permissions, fingerprint, onClose }: {
   target?: SetupTarget; permissions: SetupPermission[]; fingerprint: string | null; onClose: () => void;
 }) {
   const queries = useQueryClient();

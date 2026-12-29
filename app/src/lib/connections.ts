@@ -1,3 +1,5 @@
+import type { UpkeepHeld } from "@/generated/UpkeepHeld";
+import type { UpkeepNetwork } from "@/generated/UpkeepNetwork";
 import type { AccessOverview, Account } from "@/lib/access";
 
 /**
@@ -92,23 +94,15 @@ export function ruleFiles(paths: string[]): { group: RuleGroup; paths: string[] 
   return RULE_GROUPS.map((group) => ({ group, paths: paths.filter(group.match).sort() })).filter((g) => g.paths.length > 0);
 }
 
-/** The two kinds of network use a nightly step may have. */
-export type UpkeepNetwork = "github" | "trackers";
+/** What a nightly step may reach, as the page names it. */
+export const UPKEEP_NETWORK: Record<keyof UpkeepNetwork, string> = { github: "GitHub", trackers: "Issue trackers" };
 
-/** What keeps the workspace in shape on this device (D151), in words a person uses. */
-export type Upkeep = {
-  /** Run upkeep every night, with no window open. */
-  automatic: boolean;
-  /**
-   * When, as "03:30" on this device's clock. Nightly is the only rhythm: the workspace's fallback
-   * timer steps in when upkeep hasn't finished in 36 hours, so a weekly one would always lose to it.
-   */
-  at: string;
-  /** What the nightly steps may reach. One saved value on the device, shared with the fallback. */
-  network: Record<UpkeepNetwork, boolean>;
-  /** Fix what's safe to fix without asking (each fix is backed up and can be undone). */
-  fix_safe: boolean;
-  last: { at: string; found: number; fixed: number; waiting: number } | null;
+const CHANGES: Record<string, string> = {
+  "read-only": "changes nothing", "writes-device": "saves on this device", "writes-workspace": "changes the workspace", "writes-remote": "changes things online",
 };
 
-export const UPKEEP_NETWORK: Record<UpkeepNetwork, string> = { github: "GitHub", trackers: "Issue trackers" };
+/** What a nightly step that waits for you would do, in a line. */
+export function heldLine(h: UpkeepHeld): string {
+  const uses = h.network && (UPKEEP_NETWORK[h.network as keyof UpkeepNetwork] ?? h.network);
+  return [h.changed ? "Changed" : "New", h.safety && (CHANGES[h.safety] ?? h.safety), uses && `uses ${uses}`].filter(Boolean).join(" · ");
+}

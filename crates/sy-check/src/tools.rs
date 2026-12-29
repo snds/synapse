@@ -442,6 +442,16 @@ fn interpreter(root: &Path, plan: &Plan) -> String {
 
 /// Runs a plan from the workspace folder, within the policy.
 pub fn execute(root: &Path, plan: &Plan, policy: Policy) -> Result<RunResult, String> {
+    execute_with(root, plan, policy, &[])
+}
+
+/// [`execute`], with variables set on top of the environment the policy leaves.
+pub fn execute_with(
+    root: &Path,
+    plan: &Plan,
+    policy: Policy,
+    env: &[(&str, std::ffi::OsString)],
+) -> Result<RunResult, String> {
     if !policy.trusted {
         return Err(
             "This workspace isn't marked as yours, so its tools don't run before review (D80)."
@@ -474,6 +484,7 @@ pub fn execute(root: &Path, plan: &Plan, policy: Policy) -> Result<RunResult, St
             }
         }
     }
+    cmd.envs(env.iter().map(|(k, v)| (k, v)));
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
