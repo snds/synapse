@@ -1,0 +1,39 @@
+# Protected places. A change to one of these needs Sean's approval; everything else merges when its checks pass.
+# GitHub enforces it with the repo rule "Protected places" (a code owner's review). In this file the last match wins,
+# and a line with no owner takes a path back out.
+
+# Security checks and agent rules
+/.github/ @snds
+/.design-harness.json @snds
+/.gitleaksignore @snds
+/crates/sy-source/src/look.rs @snds
+/crates/sy-source/src/look/ @snds
+osv-scanner.toml @snds
+/AGENTS.md @snds
+/CLAUDE.md @snds
+/.claude/ @snds
+/.codex/ @snds
+/.cursor/ @snds
+/.mcp.json @snds
+
+# Permissions, hooks, and sign-ins
+/crates/sy-access/ @snds
+/app/src-tauri/capabilities/ @snds
+/app/src-tauri/*.conf.json @snds
+
+# New packages and build steps
+package.json @snds
+package-lock.json @snds
+.npmrc @snds
+Cargo.toml @snds
+Cargo.lock @snds
+build.rs @snds
+/.cargo/ @snds
+/scripts/rebuild-mac.sh @snds
+/scripts/sign-mac.py @snds
+/scripts/release-dry-run.py @snds
+/scripts/check-schemas.py @snds
+
+# Server setup and updates
+/deploy/ @snds
+/deploy/*.md
