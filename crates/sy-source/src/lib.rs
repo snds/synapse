@@ -55,6 +55,7 @@ pub mod listen;
 pub mod look;
 pub mod marketplace;
 pub mod mcp_registry;
+pub mod reach;
 pub mod readback;
 pub mod scan;
 pub mod skills_sh;
