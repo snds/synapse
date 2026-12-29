@@ -31,6 +31,7 @@ Every part keeps a copy, so an integration works without its source. A licensed 
 | `list <ws>` | `sources_lock` | reads |
 | `items <ws> <source>` | `sources_offered` | reads |
 | `look <ws> <location> [--ref R]` | `sources_look` | reads |
+| `call <ws> sources_reach '{…}'` | `sources_reach` | reads |
 | `call <ws> integrations_list` | `integrations_list` | reads |
 | `call <ws> integrations_add '{…}'` | `integrations_add` | proposes |
 | `call <ws> integrations_set '{…}'` | `integrations_set` | proposes |
