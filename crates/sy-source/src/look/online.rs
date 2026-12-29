@@ -33,6 +33,18 @@ pub(super) struct Asked {
     pub security: Check,
 }
 
+impl Asked {
+    /// The known problems of one published package, as the security check words them.
+    pub fn problems_of(&self, id: Option<&str>) -> Vec<String> {
+        let (Some(id), State::Warn) = (id, self.security.state) else {
+            return Vec::new();
+        };
+        let its = format!("{id} ");
+        let seen = self.security.seen.iter();
+        seen.filter(|s| s.starts_with(&its)).cloned().collect()
+    }
+}
+
 pub(super) fn ask(parts: &[Part], home: Option<&str>, http: &dyn Http) -> Asked {
     let mut published = Vec::new();
     let mut missed = Vec::new();
@@ -170,7 +182,8 @@ fn security(published: &[Published], missed: Vec<String>, http: &dyn Http) -> Ch
         }
     }
     if !seen.is_empty() {
-        check(State::Stop, seen)
+        // Only the packages it names are left out ([`super::Flag`]).
+        check(State::Warn, seen)
     } else if missed.is_empty() {
         check(State::Ok, seen)
     } else {

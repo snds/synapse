@@ -1315,6 +1315,7 @@ fn ask_of(params: &Value) -> Result<Ask, String> {
         place: s("place")
             .filter(|p| !p.trim().is_empty())
             .map(str::to_owned),
+        hidden_seen: false,
     })
 }
 

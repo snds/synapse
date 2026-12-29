@@ -127,6 +127,9 @@ fn same(a: &Part, b: &Part) -> bool {
 struct Upstream {
     commit: Option<String>,
     parts: Vec<(Part, Option<String>)>,
+    /// The ids of the parts that have something wrong now. Their new version isn't offered: what
+    /// was added stays as it is until its maker puts it right.
+    flagged: BTreeSet<String>,
     lock: SourcesLock,
 }
 
@@ -147,6 +150,8 @@ fn upstream(
             .collect();
         return Err(format!("{} can't be updated. {}", i.name, why.join("; ")));
     }
+    let flagged = seen.parts.iter().filter(|p| p.flag.is_some());
+    let flagged = flagged.map(|p| p.id.clone()).collect();
     let mut new = lock.clone();
     let mut hashes: BTreeMap<String, BTreeMap<String, Option<String>>> = BTreeMap::new();
     let mut parts = Vec::new();
@@ -168,8 +173,22 @@ fn upstream(
     Ok(Upstream {
         commit: seen.commit,
         parts,
+        flagged,
         lock: new,
     })
+}
+
+/// Whether this part's version upstream has something wrong.
+fn flagged(up: &Upstream, p: &Part) -> bool {
+    let now = up.parts.iter().find(|(n, _)| same(n, p));
+    now.is_some_and(|(n, _)| up.flagged.contains(&n.id))
+}
+
+fn unsafe_now(p: &Part) -> String {
+    format!(
+        "The new version of {} has hidden text or a known security problem.",
+        p.name
+    )
 }
 
 fn point(p: &Part, hash: Option<String>) -> Point {
@@ -205,11 +224,16 @@ fn compare(lock: &SourcesLock, p: &Part, up: &Upstream) -> Option<PartChange> {
     if !moved && next.licence == p.licence {
         return None;
     }
+    let relicensed = next.licence != p.licence && !unlicensed(&p.licence);
+    let flagged = up.flagged.contains(&next.id);
+    if flagged && !relicensed {
+        return None;
+    }
     c.what = What::Changed;
     c.to = Some(point(next, hash.clone()));
-    c.decide = (next.licence != p.licence && !unlicensed(&p.licence)).then_some(Decide::Licence);
+    c.decide = relicensed.then_some(Decide::Licence);
     let copied = held.is_some_and(|e| e.mode == Mode::Copy);
-    if !(copied && unlicensed(&next.licence)) {
+    if !flagged && !(copied && unlicensed(&next.licence)) {
         c.can.insert(0, Choice::Take);
     }
     Some(c)
@@ -226,7 +250,7 @@ pub fn check(lock: &SourcesLock, id: &str, cx: &Context, today: &str) -> Result<
         .filter(|p| p.on && p.kept.is_none() && held(lock, p).is_none());
     let mut changes: Vec<PartChange> = live.filter_map(|p| compare(lock, p, &up)).collect();
     for (n, hash) in &up.parts {
-        if !i.parts.iter().any(|p| same(n, p)) {
+        if !up.flagged.contains(&n.id) && !i.parts.iter().any(|p| same(n, p)) {
             changes.push(PartChange {
                 part: free_id(i, &n.id),
                 name: n.name.clone(),
@@ -323,13 +347,16 @@ pub fn update(
                         format!("{} can be kept, quarantined or removed.", p.name)
                     }
                     What::Gone => format!("{} is gone from its repository.", p.name),
+                    _ if flagged(&up, p) => unsafe_now(p),
                     _ => format!("{} has no licence now, so it can't be copied.", p.name),
                 });
             }
+            (None, Some(Choice::Take)) if flagged(&up, p) => return Err(unsafe_now(p)),
             (_, Some(a)) => a,
             // A fork, or a part that's off, changes only when it is asked for.
             (_, None) if !p.on || p.kept.is_some() || held(lock, p).is_some() => continue,
             (Some(c), None) if c.decide.is_some() => continue,
+            (_, None) if flagged(&up, p) => continue,
             _ => Choice::Take,
         };
         match choice {
@@ -381,6 +408,9 @@ pub fn update(
         let mut p = n.clone();
         p.id = free_id(&i, &n.id);
         p.on = what.choices.get(&p.id) == Some(&Choice::Take);
+        if p.on && up.flagged.contains(&n.id) {
+            return Err(unsafe_now(&p));
+        }
         known.insert(p.id.clone());
         if p.on {
             gate(&mut new, &p)?;

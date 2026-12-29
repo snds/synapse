@@ -2485,6 +2485,7 @@ fn sources_adopt(
         item: (*item).to_owned(),
         link: rest.iter().any(|a| a == "--link"),
         place: flag(rest, "--place").map(str::to_owned),
+        hidden_seen: false,
     };
     let Some(hash) = flag(rest, "--hash") else {
         let g = match adopt::preview(root, &cx, &lock, layout.as_ref(), &ask) {
