@@ -332,8 +332,10 @@ fn known_malware_stops_a_weakness_warns_and_a_silent_service_never_passes() {
         State::Stop
     );
     // It stops the whole repository, whatever else is in it.
-    let mut f = Found::default();
-    f.parts = vec![cli(), cli()];
+    let mut f = Found {
+        parts: vec![cli(), cli()],
+        ..Found::default()
+    };
     f.parts[1].published = None;
     let net = Net(vec![(CLI, PUBLISHED), (OSV, bad), (HUB, LIVE)]);
     let a = online::ask(&f.parts, Some("o/r"), &net);
