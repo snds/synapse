@@ -1198,7 +1198,7 @@ pub fn call(
         "sources_export" => export(&root, store, params),
         // The read-only methods the standalone engine answers too, by the same names and in the
         // same shape, so Warpcore asks either one the same way.
-        "sources_lock" | "sources_offered" | "sources_look" | "sources_drift" => {
+        "sources_lock" | "sources_offered" | "sources_look" | "sources_reach" | "sources_drift" => {
             let unused = store.map_or_else(
                 || paths.state.with_extension("proposals"),
                 |s| s.dir().to_path_buf(),

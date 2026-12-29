@@ -38,7 +38,7 @@ fn tool(m: &Method) -> Value {
             "readOnlyHint": m.effect == Effect::Reads,
             "destructiveHint": m.effect == Effect::Writes,
             "idempotentHint": m.effect == Effect::Reads,
-            "openWorldHint": matches!(m.name, "sources_offered" | "sources_look" | "sources_connect" | "integrations_gallery" | "integrations_scan" | "integrations_add" | "integrations_check" | "integrations_copies" | "integrations_update" | "adopt_preview" | "adopt_propose" | "sources_check" | "sources_refetch" | "sources_disconnect"),
+            "openWorldHint": matches!(m.name, "sources_offered" | "sources_look" | "sources_reach" | "sources_connect" | "integrations_gallery" | "integrations_scan" | "integrations_add" | "integrations_check" | "integrations_copies" | "integrations_update" | "adopt_preview" | "adopt_propose" | "sources_check" | "sources_refetch" | "sources_disconnect"),
         },
     })
 }
