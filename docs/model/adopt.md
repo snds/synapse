@@ -33,7 +33,12 @@ These stop the gate. The preview names each one by file, line and column, with t
 - Control characters other than tab and line endings, and private-use characters.
 - Full-width or styled letters.
 
-These always stop it, wherever they are.
+These stop it wherever they are, except where a language is typed that way (2026-12-29, after a Chinese colon stopped a repository):
+
+- Full-width signs (`：`, `，`, `（）`), except one that carries on a link (`https：//`, `good.com／evil`) or stands in for the dot or `@` in an address (`paypal．com`).
+- Full-width letters in a line that has Chinese, Japanese or Korean, except beside plain Latin letters, or in a link, or alone in a name or code.
+- One styled letter on its own (`𝕏`, `𝑥`). Several in a row spell a word, so they stop it.
+- Joiners between Persian, Arabic, Hebrew or Indic letters; a zero-width space between Thai, Lao, Khmer or Burmese letters; one direction mark in a right-to-left line; the variant sign after a Chinese character.
 
 Letters from another script that look Latin stop the gate only where they can deceive:
 

@@ -353,7 +353,7 @@ fn item(root: &Path, i: &Item, from: Option<&str>, f: &mut Found) {
     text_files(&at, i.bytes_at(), &mut files);
     for (path, text) in files {
         for h in hidden::scan(&path, &text) {
-            f.hidden.push(format!("{path}:{}: {}", h.line, h.name));
+            note(&mut f.hidden, format!("{path}:{}: {}", h.line, h.name));
         }
     }
     if kind == PartKind::Hook {
@@ -375,6 +375,13 @@ fn item(root: &Path, i: &Item, from: Option<&str>, f: &mut Found) {
         commands: Vec::new(),
         licence: licence::detect(root, i.bytes_at()).spdx,
     });
+}
+
+/// One line can hold many of the same, and says it once.
+fn note(all: &mut Vec<String>, seen: String) {
+    if all.last() != Some(&seen) {
+        all.push(seen);
+    }
 }
 
 /// The Markdown files of an item: what an agent would read as instructions.
@@ -420,7 +427,7 @@ fn walk(root: &Path, rel: &str, f: &mut Found, budget: &mut usize) {
                 // Docs are read as reference, so hidden text there is told, not refused.
                 if let Some(t) = read(&root.join(&path)) {
                     for h in hidden::scan(&path, &t) {
-                        f.hidden_docs.push(format!("{path}:{}: {}", h.line, h.name));
+                        note(&mut f.hidden_docs, format!("{path}:{}: {}", h.line, h.name));
                     }
                 }
             }
