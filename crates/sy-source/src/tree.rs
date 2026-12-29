@@ -224,6 +224,15 @@ pub fn checkout(url: &str, git_ref: Option<&str>, cx: &Context) -> Result<Checko
     })
 }
 
+/// Empties the cache of one checkout, for a repository that was only read. It waits for whoever is
+/// reading it.
+pub fn forget(url: &str, git_ref: Option<&str>, cx: &Context) {
+    let dir = checkout_dir(url, git_ref, cx);
+    if let Ok(_held) = Held::take(&dir) {
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
 /// A full commit id: 40 (SHA-1) or 64 (SHA-256) lowercase hex digits.
 pub fn is_commit(r: &str) -> bool {
     matches!(r.len(), 40 | 64) && r.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))

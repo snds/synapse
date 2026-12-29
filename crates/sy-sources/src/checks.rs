@@ -1,7 +1,7 @@
 //! The last look for updates to each integration, kept on this device and never in the workspace.
 //!
 //! - A check within [`FRESH`] of the last one answers with that one, so a refresh button can't
-//!   overload a source.
+//!   overload a source. Approving another version asks for a new one at once.
 //! - One that fails keeps the last good answer and says why.
 
 use std::collections::BTreeMap;
@@ -55,7 +55,11 @@ pub fn run(
         let last = all.entry(i.id.clone()).or_default();
         // A clock set back must not stop checks until it catches up.
         let age = last.tried.map(|t| now - t);
-        if age.is_some_and(|a| a >= Duration::zero() && a < FRESH) {
+        let pin = lock.source(&i.id).and_then(|s| s.git_ref.as_deref());
+        let pin = pin.filter(|p| sy_source::tree::is_commit(p));
+        let seen = last.found.as_ref().and_then(|c| c.commit.as_deref());
+        let moved = pin.is_some() && seen.is_some() && pin != seen;
+        if !moved && age.is_some_and(|a| a >= Duration::zero() && a < FRESH) {
             continue;
         }
         last.tried = Some(now);

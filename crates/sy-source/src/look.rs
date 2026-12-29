@@ -906,7 +906,7 @@ fn runs_on(os: &[String], here: &str) -> bool {
 }
 
 /// `owner/repo` from a GitHub address in any of the ways people write one, or from itself.
-pub(crate) fn owner_repo(s: &str) -> Option<String> {
+pub fn owner_repo(s: &str) -> Option<String> {
     let s = s.trim().trim_start_matches("git+");
     let rest = [
         "https://github.com/",

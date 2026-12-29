@@ -1208,6 +1208,9 @@ pub fn call(
         // Adding and changing an integration are the standalone engine's too, saved as proposals
         // in this service's own store.
         "integrations_gallery"
+        | "integrations_approvals"
+        | "integrations_scan"
+        | "integrations_approve"
         | "integrations_list"
         | "integrations_add"
         | "integrations_set"

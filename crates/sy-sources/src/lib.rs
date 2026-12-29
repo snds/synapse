@@ -16,6 +16,7 @@
 //! - **No new tokens.** Git runs as the device's own git with its own credential helper; the
 //!   marketplace and MCP registry reads are public HTTPS.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Utc};
@@ -26,11 +27,13 @@ use sy_model::node::NodeType;
 use sy_model::sources::integration::{Held, Permission, held};
 use sy_model::sources::{SourceKind, SourcesLock};
 use sy_source::adopt::{self, Adopted, Answer, Ask};
+use sy_source::approved::{self, Approvals};
 use sy_source::copies::{Copies, Place};
 use sy_source::gallery::{self, Gallery, Listing};
 use sy_source::integrate::hold::{self, Hold};
 use sy_source::integrate::wording::{self, Requests};
 use sy_source::integrate::{self, Add, Added, Settings, update};
+use sy_source::nightly::{self, Scans};
 use sy_write::Proposal;
 use sy_write::store::{Fence, Saved, State, Store};
 
@@ -117,6 +120,38 @@ pub const METHODS: &[Method] = &[
         params: &[
             ("refresh", "boolean", false, "Ask the lists again."),
             ("text", "string", false, "Words to search for."),
+        ],
+    },
+    Method {
+        name: "integrations_approvals",
+        about: "Versions the nightly scan read that wait for the person's approval: what is in each, how its parts are rated, and what changed since the version they approved.",
+        effect: Effect::Reads,
+        params: &[],
+    },
+    Method {
+        name: "integrations_scan",
+        about: "Read the next repository worth approving, and keep what was found on this device. Says which one it read; none when there is nothing left to do today.",
+        effect: Effect::Reads,
+        params: &[],
+    },
+    Method {
+        name: "integrations_approve",
+        about: "Approve one exact version of a repository, or skip it, as a proposal.",
+        effect: Effect::Proposes,
+        params: &[
+            (
+                "id",
+                "string",
+                true,
+                "The repository, as integrations_approvals has it.",
+            ),
+            ("commit", "string", true, "The version it showed."),
+            (
+                "skip",
+                "boolean",
+                false,
+                "Hide this version until there is a newer one.",
+            ),
         ],
     },
     Method {
@@ -608,6 +643,7 @@ impl Engine {
         }
         let now = chrono::Utc::now();
         let day = chrono::Duration::days(1);
+        let aimed = self.aimed(lock.clone())?;
         let seen = checks::read(&self.checks_path());
         let due: Vec<&str> = lock
             .integrations
@@ -619,7 +655,7 @@ impl Engine {
             .map(|i| i.id.as_str())
             .collect();
         for id in &due {
-            checks::run(&lock, Some(id), &self.cx, &self.checks_path(), now)?;
+            checks::run(&aimed, Some(id), &self.cx, &self.checks_path(), now)?;
         }
         if !due.is_empty() || !self.copies().marked(&lock) {
             self.make_copies(&lock)?;
@@ -643,6 +679,52 @@ impl Engine {
             g.store(&path)?;
         }
         Ok(g)
+    }
+
+    /// Where this device keeps what the nightly scan found, one for every workspace.
+    fn scans_path(&self) -> PathBuf {
+        self.state.with_file_name("scans.json")
+    }
+
+    /// Reads the next repository worth approving. Returns its id.
+    fn scan_next(&self) -> Result<Option<String>, String> {
+        /// One at a time: two would read the same one.
+        static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _one = ONE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let now = chrono::Utc::now();
+        let approvals = Approvals::read(&self.root)?;
+        let used = added(&self.lock_or_new()?);
+        let kept = self.gallery(false, now)?;
+        let g = if kept.stale(now) {
+            self.gallery(true, now)?
+        } else {
+            kept
+        };
+        let all = approvals.listed(g.listings(now));
+        let path = self.scans_path();
+        let mut scans = Scans::load(&path);
+        let Some(l) = nightly::next(&scans, &approvals, &all, &used, now) else {
+            return Ok(None);
+        };
+        scans.scan(l, &approvals, &self.cx, now);
+        scans.store(&path)?;
+        Ok(Some(l.id.clone()))
+    }
+
+    /// The lock with each integration that was added at an approved version looking at the version
+    /// approved now. One added by hand follows its repository.
+    fn aimed(&self, mut lock: SourcesLock) -> Result<SourcesLock, String> {
+        let approvals = Approvals::read(&self.root)?;
+        let ids: Vec<&String> = lock.integrations.iter().map(|i| &i.id).collect();
+        for s in lock.sources.iter_mut().filter(|s| ids.contains(&&s.id)) {
+            let pinned = s.git_ref.as_deref().is_some_and(sy_source::tree::is_commit);
+            if let Some(a) = approvals.get(&repo_id(&s.location)).filter(|_| pinned) {
+                s.git_ref = Some(a.pin.commit.clone());
+            }
+        }
+        Ok(lock)
     }
 
     /// Saves an add or an update with the fence its adopted parts need.
@@ -727,7 +809,7 @@ impl Engine {
                 let layout = self.layout()?;
                 let what: update::Update =
                     serde_json::from_value(params.clone()).map_err(|e| e.to_string())?;
-                let lock = self.lock()?;
+                let lock = self.aimed(self.lock()?)?;
                 let archive = archive_dir(&layout, root);
                 let a =
                     update::update(root, &self.cx, &lock, Some(&layout), &what, &archive, &day)?;
@@ -737,16 +819,57 @@ impl Engine {
                 let now = chrono::Utc::now();
                 let refresh = params.get("refresh").and_then(Value::as_bool) == Some(true);
                 let g = self.gallery(refresh, now)?;
+                // A list that doesn't read approves nothing.
+                let approvals = Approvals::read(root).unwrap_or_default();
                 let (listings, failed) = match opt("text") {
                     Some(t) => g.search(t, &*self.cx.http, now),
                     None => {
-                        let mut all = g.listings(now);
-                        all.retain(|l| l.out.is_none());
+                        let mut all = approvals.listed(g.listings(now));
+                        all.retain(|l| l.out.is_none() || approvals.get(&l.id).is_some());
                         (all, None)
                     }
                 };
                 let lock = self.lock_or_new()?;
-                Ok(gallery_json(&g, &listings, failed.as_ref(), &lock, now))
+                let mut v = gallery_json(&g, &listings, failed.as_ref(), &lock, now);
+                for l in v["listings"].as_array_mut().into_iter().flatten() {
+                    let pin = l["id"].as_str().and_then(|id| approvals.get(id));
+                    l["approved"] = json!(pin.map(|a| &a.pin));
+                }
+                Ok(v)
+            }
+            "integrations_scan" => Ok(json!({ "scanned": self.scan_next()? })),
+            "integrations_approvals" => {
+                let approvals = Approvals::read(root)?;
+                let used = added(&self.lock_or_new()?);
+                let scans = Scans::load(&self.scans_path());
+                let mut waiting = Vec::new();
+                for scan in scans.waiting(&approvals) {
+                    let (has, had) = (used.contains(&scan.id), approvals.get(&scan.id));
+                    // One added by hand before anyone approved it needs no approval now.
+                    if has && had.is_none() {
+                        continue;
+                    }
+                    let mut v = json!(scan);
+                    v["approved"] = json!(had.map(|a| &a.pin));
+                    v["used"] = json!(has);
+                    waiting.push(v);
+                }
+                Ok(json!({
+                    "waiting": waiting,
+                    "scanned": scans.last(),
+                    "approved": approvals.approved.len(),
+                }))
+            }
+            "integrations_approve" => {
+                let (id, commit) = (s("id")?, s("commit")?);
+                let scans = Scans::load(&self.scans_path());
+                let scan = scans.by.get(id).filter(|x| x.not.is_none());
+                let scan = scan
+                    .filter(|x| x.commit == commit)
+                    .ok_or("It changed since it was shown. Look again.")?;
+                let skip = params.get("skip").and_then(Value::as_bool) == Some(true);
+                let p = approved::decide(root, scan, !skip, &day)?;
+                Ok(json!({ "proposal": self.save(&p)? }))
             }
             "integrations_check" => {
                 let lock = self.lock_or_new()?;
@@ -757,7 +880,8 @@ impl Engine {
                     return Err(format!("no integration {id}"));
                 }
                 let now = chrono::Utc::now();
-                let seen = checks::run(&lock, one, &self.cx, &self.checks_path(), now)?;
+                let aimed = self.aimed(lock.clone())?;
+                let seen = checks::run(&aimed, one, &self.cx, &self.checks_path(), now)?;
                 self.note_usable()?;
                 let mut all = integrations_json(&lock, &seen, &self.copies());
                 all.retain(|v| one.is_none_or(|id| v["id"] == id));
@@ -1071,6 +1195,22 @@ impl Engine {
             other => Err(format!("no method {other}")),
         }
     }
+}
+
+/// A repository's id as the gallery has it, `owner/repo` in lowercase; its address when it isn't on
+/// GitHub.
+fn repo_id(location: &str) -> String {
+    sy_source::look::owner_repo(location)
+        .unwrap_or_else(|| location.to_owned())
+        .to_lowercase()
+}
+
+/// The repositories this workspace has added.
+fn added(lock: &SourcesLock) -> BTreeSet<String> {
+    let of = lock.integrations.iter();
+    of.filter_map(|i| lock.source(&i.id))
+        .map(|s| repo_id(&s.location))
+        .collect()
 }
 
 /// The gallery for a screen: `added` marks what this workspace already has, and `stale` says it's

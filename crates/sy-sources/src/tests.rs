@@ -482,3 +482,92 @@ fn an_employers_work_leaves_no_word_codes() {
     );
     assert!(events(&w).iter().all(|e| e.get("runs").is_none()));
 }
+
+#[test]
+fn an_integration_added_at_an_approved_version_moves_only_when_another_is_approved() {
+    struct NoNet;
+    impl sy_source::Http for NoNet {
+        fn get(&self, url: &str) -> Result<Vec<u8>, String> {
+            Err(format!("{url} answered 404"))
+        }
+    }
+    let mut w = ws();
+    w.engine.cx.http = std::sync::Arc::new(NoNet);
+    let git = |args: &[&str]| {
+        let id = ["-c", "user.name=T", "-c", "user.email=t@example.com"];
+        let mut c = std::process::Command::new("git");
+        let out = c.arg("-C").arg(&w.up).args(id).args(args).output();
+        String::from_utf8(out.unwrap().stdout)
+            .unwrap()
+            .trim()
+            .to_owned()
+    };
+    let commit = || {
+        git(&["add", "-A"]);
+        git(&["commit", "--no-gpg-sign", "--quiet", "-m", "x"]);
+        git(&["rev-parse", "HEAD"])
+    };
+    git(&["init", "--quiet"]);
+    let one = commit();
+    let location = w.up.to_string_lossy().into_owned();
+    let id = repo_id(&location);
+    let gallery = json!({ "tried": chrono::Utc::now(), "sources": { "marketplace": {
+        "updated": null, "list": [{ "id": id, "name": "Kit", "location": location,
+            "kinds": ["skill"], "from": ["marketplace"] }] } } });
+    std::fs::write(
+        w.engine.state.with_file_name("gallery.json"),
+        gallery.to_string(),
+    )
+    .unwrap();
+
+    let list = || w.call("integrations_gallery", json!({}))["listings"][0]["approved"].clone();
+    assert_eq!(list(), Value::Null);
+    assert_eq!(w.call("integrations_scan", json!({}))["scanned"], json!(id));
+    assert_eq!(
+        w.call("integrations_scan", json!({}))["scanned"],
+        Value::Null
+    );
+    let waiting = w.call("integrations_approvals", json!({}));
+    assert_eq!(waiting["waiting"][0]["commit"], json!(one), "{waiting}");
+    let wrong = json!({"id": id, "commit": "0".repeat(40)});
+    assert!(w.engine.call("integrations_approve", &wrong).is_err());
+    w.apply(&w.call("integrations_approve", json!({"id": id, "commit": one})));
+    assert_eq!(list()["commit"], json!(one));
+
+    // The repository moves on. Adding takes the approved version all the same.
+    write(
+        &w.up,
+        "skills/tdd/SKILL.md",
+        "---\nname: tdd\nlicense: MIT\n---\nNow.\n",
+    );
+    let two = commit();
+    let add = json!({"location": location, "ref": one, "commit": one});
+    w.apply(&w.call("integrations_add", add));
+    let found = w.call("integrations_check", json!({}));
+    assert_eq!(
+        found["integrations"][0]["update"]["changes"],
+        json!([]),
+        "{found}"
+    );
+
+    let scans = w.engine.state.with_file_name("scans.json");
+    let text = std::fs::read_to_string(&scans).unwrap();
+    let day = chrono::Utc::now().format("%Y-").to_string();
+    std::fs::write(
+        &scans,
+        text.replace(&format!("\"at\":\"{day}"), "\"at\":\"2020-"),
+    )
+    .unwrap();
+    w.call("integrations_scan", json!({}));
+    let waiting = w.call("integrations_approvals", json!({}));
+    assert_eq!(waiting["waiting"][0]["used"], json!(true));
+    assert_eq!(waiting["waiting"][0]["changes"][0]["what"], "changed");
+    w.apply(&w.call("integrations_approve", json!({"id": id, "commit": two})));
+
+    let found = w.call("integrations_check", json!({}));
+    let i = &found["integrations"][0];
+    assert_eq!(i["update"]["changes"][0]["what"], "changed", "{found}");
+    w.apply(&w.call("integrations_update", json!({"id": i["id"], "commit": two})));
+    let lock = std::fs::read_to_string(w.root.join("sources.lock")).unwrap();
+    assert!(lock.contains(&two) && !lock.contains(&format!("\"ref\": \"{one}\"")));
+}

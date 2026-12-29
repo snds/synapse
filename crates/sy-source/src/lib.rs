@@ -34,11 +34,14 @@
 //! - **Looking inside** (integrations): [`look`] says what a repository holds and what the checks
 //!   found, before anything is connected or added. It only reads.
 //! - **Integrations**: [`integrate`] adds a repository with its parts, and changes its settings.
+//! - **Approved sources**: [`nightly`] scans popular repositories ahead of time, and [`approved`]
+//!   keeps which exact version of each the person approved.
 //! - **Offline tests.** Git works on local repositories as it does on remote ones, and the
 //!   registry reads through the [`http::Http`] trait, so every test runs from fixtures.
 
 pub mod adopt;
 pub mod apm;
+pub mod approved;
 pub mod catalog;
 pub mod copies;
 pub mod disconnect;
@@ -55,6 +58,7 @@ pub mod listen;
 pub mod look;
 pub mod marketplace;
 pub mod mcp_registry;
+pub mod nightly;
 pub mod readback;
 pub mod scan;
 pub mod skills_sh;
