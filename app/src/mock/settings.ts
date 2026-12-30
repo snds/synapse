@@ -60,6 +60,10 @@ let upkeep: Upkeep = {
     id: "repair-remote-jobs", does: "Reruns GitHub jobs that failed for lack of a machine.", changed: false, network: "github", safety: "writes-remote",
     runs: ["09-tools/job_runs.py --repair"],
   }],
+  helper: { on: true, refused: null, problem: null, added: [
+    { skill: "slow-sql", on: "2026-10-26", phrases: ["slow database query", "speed up sql"] },
+    { skill: "meeting-notes", on: "2026-10-24", phrases: ["write up a call"] },
+  ] },
 };
 
 
@@ -118,8 +122,13 @@ export function settingsApi(method: string, p: Record<string, unknown>): unknown
       return workspaces;
     case "upkeep":
       return upkeep;
-    case "upkeep_set":
-      upkeep = { ...upkeep, ...(p.patch as Partial<Upkeep>) };
+    case "upkeep_set": {
+      const { helper, ...patch } = p.patch as Partial<Omit<Upkeep, "helper">> & { helper?: boolean };
+      upkeep = { ...upkeep, ...patch, helper: upkeep.helper && { ...upkeep.helper, on: helper ?? upkeep.helper.on } };
+      return upkeep;
+    }
+    case "upkeep_undo":
+      upkeep = { ...upkeep, helper: upkeep.helper && { ...upkeep.helper, added: upkeep.helper.added.filter((a) => a.skill !== p.skill) } };
       return upkeep;
     case "upkeep_run":
       upkeep = { ...upkeep, running: true };

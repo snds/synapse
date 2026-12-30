@@ -23,6 +23,7 @@ import { counted } from "@/lib/remedy";
 import { count3 } from "@/places/checks/model";
 import { hrefTo } from "@/shell/nav";
 import type { Upkeep } from "@/generated/Upkeep";
+import type { UpkeepAdded } from "@/generated/UpkeepAdded";
 import type { UpkeepNetwork } from "@/generated/UpkeepNetwork";
 import type { SetupStatus, SetupTarget } from "@/lib/setup";
 import { ClockTime } from "@/shared/ClockTime";
@@ -364,8 +365,11 @@ export function UpkeepSection() {
   const setup = useQuery({ queryKey: ["setup"], queryFn: () => api<SetupStatus>("setup") });
   const set = useWrite<Upkeep>("upkeep", "upkeep_set", "Changing upkeep", true);
   const run = useWrite<Upkeep>("upkeep", "upkeep_run", "Running upkeep", true);
+  const undo = useWrite<Upkeep>("upkeep", "upkeep_undo", "Undo", true);
   const [target, setTarget] = useState<SetupTarget>();
   const u = upkeep.data;
+  const helper = u?.helper;
+  const helperWhy = helper?.refused ?? (u?.automatic ? undefined : "Turn on Every night first.");
   const asked = setup.data?.requests.filter((r) => r.state === "waiting") ?? [];
   const held = u?.held ?? [];
   const waiting = asked.length + held.length;
@@ -381,6 +385,13 @@ export function UpkeepSection() {
     : found.length ? `${counted(found.length, "thing")} to look at`
     : u?.last ? "All set up" : "Not run yet";
   const change = (patch: Record<string, unknown>) => set.mutate({ patch });
+  const addedRow = (a: UpkeepAdded) => {
+    const name = a.skill.replace(/-/g, " ");
+    return (
+      <Row key={a.skill} label={name} description={a.phrases.join(", ")}
+        control={<Button variant="outline" aria-label={`Undo ${name}`} disabled={running || undo.isPending} onClick={() => undo.mutate({ skill: a.skill })}>Undo</Button>} />
+    );
+  };
   return (
     <SettingsPage title="Upkeep">
       <Preview target={target} permissions={setup.data?.permissions ?? []} fingerprint={setup.data?.fingerprint ?? null}
@@ -448,6 +459,18 @@ export function UpkeepSection() {
             control={<Switch aria-label="Fix what's safe without asking" checked={u.fix_safe} onCheckedChange={(on: boolean) => change({ fix_safe: on })} />} />
         )}
       </Group>
+
+      {helper && (
+        <Group title="Help agents find skills">
+          <Row label="Add missing search phrases"
+            description="After each run, Claude suggests them from skill names and summaries. It can't open files or change anything itself."
+            control={<Later why={helper.on ? undefined : helperWhy}><Switch aria-label="Add missing search phrases" disabled={!helper.on && !!helperWhy} checked={helper.on} onCheckedChange={(on: boolean) => change({ helper: on })} /></Later>}>
+            {(helper.problem ?? (helper.on && helper.refused)) && <p className="text-sm text-warning-text">{helper.problem ?? helper.refused}</p>}
+          </Row>
+          {helper.added.slice(0, 3).map(addedRow)}
+          {helper.added.length > 3 && <More label={`${helper.added.length - 3} more`}>{helper.added.slice(3).map(addedRow)}</More>}
+        </Group>
+      )}
 
       <Group title="Upkeep may use">
         {(Object.keys(UPKEEP_NETWORK) as (keyof UpkeepNetwork)[]).map((n) => (

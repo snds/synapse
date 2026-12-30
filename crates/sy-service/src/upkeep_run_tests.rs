@@ -323,3 +323,40 @@ fn the_real_tool_answers_as_expected() {
     println!("{}", serde_json::to_string_pretty(&v).unwrap());
     assert_eq!(ran[0].as_ref().unwrap().ended, Ended::Finished);
 }
+
+#[test]
+fn the_helper_is_off_until_a_person_turns_it_on() {
+    let f = fix();
+    set(&f.at, &f.root, Some(true), None, t("28T15:00")).unwrap();
+    let list = r#"{"steps":[{"id":"connections","runs":[]}]}"#;
+    put(&f.at.current().join(STEPS), list);
+    put(&f.root.join(STEPS), list);
+    put(
+        &f.root.join("09-tools/connection-trace.tool.json"),
+        r#"{"run":{"jobs":{},"answer":{},"undo":{}}}"#,
+    );
+    let see = || view(&f.at, &f.access, &f.at.data, &f.root).unwrap();
+    assert!(!see().helper.unwrap().on);
+    assert_eq!(look(&f, "29T03:30")[0].as_ref().unwrap().helped, 0);
+    assert_eq!(see().helper.unwrap().problem, None, "it wasn't started");
+
+    // On, it goes after the run. This folder isn't a git checkout, so it says so.
+    set_helper(&f.at, &f.root, true, t("29T15:00")).unwrap();
+    let turn = Turn::take(&f.root).unwrap();
+    let claude = Some(Path::new("/nonexistent/claude"));
+    let ran = run(&f.at, turn, claude, t("30T03:30")).unwrap();
+    assert_eq!((ran.ended, ran.helped), (Ended::Finished, 0));
+    let h = see().helper.unwrap();
+    assert!(h.on && h.problem.unwrap().contains("git"));
+    set_helper(&f.at, &f.root, false, t("30T15:00")).unwrap();
+    let h = see().helper.unwrap();
+    assert!(!h.on && h.problem.is_none());
+}
+
+#[test]
+fn the_page_leaves_out_what_the_helper_answers() {
+    assert!(is_for_helper(
+        "Connections: 3 small question(s) for a helper agent. Run connection-trace.py jobs, then answer"
+    ));
+    assert!(!is_for_helper("Connections: 2 need you, first x"));
+}
