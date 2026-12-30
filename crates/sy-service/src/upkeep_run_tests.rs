@@ -340,8 +340,12 @@ fn the_helper_is_off_until_a_person_turns_it_on() {
     assert_eq!(look(&f, "29T03:30")[0].as_ref().unwrap().helped, 0);
     assert_eq!(see().helper.unwrap().problem, None, "it wasn't started");
 
-    // On, it goes after the run. This folder isn't a git checkout, so it says so.
+    // On, it goes after the run, once the approved tools can send. This folder isn't a git checkout, so it says so.
     set_helper(&f.at, &f.root, true, t("29T15:00")).unwrap();
+    put(
+        &f.at.current().join(TOOL),
+        &format!("{FAKE}# \"--since\"\n"),
+    );
     let turn = Turn::take(&f.root).unwrap();
     let claude = Some(Path::new("/nonexistent/claude"));
     let ran = run(&f.at, turn, claude, t("30T03:30")).unwrap();

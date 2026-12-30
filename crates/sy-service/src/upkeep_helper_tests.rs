@@ -19,12 +19,36 @@ if do == "jobs":
     print((base / "jobs.json").read_text())
 elif do == "answer":
     rows = json.loads(Path(sys.argv[2]).read_text())["answers"]
+    if not rows[0]["phrases"]:
+        save({"on": "2026-12-30", "id": rows[0]["id"], "did": "answer refused"})
+        print(json.dumps({"answers": [], "fixed": 0, "committed": True}))
+        sys.exit()
     for a in rows:
         save({"on": "2026-12-30", "id": a["id"], "did": "fixed", "by": "helper", "phrases": a["phrases"]})
     print(json.dumps({"answers": [], "fixed": len(rows), "committed": True}))
 else:
     save({"on": "2026-12-31", "id": "ask-misses:03-skills/slow-sql/SKILL.md#db is slow", "did": "undone"})
     print(json.dumps({"undone": [sys.argv[2]], "why": None, "committed": True}))
+"#;
+/// Stands in for the approved push: replays on origin, or refuses while `refuse` is there.
+const PUSH_PY: &str = r#"
+import fcntl, json, subprocess, sys
+from pathlib import Path
+a = sys.argv[1:]
+assert a[0] == "push" and a[3:5] == ["--by", "synapse"] and a[-1] == "--json", a
+since, root = a[a.index("--since") + 1], a[a.index("--root") + 1]
+base = Path(root).parent
+with (base / "pushes").open("a") as f:
+    f.write(since + "\n")
+with open(Path(root) / ".git/upkeep.lock", "a") as f:
+    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+if (base / "refuse").exists():
+    print(json.dumps({"ok": False, "pushed": False, "note": "a clash"}))
+    sys.exit(1)
+me = ["-c", "user.name=t", "-c", "user.email=t@t"]
+for c in (["fetch", "-q", "origin"], [*me, "rebase", "-q", "origin/main"], ["push", "-q", "origin", "HEAD:main"]):
+    subprocess.run(["git", *c], cwd=root, check=True)
+print(json.dumps({"ok": True, "pushed": True, "note": "sent"}))
 "#;
 const ID: &str = "ask-misses:03-skills/slow-sql/SKILL.md#db is slow";
 const BARE: &str = r#"{"type":"system","subtype":"init","tools":[],"mcp_servers":[]}"#;
@@ -33,6 +57,10 @@ struct Fix {
     d: tempfile::TempDir,
     at: Places,
     root: PathBuf,
+}
+
+fn now() -> DateTime<FixedOffset> {
+    DateTime::parse_from_rfc3339("2026-12-30T03:40:00-08:00").unwrap()
 }
 
 fn put(p: &Path, text: &str) {
@@ -67,6 +95,7 @@ fn fix() -> Fix {
     let steps = "02-shared-references/upkeep-steps.json";
     put(&root.join(steps), list);
     put(&at.current().join(steps), list);
+    put(&at.current().join(upkeep_run::TOOL), PUSH_PY);
     put(&root.join(TOOL), TOOL_PY);
     put(
         &root.join(TOOL).with_extension("tool.json"),
@@ -129,7 +158,7 @@ fn good() -> Vec<String> {
 fn it_asks_with_nothing_but_the_questions_and_sends_what_lands() {
     let f = fix();
     let claude = f.claude(&good());
-    assert_eq!(run(&f.at, &f.root, Some(&claude)), Ok(Some(1)));
+    assert_eq!(run(&f.at, &f.root, Some(&claude), now()), Ok(Some(1)));
     let sent: Value = serde_json::from_str(&f.read("sent")).unwrap();
     assert_eq!(
         sent,
@@ -148,14 +177,14 @@ fn it_asks_with_nothing_but_the_questions_and_sends_what_lands() {
     assert_eq!(v.added[0].skill, "slow-sql");
     assert_eq!(v.added[0].phrases, ["slow query"]);
 
-    undo(&f.at, &f.root, "slow-sql").unwrap();
+    undo(&f.at, &f.root, "slow-sql", now()).unwrap();
     assert_eq!(view(&f.at, &f.root, true, None).unwrap().added, []);
     assert_eq!(f.unsent(), "0");
     assert!(
-        undo(&f.at, &f.root, "slow-sql").is_err(),
+        undo(&f.at, &f.root, "slow-sql", now()).is_err(),
         "nothing left there"
     );
-    assert!(undo(&f.at, &f.root, "--root").is_err());
+    assert!(undo(&f.at, &f.root, "--root", now()).is_err());
 }
 
 #[test]
@@ -170,7 +199,7 @@ fn a_helper_that_has_a_tool_is_stopped() {
         let mut says = good();
         says[0] = init.into();
         let claude = f.claude(&says);
-        assert_eq!(run(&f.at, &f.root, Some(&claude)), Err(Fail::Armed));
+        assert_eq!(run(&f.at, &f.root, Some(&claude), now()), Err(Fail::Armed));
     }
     assert!(!f.read("calls.jsonl").contains("answer"));
 }
@@ -180,7 +209,7 @@ fn it_starts_nothing_without_a_question_or_an_approved_step() {
     let f = fix();
     let claude = f.claude(&good());
     put(&f.home().join("jobs.json"), r#"{"jobs":[]}"#);
-    assert_eq!(run(&f.at, &f.root, Some(&claude)), Ok(Some(0)));
+    assert_eq!(run(&f.at, &f.root, Some(&claude), now()), Ok(Some(0)));
     assert!(!f.home().join("args").exists());
 
     fs::remove_file(f.home().join("calls.jsonl")).unwrap();
@@ -190,8 +219,8 @@ fn it_starts_nothing_without_a_question_or_an_approved_step() {
             .join("02-shared-references/upkeep-steps.json"),
         r#"{"steps":[]}"#,
     );
-    assert!(run(&f.at, &f.root, Some(&claude)).is_err());
-    assert!(run(&f.at, &f.root, None).is_err());
+    assert!(run(&f.at, &f.root, Some(&claude), now()).is_err());
+    assert!(run(&f.at, &f.root, None, now()).is_err());
     assert_eq!(
         f.read("calls.jsonl"),
         "",
@@ -204,10 +233,10 @@ fn it_waits_while_other_changes_or_another_run_are_there() {
     let f = fix();
     let claude = f.claude(&good());
     let held = lock(&f.at, &f.root).unwrap();
-    assert!(run(&f.at, &f.root, Some(&claude)).is_err());
+    assert!(run(&f.at, &f.root, Some(&claude), now()).is_err());
     drop(held);
     sh(&f.root, &["commit", "-q", "--allow-empty", "-m", "theirs"]);
-    assert_eq!(run(&f.at, &f.root, Some(&claude)), Ok(None));
+    assert_eq!(run(&f.at, &f.root, Some(&claude), now()), Ok(None));
     // With GitHub off nothing is sent, so nothing is waited for.
     crate::upkeep_run::set_network(
         &f.at,
@@ -217,8 +246,60 @@ fn it_waits_while_other_changes_or_another_run_are_there() {
         },
     )
     .unwrap();
-    assert_eq!(run(&f.at, &f.root, Some(&claude)), Ok(Some(1)));
+    assert_eq!(run(&f.at, &f.root, Some(&claude), now()), Ok(Some(1)));
     assert_eq!(f.unsent(), "2");
+}
+
+#[test]
+fn it_sends_even_when_github_moved_on_or_every_answer_was_refused() {
+    let f = fix();
+    let other = f.home().join("other");
+    sh(&f.home(), &["clone", "-q", "origin.git", "other"]);
+    sh(&other, &["commit", "-q", "--allow-empty", "-m", "newer"]);
+    sh(&other, &["push", "-q", "origin", "main"]);
+    let none = json!({"answers": [{"id": ID, "phrases": []}]});
+    let claude = f.claude(&reply(&none.to_string()));
+    let before = sh(&f.root, &["rev-parse", "HEAD"]);
+    assert_eq!(run(&f.at, &f.root, Some(&claude), now()), Ok(Some(0)));
+    assert_eq!(f.read("pushes").trim(), before);
+    assert_eq!(f.unsent(), "0");
+    assert_eq!(unsent(&f.at, &f.root), None);
+}
+
+#[test]
+fn what_couldnt_be_sent_is_sent_again_from_the_same_commit() {
+    let f = fix();
+    let claude = f.claude(&good());
+    let before = sh(&f.root, &["rev-parse", "HEAD"]);
+    put(&f.home().join("refuse"), "");
+    let why = Fail::Other("Saved here, but not on GitHub yet: a clash".into());
+    assert_eq!(run(&f.at, &f.root, Some(&claude), now()), Err(why.clone()));
+    // Nothing more is added meanwhile, but a person can still take it back.
+    fs::remove_file(f.home().join("sent")).unwrap();
+    assert_eq!(run(&f.at, &f.root, Some(&claude), now()), Err(why));
+    assert!(!f.home().join("sent").exists());
+    assert!(undo(&f.at, &f.root, "slow-sql", now()).is_err());
+    assert_eq!(f.unsent(), "2");
+    fs::remove_file(f.home().join("refuse")).unwrap();
+    send(&f.at, &f.root, now()).unwrap();
+    assert_eq!(f.unsent(), "0");
+    let asked = f.read("pushes");
+    assert!(asked.lines().count() == 4 && asked.lines().all(|l| l == before));
+    send(&f.at, &f.root, now()).unwrap();
+    assert_eq!(f.read("pushes"), asked, "nothing waits any more");
+}
+
+#[test]
+fn it_waits_for_tools_that_can_send() {
+    let f = fix();
+    let claude = f.claude(&good());
+    put(&f.at.current().join(upkeep_run::TOOL), "");
+    assert!(view(&f.at, &f.root, true, None).unwrap().outdated);
+    assert_eq!(
+        run(&f.at, &f.root, Some(&claude), now()),
+        Err(Fail::Other(OLD.into()))
+    );
+    assert_eq!(f.read("calls.jsonl"), "");
 }
 
 #[test]
@@ -232,7 +313,7 @@ fn an_answer_that_cant_be_read_changes_nothing() {
     ] {
         let claude = f.claude(&says);
         assert_eq!(
-            run(&f.at, &f.root, Some(&claude)),
+            run(&f.at, &f.root, Some(&claude), now()),
             Err(Fail::Other(why.into()))
         );
     }
@@ -257,14 +338,14 @@ fn the_real_tool_takes_an_answer_and_gives_it_back() {
     let root = PathBuf::from(var("SY_UPKEEP_ROOT"));
     let claude = f.claude(&reply(&var("SY_HELPER_SAYS")));
     let before = sh(&root, &["rev-parse", "HEAD^{tree}"]);
-    assert_eq!(run(&at, &root, Some(&claude)), Ok(Some(1)));
+    assert_eq!(run(&at, &root, Some(&claude), now()), Ok(Some(1)));
     let v = view(&at, &root, true, None).unwrap();
     println!("{v:#?}");
     assert_eq!(
         sh(&root, &["rev-list", "--count", "origin/main..HEAD"]),
         "0"
     );
-    undo(&at, &root, &v.added[0].skill).unwrap();
+    undo(&at, &root, &v.added[0].skill, now()).unwrap();
     println!("{}", sh(&root, &["diff", "--stat", &before, "HEAD^{tree}"]));
     assert_eq!(sh(&root, &["status", "--porcelain"]), "");
 }

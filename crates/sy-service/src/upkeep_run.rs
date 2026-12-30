@@ -38,7 +38,7 @@ const LIMIT_S: u64 = 4 * 3600;
 const AT: &str = "03:30";
 /// This device's list of workspaces with upkeep on, in the app's data folder.
 const FILE: &str = "nightly.json";
-const TOOL: &str = "09-tools/upkeep.py";
+pub(crate) const TOOL: &str = "09-tools/upkeep.py";
 /// How the tool's line about waiting steps starts.
 const HELD_NOTICE: &str = "New or changed upkeep steps wait";
 /// How the tool's line about the helper's questions starts and goes on.
@@ -378,6 +378,9 @@ struct Entry {
     helper: bool,
     #[serde(default)]
     helper_problem: Option<String>,
+    /// The commit from before the helper's oldest one that GitHub doesn't have yet.
+    #[serde(default)]
+    helper_unsent: Option<String>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -420,6 +423,7 @@ fn update(
                 state: State::new(now),
                 helper: false,
                 helper_problem: None,
+                helper_unsent: None,
             });
             saved.workspaces.len() - 1
         }
@@ -471,6 +475,21 @@ pub fn set_helper(
         e.helper_problem = None;
     })
     .map(drop)
+}
+
+pub(crate) fn unsent(at: &Places, root: &Path) -> Option<String> {
+    let root = real(root);
+    let saved = load(at).ok()?.workspaces;
+    saved.into_iter().find(|e| e.root == root)?.helper_unsent
+}
+
+pub(crate) fn set_unsent(
+    at: &Places,
+    root: &Path,
+    from: Option<String>,
+    now: DateTime<FixedOffset>,
+) -> Result<(), String> {
+    update(at, root, now, |e| e.helper_unsent = from).map(drop)
 }
 
 // ------------------------------------------------------------------ the page
@@ -723,7 +742,7 @@ fn help(
     claude: Option<&Path>,
     now: DateTime<FixedOffset>,
 ) -> Result<Option<usize>, String> {
-    let got = helper::run(at, root, claude);
+    let got = helper::run(at, root, claude, now);
     update(at, root, now, |e| {
         e.helper_problem = match &got {
             Ok(_) => None,
@@ -748,7 +767,7 @@ pub fn undo_now(
     refuse(access, root)?;
     let turn = Turn::take(root).ok_or("Upkeep is already running.")?;
     std::thread::spawn(move || {
-        let problem = helper::undo(&at, &turn.0, &skill).err();
+        let problem = helper::undo(&at, &turn.0, &skill, now).err();
         if let Err(e) = update(&at, &turn.0, now, |e| e.helper_problem = problem) {
             eprintln!("sy-service: upkeep: {e}");
         }
@@ -770,6 +789,11 @@ fn run(
             e.state.start(now, t);
         }
     })?;
+    // Upkeep can't replay the helper's commit, so one still here goes first.
+    if unsent(at, &root).is_some() {
+        let problem = helper::send(at, &root, now).err();
+        update(at, &root, now, |e| e.helper_problem = problem)?;
+    }
     let ended = execute(at, &root);
     if let Ok(mut s) = STOPPED.lock() {
         match &ended {

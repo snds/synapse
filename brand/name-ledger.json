@@ -1811,6 +1811,20 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-service/src/upkeep_helper.rs",
+   "kinds": {
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-service/src/upkeep_helper_tests.rs",
+   "kinds": {
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-service/src/upkeep_run.rs",
    "kinds": {
     "path": 5
@@ -2684,7 +2698,7 @@
     "former_pinned": 6,
     "mention": 2,
     "path": 1,
-    "pinned": 124
+    "pinned": 123
    }
   },
   {

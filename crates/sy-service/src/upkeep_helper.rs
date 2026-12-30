@@ -12,8 +12,9 @@
 //! - **Every phrase can be taken back** with the workspace's `undo` ([`undo`]).
 //!
 //! Upkeep replays only its own commits when GitHub has moved on, so one left here would hold up the
-//! next night's push. The helper's commit is therefore sent right away, never by force, and only
-//! when it's the only one waiting.
+//! next night's push. The approved `upkeep.py push` therefore sends the helper's commit right away.
+//! The commit the checkout was on is noted first ([`crate::upkeep_run`] keeps it), and until the push
+//! says it's done, it's asked again before the next night and nothing more is added.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
@@ -21,11 +22,14 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use chrono::{DateTime, FixedOffset};
 use serde::Serialize;
 use serde_json::{Value, json};
 use sy_check::tools::{Output, Safety};
 
-use crate::upkeep_run::{Places, network, read_json, start, steps, write_json};
+use crate::upkeep_run::{
+    self, Places, network, read_json, set_unsent, start, steps, unsent, write_json,
+};
 
 const TOOL: &str = "09-tools/connection-trace.py";
 const LOG: &str = "06-context/connection-log.jsonl";
@@ -56,6 +60,8 @@ pub struct View {
     pub on: bool,
     /// Why it can't run on this device, when it can't.
     pub refused: Option<String>,
+    /// It waits for this device's approved tools to be updated.
+    pub outdated: bool,
     /// What went wrong the last time, when something did.
     pub problem: Option<String>,
     /// Newest first.
@@ -71,6 +77,7 @@ pub fn view(at: &Places, root: &Path, on: bool, problem: Option<String>) -> Opti
         .then(|| View {
             on,
             refused: refuse(at, root, sy_plan::scan::find_claude().as_deref()).err(),
+            outdated: !can_send(at),
             problem,
             added: added(root),
         })
@@ -79,9 +86,20 @@ pub fn view(at: &Places, root: &Path, on: bool, problem: Option<String>) -> Opti
 /// Why the helper can't start here.
 pub fn refuse(at: &Places, root: &Path, claude: Option<&Path>) -> Result<(), String> {
     approved(at, root)?;
+    if !can_send(at) {
+        return Err(OLD.into());
+    }
     claude
         .map(drop)
         .ok_or_else(|| "Claude Code isn't installed here.".into())
+}
+
+const OLD: &str = "This device's approved tools need an update first.";
+
+/// Whether the approved tools have the push that sends the helper's commits.
+fn can_send(at: &Places) -> bool {
+    std::fs::read_to_string(at.current().join(upkeep_run::TOOL))
+        .is_ok_and(|t| t.contains("\"--since\""))
 }
 
 /// Whether the person approved the tool: the same step, with the same commands, is in this
@@ -146,10 +164,19 @@ fn skill_of(id: &str) -> Option<String> {
 
 /// Runs the workspace's tool and gives its JSON, whatever its exit code.
 fn tool(at: &Places, root: &Path, args: &[&str], safety: Safety) -> Result<Value, String> {
-    let python = if cfg!(windows) { "python" } else { "python3" };
     let limit = if safety == Safety::ReadOnly { 120 } else { 600 };
-    let args = [&[TOOL], args].concat();
-    let r = start(at, root, python, &args, (safety, Output::Json), limit, &[])?;
+    script(at, root, &[&[TOOL], args].concat(), safety, limit)
+}
+
+fn script(
+    at: &Places,
+    root: &Path,
+    args: &[&str],
+    safety: Safety,
+    limit: u64,
+) -> Result<Value, String> {
+    let python = if cfg!(windows) { "python" } else { "python3" };
+    let r = start(at, root, python, args, (safety, Output::Json), limit, &[])?;
     if r.timed_out {
         return Err("The workspace's check took too long.".into());
     }
@@ -174,13 +201,46 @@ fn all_sent(at: &Places, root: &Path) -> bool {
         && git(at, root, &["rev-list", "--count", "origin/main..HEAD"]).as_deref() == Some("0")
 }
 
-/// Sends the commit just made. A plain push: when GitHub has something newer, it's refused.
-fn send(at: &Places, root: &Path) -> Result<(), String> {
-    git(at, root, &["push", "origin", "HEAD:main"])
-        .map(drop)
-        .ok_or_else(|| {
-            "The change is saved here, but GitHub didn't take it. Pull, then push.".into()
-        })
+/// Runs `answer` or `undo`. The commit it starts from is saved first, so what it commits is sent
+/// even when this service stops halfway. An older one still unsent stays: the push starts there.
+fn change(
+    at: &Places,
+    root: &Path,
+    args: &[&str],
+    now: DateTime<FixedOffset>,
+) -> Result<Value, String> {
+    let had = unsent(at, root);
+    if had.is_none() {
+        let from = git(at, root, &["rev-parse", "HEAD"]).ok_or("This workspace has no commits.")?;
+        set_unsent(at, root, Some(from), now)?;
+    }
+    let did = tool(at, root, args, Safety::WritesWorkspace)?;
+    if had.is_none() && did["committed"] != true {
+        set_unsent(at, root, None, now)?;
+    }
+    Ok(did)
+}
+
+/// Sends what the helper's tool committed, if anything still waits. The approved push takes the
+/// upkeep lock itself, so it mustn't be held here. With GitHub off, it keeps waiting.
+pub fn send(at: &Places, root: &Path, now: DateTime<FixedOffset>) -> Result<(), String> {
+    let Some(from) = unsent(at, root).filter(|_| network(at).github) else {
+        return Ok(());
+    };
+    let wait = |why: &str| format!("Saved here, but not on GitHub yet: {why}");
+    if !can_send(at) {
+        return Err(wait(OLD));
+    }
+    let program = at.current().join(upkeep_run::TOOL).display().to_string();
+    let folder = root.display().to_string();
+    let args = [
+        &program, "push", "--since", &from, "--by", "synapse", "--root", &folder, "--json",
+    ];
+    let did = script(at, root, &args, Safety::WritesOutside, 15 * 60).map_err(|why| wait(&why))?;
+    if did["ok"] != true {
+        return Err(wait(did["note"].as_str().unwrap_or("it gave no reason")));
+    }
+    set_unsent(at, root, None, now)
 }
 
 /// Takes the workspace's own upkeep lock, so its fallback timer or a run by hand can't overlap.
@@ -335,15 +395,20 @@ fn answers(reply: &str) -> Option<Value> {
 }
 
 /// Asks the open questions and gives the answers to the workspace. How many skills it added to;
-/// none when the questions have to wait for upkeep's own changes to be sent.
-pub fn run(at: &Places, root: &Path, claude: Option<&Path>) -> Result<Option<usize>, Fail> {
+/// none when the questions have to wait for earlier changes to be sent.
+pub fn run(
+    at: &Places,
+    root: &Path,
+    claude: Option<&Path>,
+    now: DateTime<FixedOffset>,
+) -> Result<Option<usize>, Fail> {
     refuse(at, root, claude)?;
     let Some(claude) = claude else {
         return Ok(None);
     };
-    let _lock = lock(at, root)?;
-    let sends = network(at).github;
-    if sends && !all_sent(at, root) {
+    send(at, root, now)?;
+    let lock = lock(at, root)?;
+    if network(at).github && !all_sent(at, root) {
         return Ok(None);
     }
     let jobs = tool(at, root, &["jobs"], Safety::ReadOnly)?;
@@ -361,44 +426,39 @@ pub fn run(at: &Places, root: &Path, claude: Option<&Path>) -> Result<Option<usi
     let file: PathBuf = at.data.join("connection-answers.json");
     write_json(&file, &given)?;
     let path = file.display().to_string();
-    let did = tool(
-        at,
-        root,
-        &["answer", &path, "--commit"],
-        Safety::WritesWorkspace,
-    )?;
+    let did = change(at, root, &["answer", &path, "--commit"], now)?;
     let fixed = did["fixed"].as_u64().unwrap_or(0) as usize;
     if fixed > 0 && did["committed"] != true {
         return Err("The new phrases weren't committed.".to_owned().into());
     }
-    if fixed > 0 && sends {
-        send(at, root)?;
-    }
+    drop(lock);
+    // Refused answers are committed too, as lines in the log.
+    send(at, root, now)?;
     Ok(Some(fixed))
 }
 
 /// Takes back what the helper added to one skill, or `all`. A person asks for this, so it works
 /// while a changed step still waits for approval.
-pub fn undo(at: &Places, root: &Path, which: &str) -> Result<(), String> {
+pub fn undo(
+    at: &Places,
+    root: &Path,
+    which: &str,
+    now: DateTime<FixedOffset>,
+) -> Result<(), String> {
     // The name goes on a command line: only one the log holds.
     if which != "all" && !added(root).iter().any(|a| a.skill == which) {
         return Err("Nothing to take back there.".into());
     }
-    let _lock = lock(at, root)?;
-    let sends = network(at).github && all_sent(at, root);
-    let did = tool(
-        at,
-        root,
-        &["undo", which, "--commit"],
-        Safety::WritesWorkspace,
-    )?;
+    let lock = lock(at, root)?;
+    let did = change(at, root, &["undo", which, "--commit"], now)?;
     if let Some(why) = did["why"].as_str() {
         return Err(format!("Undo didn't work: {why}"));
     }
     if did["committed"] != true {
         return Err("Undo wasn't committed.".into());
     }
-    if sends { send(at, root) } else { Ok(()) }
+    drop(lock);
+    send(at, root, now)
 }
 
 #[cfg(all(test, unix))]
