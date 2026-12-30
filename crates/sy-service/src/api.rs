@@ -1512,7 +1512,7 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             }
         }
         // Nightly upkeep: when it runs, what it may reach, and what the last run found.
-        "upkeep" | "upkeep_set" | "upkeep_run" => {
+        "upkeep" | "upkeep_set" | "upkeep_run" | "upkeep_undo" => {
             use crate::upkeep_run as upkeep;
             let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
             let access = access_dir()?;
@@ -1549,10 +1549,20 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
                     if on.is_some() || patch["at"].is_string() {
                         upkeep::set(&at, &root, on, patch["at"].as_str(), now).map_err(failed)?;
                     }
+                    if let Some(on) = patch["helper"].as_bool() {
+                        if on {
+                            upkeep::refuse(&access, &root).map_err(failed)?;
+                        }
+                        upkeep::set_helper(&at, &root, on, now).map_err(failed)?;
+                    }
                     if let Some(on) = patch["fix_safe"].as_bool() {
                         let env = sy_access::Env::from_process();
                         upkeep::set_fix_safe(&root, &setup, &env, on).map_err(failed)?;
                     }
+                }
+                "upkeep_undo" => {
+                    let skill = param(&req.params, "skill")?.to_owned();
+                    upkeep::undo_now(at.clone(), &access, &root, skill, now).map_err(failed)?;
                 }
                 "upkeep_run" => upkeep::run_now(at.clone(), &access, &root, now, |ran| {
                     if let Err(e) = ran {

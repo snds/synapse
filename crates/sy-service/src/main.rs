@@ -694,6 +694,11 @@ fn tray_loop(
                                             eprintln!("sy-service: upkeep stopped: {why}")
                                         }
                                     }
+                                    if ran.helped > 0 {
+                                        sy_service::handled::record_here(&[
+                                            "Added phrases that help find skills".to_owned(),
+                                        ]);
+                                    }
                                     if let Some(data) = sy_service::upkeep_run::event(&ran) {
                                         notify(&shared, "nightly", &data);
                                     }

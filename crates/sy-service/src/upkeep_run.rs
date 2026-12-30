@@ -23,9 +23,11 @@ use std::time::Duration;
 use chrono::{DateTime, FixedOffset, NaiveTime, TimeZone};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
-use sy_check::tools::{self, Output, Plan, Policy, Safety};
+use sy_check::tools::{self, Output, Plan, Policy, RunResult, Safety};
+use sy_plan::scan::find_claude;
 
 use crate::nightly::{Awake, State};
+use crate::upkeep_helper as helper;
 
 /// How often the service looks for a night that's due.
 pub const TICK: Duration = Duration::from_secs(60);
@@ -39,6 +41,8 @@ const FILE: &str = "nightly.json";
 const TOOL: &str = "09-tools/upkeep.py";
 /// How the tool's line about waiting steps starts.
 const HELD_NOTICE: &str = "New or changed upkeep steps wait";
+/// How the tool's line about the helper's questions starts and goes on.
+const HELPER_NOTICE: (&str, &str) = ("Connections: ", " for a helper agent");
 const STEPS: &str = "02-shared-references/upkeep-steps.json";
 
 /// The runs under way, by workspace, so the page can say so and a second isn't started here.
@@ -68,7 +72,7 @@ impl Places {
         })
     }
 
-    fn current(&self) -> PathBuf {
+    pub(crate) fn current(&self) -> PathBuf {
         self.base.join("lib").join("current")
     }
 }
@@ -78,14 +82,14 @@ fn real(p: &Path) -> PathBuf {
     std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf())
 }
 
-fn read_json(path: &Path) -> Value {
+pub(crate) fn read_json(path: &Path) -> Value {
     std::fs::read_to_string(path)
         .ok()
         .and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or(Value::Null)
 }
 
-fn write_json(path: &Path, value: &impl Serialize) -> Result<(), String> {
+pub(crate) fn write_json(path: &Path, value: &impl Serialize) -> Result<(), String> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
@@ -302,7 +306,7 @@ pub struct Held {
     pub runs: Vec<String>,
 }
 
-fn steps(folder: &Path) -> Vec<Value> {
+pub(crate) fn steps(folder: &Path) -> Vec<Value> {
     match read_json(&folder.join(STEPS))["steps"].take() {
         Value::Array(s) => s,
         _ => vec![],
@@ -369,6 +373,11 @@ struct Entry {
     on: bool,
     at: String,
     state: State,
+    /// The connection helper may go after a run ([`crate::upkeep_helper`]).
+    #[serde(default)]
+    helper: bool,
+    #[serde(default)]
+    helper_problem: Option<String>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -409,6 +418,8 @@ fn update(
                 on: false,
                 at: AT.into(),
                 state: State::new(now),
+                helper: false,
+                helper_problem: None,
             });
             saved.workspaces.len() - 1
         }
@@ -448,6 +459,20 @@ pub fn set(
     }
 }
 
+/// Lets the connection helper go after a run here, or stops it.
+pub fn set_helper(
+    at: &Places,
+    root: &Path,
+    on: bool,
+    now: DateTime<FixedOffset>,
+) -> Result<(), String> {
+    update(at, root, now, |e| {
+        e.helper = on;
+        e.helper_problem = None;
+    })
+    .map(drop)
+}
+
 // ------------------------------------------------------------------ the page
 
 /// The Upkeep page's nightly half.
@@ -469,6 +494,8 @@ pub struct View {
     /// Whether every installer the workspace marks as backed up may run without asking (D147);
     /// none when it marks no installer so.
     pub fix_safe: Option<bool>,
+    /// None when the workspace has no such helper, or can't have upkeep.
+    pub helper: Option<helper::View>,
 }
 
 /// The installers the workspace marks `backed-up` in its `APP_RISK` table, read as text, never run.
@@ -528,7 +555,19 @@ pub fn view(at: &Places, access: &Path, setup: &Path, root: &Path) -> Result<Vie
         r.notices.retain(|n| !n.starts_with(HELD_NOTICE));
     }
     let refused = refuse(access, &root).err();
+    let (on, problem) = entry
+        .as_ref()
+        .map_or((false, None), |e| (e.helper, e.helper_problem.clone()));
+    let helper = helper::view(at, &root, on, problem).filter(|_| refused.is_none());
+    // Nor does it ask the person for what the helper does.
+    if let (Some(r), Some(h)) = (&mut last, &helper)
+        && h.on
+        && h.refused.is_none()
+    {
+        r.notices.retain(|n| !is_for_helper(n));
+    }
     Ok(View {
+        helper,
         automatic: entry.as_ref().is_some_and(|e| e.on),
         at: entry.map_or_else(|| AT.to_owned(), |e| e.at),
         network: network(at),
@@ -543,6 +582,10 @@ pub fn view(at: &Places, access: &Path, setup: &Path, root: &Path) -> Result<Vie
 }
 
 // ------------------------------------------------------------------ a run
+
+fn is_for_helper(notice: &str) -> bool {
+    notice.starts_with(HELPER_NOTICE.0) && notice.contains(HELPER_NOTICE.1)
+}
 
 /// How a run ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -584,28 +627,25 @@ fn path(at: &Places) -> OsString {
     std::env::join_paths(dirs).unwrap_or(own)
 }
 
-/// Runs the approved tool in a workspace and waits for it.
-fn execute(at: &Places, root: &Path) -> Ended {
-    if tools(at) != Tools::Ready {
-        return Ended::Stopped("this device's approved tools need an update".into());
-    }
+/// Runs one program of the workspace's upkeep from its folder, and waits for it.
+pub(crate) fn start(
+    at: &Places,
+    root: &Path,
+    program: &str,
+    args: &[&str],
+    (safety, output): (Safety, Output),
+    timeout_s: u64,
+    more: &[(&str, OsString)],
+) -> Result<RunResult, String> {
     let plan = Plan {
         tool: "upkeep".into(),
         run: "synapse".into(),
-        program: if cfg!(windows) { "python" } else { "python3" }.into(),
-        args: vec![
-            at.current().join(TOOL).display().to_string(),
-            "run".into(),
-            "--by".into(),
-            "synapse".into(),
-            "--root".into(),
-            root.display().to_string(),
-            "--json".into(),
-        ],
-        safety: Safety::WritesOutside,
-        network: true,
-        output: Output::Json,
-        timeout_s: LIMIT_S,
+        program: program.into(),
+        args: args.iter().map(|a| (*a).to_owned()).collect(),
+        network: safety == Safety::WritesOutside,
+        safety,
+        output,
+        timeout_s,
     };
     // No key or token goes in; git's own sign-in over SSH needs the agent's address.
     let policy = Policy {
@@ -617,7 +657,21 @@ fn execute(at: &Places, root: &Path) -> Ended {
     if let Some(sock) = std::env::var_os("SSH_AUTH_SOCK") {
         env.push(("SSH_AUTH_SOCK", sock));
     }
-    match tools::execute_with(root, &plan, policy, &env) {
+    env.extend(more.iter().cloned());
+    tools::execute_with(root, &plan, policy, &env)
+}
+
+/// Runs the approved tool in a workspace and waits for it.
+fn execute(at: &Places, root: &Path) -> Ended {
+    if tools(at) != Tools::Ready {
+        return Ended::Stopped("this device's approved tools need an update".into());
+    }
+    let tool = at.current().join(TOOL).display().to_string();
+    let folder = root.display().to_string();
+    let args = [&tool, "run", "--by", "synapse", "--root", &folder, "--json"];
+    let python = if cfg!(windows) { "python" } else { "python3" };
+    let how = (Safety::WritesOutside, Output::Json);
+    match start(at, root, python, &args, how, LIMIT_S, &[]) {
         Err(e) => Ended::Stopped(e),
         Ok(r) if r.timed_out => Ended::Stopped("it took too long".into()),
         Ok(r) => ended(r.json.as_ref()).unwrap_or_else(|| {
@@ -657,9 +711,57 @@ pub struct Ran {
     pub ended: Ended,
     /// What needs a look now and didn't after the run before.
     pub news: Vec<String>,
+    /// How many skills the connection helper added phrases to.
+    pub helped: usize,
 }
 
-fn run(at: &Places, turn: Turn, now: DateTime<FixedOffset>) -> Result<Ran, String> {
+/// The connection helper's part, after a run that finished. None when its
+/// questions still wait.
+fn help(
+    at: &Places,
+    root: &Path,
+    claude: Option<&Path>,
+    now: DateTime<FixedOffset>,
+) -> Result<Option<usize>, String> {
+    let got = helper::run(at, root, claude);
+    update(at, root, now, |e| {
+        e.helper_problem = match &got {
+            Ok(_) => None,
+            Err(helper::Fail::Other(why)) => Some(why.clone()),
+            Err(helper::Fail::Armed) => {
+                e.helper = false;
+                Some("Claude Code can't start without tools here, so this was turned off.".into())
+            }
+        }
+    })?;
+    Ok(got.unwrap_or(None))
+}
+
+/// Takes back what the helper added to a skill, in the background: the workspace tests itself first.
+pub fn undo_now(
+    at: Places,
+    access: &Path,
+    root: &Path,
+    skill: String,
+    now: DateTime<FixedOffset>,
+) -> Result<(), String> {
+    refuse(access, root)?;
+    let turn = Turn::take(root).ok_or("Upkeep is already running.")?;
+    std::thread::spawn(move || {
+        let problem = helper::undo(&at, &turn.0, &skill).err();
+        if let Err(e) = update(&at, &turn.0, now, |e| e.helper_problem = problem) {
+            eprintln!("sy-service: upkeep: {e}");
+        }
+    });
+    Ok(())
+}
+
+fn run(
+    at: &Places,
+    turn: Turn,
+    claude: Option<&Path>,
+    now: DateTime<FixedOffset>,
+) -> Result<Ran, String> {
     let root = turn.0.clone();
     let before = report(at, &root).map_or_else(Vec::new, |r| r.notices);
     // Saved before it starts, so a crash or a quit during it still counts as a try.
@@ -675,20 +777,30 @@ fn run(at: &Places, turn: Turn, now: DateTime<FixedOffset>) -> Result<Ran, Strin
             _ => drop(s.remove(&root)),
         }
     }
-    update(at, &root, now, |e| match &ended {
+    let entry = update(at, &root, now, |e| match &ended {
         Ended::Finished => e.state.finish(),
         Ended::StoodDown => e.state.stood_down(),
         Ended::Stopped(_) => {}
     })?;
+    let helped = if entry.helper && ended == Ended::Finished {
+        help(at, &root, claude, now)?
+    } else {
+        None
+    };
     let news = match ended {
         Ended::StoodDown => vec![],
         _ => report(at, &root)
             .map_or_else(Vec::new, |r| r.notices)
             .into_iter()
-            .filter(|n| !before.contains(n))
+            .filter(|n| !before.contains(n) && !(helped.is_some() && is_for_helper(n)))
             .collect(),
     };
-    Ok(Ran { root, ended, news })
+    Ok(Ran {
+        root,
+        ended,
+        news,
+        helped: helped.unwrap_or(0),
+    })
 }
 
 /// Starts a run because the person asked, in the background. `done` hears how it ended.
@@ -704,7 +816,7 @@ pub fn run_now(
         return Err("This device's approved tools need an update first.".into());
     }
     let turn = Turn::take(root).ok_or("Upkeep is already running.")?;
-    std::thread::spawn(move || done(run(&at, turn, now)));
+    std::thread::spawn(move || done(run(&at, turn, find_claude().as_deref(), now)));
     Ok(())
 }
 
@@ -740,7 +852,7 @@ pub fn tick(
         if e.state.due(when, time, up)
             && let Some(turn) = Turn::take(&e.root)
         {
-            out.push(run(at, turn, when));
+            out.push(run(at, turn, find_claude().as_deref(), when));
         }
     }
     // A run can take an hour; that gap wasn't a sleep.
