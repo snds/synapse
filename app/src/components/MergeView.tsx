@@ -210,7 +210,7 @@ function Plan({ plan, choices, onChoose, onApply, onCancel, busy, failed }: {
       <Group title="New here" count={g.adds.length} open>
         <Rows items={g.adds} render={(i) => <ChoiceRow key={i.from} item={{ ...i, choices: ["add", "leave"] }} value={of(i)} onChoose={(a) => onChoose(i.from, a)} />} />
       </Group>
-      <Group title="Held back by your deny list" count={g.held.length} open={false}>
+      <Group title="Held back" count={g.held.length} open>
         <Rows items={g.held} render={(i) => <ReadRow key={i.from} item={i} />} />
       </Group>
       <Group title="Already here, the same" count={g.identical.length} open={false}>

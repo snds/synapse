@@ -164,7 +164,7 @@ This is a long project. That is why every stage has to be useful on its own. Sta
 
 - Round-tripping your workspace meets every starting gate.
 - Each T2 profile produces a workspace that passes all checks and task equivalence.
-- `wsx` parity is reached, and project 18 is archived into this one with provenance.
+- `wsx` parity is reached, and project 18 is archived with provenance. **Done 2026-12-30** ([D293](decisions.md#d293)).
 
 ---
 

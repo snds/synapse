@@ -14,7 +14,8 @@
 //!   title elsewhere) wait in the inbox with the mechanical default, for an agent or you to judge.
 //! - **Links:** a relative markdown link to a file that moves is rewritten to its new place;
 //!   wikilinks resolve by name and are left alone.
-//! - **The sanitize gate:** a file naming a denied term is held back.
+//! - **The sanitize gate:** a file naming a denied term is held back, and so is one that looks like
+//!   it holds a password, key or token (W7).
 //! - **Batons** over the size limit are split by the service's own fix (D98, D100) once the merge
 //!   settles, losslessly.
 
@@ -462,16 +463,22 @@ pub fn plan(
         };
         let theirs = std::fs::read(source.join(&f.path)).unwrap_or_default();
         let text = String::from_utf8_lossy(&theirs).into_owned();
-        if let Some(d) = deny
-            && !d.hits(&text).is_empty()
-        {
+        let denied = deny.map(|d| d.hits(&text)).unwrap_or_default();
+        let held = if denied.is_empty() {
+            sy_source::adopt::tools::secret(&text).map(|(line, what)| {
+                format!("line {line} looks like {what}; take it out, then import again")
+            })
+        } else {
+            Some(format!("it names a denied term ({})", denied.join(", ")))
+        };
+        if let Some(reason) = held {
             items.push(Item {
                 from: f.path.clone(),
                 to: Some(to),
                 node_type: f.node_type.clone(),
                 action: Action::Held,
                 choices: vec![],
-                reason: format!("it names a denied term ({})", d.hits(&text).join(", ")),
+                reason,
                 inbox: false,
                 beside: None,
             });

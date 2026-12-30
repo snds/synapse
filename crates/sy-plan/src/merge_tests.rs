@@ -252,3 +252,60 @@ fn links_and_paths_resolve_as_files_do() {
     );
     assert_eq!(under("knowledge", &["knowledge"]), None);
 }
+
+#[test]
+fn a_file_with_a_secret_is_held_back_and_cannot_be_chosen() {
+    let (s, t) = (source(), target());
+    let key = "a1B2".repeat(10);
+    write(
+        s.path(),
+        "ideas/setup.md",
+        &format!("# Setup\n\napi_key: {key}\n"),
+    );
+    let p = plan(
+        s.path(),
+        "wsx-flat",
+        t.path(),
+        "snds-workspace",
+        "theirs",
+        None,
+    )
+    .unwrap();
+    let held = item(&p, "ideas/setup.md");
+    assert_eq!(held.action, Action::Held);
+    assert!(held.reason.starts_with("line 3 looks like an API key"));
+    assert!(!held.reason.contains(&key), "the secret isn't repeated");
+    // Asking for it anyway doesn't bring it in.
+    let ask = BTreeMap::from([("ideas/setup.md".to_owned(), Action::Add)]);
+    let brought = writes(&p, &ask).unwrap_or_default();
+    assert!(brought.iter().all(|w| !w.path.ends_with("setup.md")));
+}
+
+/// What `wsx bridge extract` was for: another AI tool's saved memory is a plain folder of notes,
+/// and comes in like any other.
+#[test]
+fn another_tools_memory_folder_comes_in_as_notes() {
+    let (s, t) = (tempfile::tempdir().unwrap(), target());
+    write(s.path(), "MEMORY.md", "# Index\n");
+    write(
+        s.path(),
+        "feedback_tone.md",
+        "---\nname: tone\ntype: feedback\n---\nPlain words.\n",
+    );
+    let dialect = crate::dialect::detect(s.path()).dialect;
+    let p = plan(
+        s.path(),
+        &dialect,
+        t.path(),
+        "snds-workspace",
+        "memory",
+        None,
+    )
+    .unwrap();
+    let i = item(&p, "feedback_tone.md");
+    assert_eq!(i.action, Action::Add);
+    assert_eq!(
+        i.to.as_deref(),
+        Some("07-projects/memory/notes/feedback_tone.md")
+    );
+}

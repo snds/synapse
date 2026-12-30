@@ -486,7 +486,7 @@ def stage3(snapshot, baseline):
     rows = re.findall(r"^\| (\d+) \| .*? \| \*\*(Met|Not yet)", (REPO / "docs/stage-3/wsx-parity.md").read_text(), re.M)
     met = sum(1 for _, r in rows if r == "Met")
     out["C12"] = {"pass": met == len(rows) and len(rows) > 0, "measure": f"{met} of {len(rows)} promises met",
-                  "detail": "the library's pull and adapt, and the MCP server (Stage 5), are open; project 18 stays the reference"}
+                  "detail": "wsx (project 18) is archived; Synapse replaced it (D293)"}
     return out
 
 

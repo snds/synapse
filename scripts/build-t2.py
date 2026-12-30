@@ -12,6 +12,8 @@ import of it) against.
 
 wsx is deterministic, so a rebuild changes only what a profile or wsx changed.
 
+wsx is archived in the private workspace (D293): _archive/2026-12-30-bootstrap-generator/.
+
 Usage: python3 scripts/build-t2.py --wsx <path to wsx's generator/bin/wsx> [--only <id>]
 """
 import argparse
