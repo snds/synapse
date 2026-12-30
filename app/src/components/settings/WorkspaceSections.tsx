@@ -465,6 +465,7 @@ export function UpkeepSection() {
           <Row label="Add missing search phrases"
             description="After each run, Claude suggests them from skill names and summaries. It can't open files or change anything itself."
             control={<Later why={helper.on ? undefined : helperWhy}><Switch aria-label="Add missing search phrases" disabled={!helper.on && !!helperWhy} checked={helper.on} onCheckedChange={(on: boolean) => change({ helper: on })} /></Later>}>
+            {helper.outdated && <div><Button variant="outline" disabled={!setup.data?.approvals} onClick={() => setTarget({ name: "pin" })}>Review the update</Button></div>}
             {(helper.problem ?? (helper.on && helper.refused)) && <p className="text-sm text-warning-text">{helper.problem ?? helper.refused}</p>}
           </Row>
           {helper.added.slice(0, 3).map(addedRow)}

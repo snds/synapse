@@ -10,6 +10,10 @@ export type UpkeepHelper = { on: boolean,
  */
 refused: string | null, 
 /**
+ * It waits for this device's approved tools to be updated.
+ */
+outdated: boolean, 
+/**
  * What went wrong the last time, when something did.
  */
 problem: string | null, 
