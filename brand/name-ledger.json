@@ -1,6 +1,6 @@
 {
  "fact": "n-v1jhd2e8.name",
- "updated": "2026-12-29",
+ "updated": "2026-12-30",
  "pinned_paths": [
   "06-context/session-log*.md",
   "06-context/sessions/*",
@@ -2684,7 +2684,7 @@
     "former_pinned": 6,
     "mention": 2,
     "path": 1,
-    "pinned": 120
+    "pinned": 122
    }
   },
   {
@@ -2788,6 +2788,13 @@
    "path": "docs/stage-3/STAGE-3.md",
    "kinds": {
     "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "docs/stage-3/wsx-parity.md",
+   "kinds": {
+    "mention": 3
    }
   },
   {
@@ -3232,6 +3239,13 @@
    "path": "scripts/s2-roundtrip.py",
    "kinds": {
     "path": 5
+   }
+  },
+  {
+   "root": "repo",
+   "path": "scripts/scorecard.py",
+   "kinds": {
+    "mention": 1
    }
   },
   {

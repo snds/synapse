@@ -178,7 +178,7 @@ The full rules are in the [workspace model](01-workspace-model.md#domains-areas-
 
 | Project or piece | What happens to it |
 |---|---|
-| 18 — bootstrap generator (`wsx` 0.3) | Becomes the reference design and test oracle for Create and Import. Its interview, profile, resolver, emitter and adapters are the starting design. Once the app reaches parity, it is archived into this project with provenance. |
+| 18 — bootstrap generator (`wsx` 0.3) | Becomes the reference design and test oracle for Create and Import. Its interview, profile, resolver, emitter and adapters are the starting design. Archived 2026-12-30, once the app reached parity ([D293](decisions.md#d293)). |
 | 19 — your workspace | North star, first import, and the place fixes flow back to |
 | 26 — this morning's credential plan | Becomes the Personas & access module in `plan/access/` |
 | 25 — Fontface | Same stack. Shares the app shell, signing and release pipeline. |

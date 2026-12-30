@@ -244,7 +244,7 @@ _Arrows mean "needs". Items 7 and 12 need only the plan, so they can run beside 
 
 - Each `wsx` contract runs through `sy create`. When all pass, project 18 is archived into this repo with provenance, and `wsx` stops being the reference.
 
-- **Built (2026-10-18):** [the parity table](wsx-parity.md), and what closing it took: `sy create` makes a git repository with its first commit (`--no-git` to skip), writes `.agents/context-pack.md` for chats that can't read files, and `sy check` reports skills still in outline (`skills.outline`). Not yet: a library of finished skills to pull and adapt, with their sources (item 9's remainder), and the MCP server (Stage 5). Project 18 is archived only when every row is met, on Sean's word.
+- **Built (2026-10-18):** [the parity table](wsx-parity.md), and what closing it took: `sy create` makes a git repository with its first commit (`--no-git` to skip), writes `.agents/context-pack.md` for chats that can't read files, and `sy check` reports skills still in outline (`skills.outline`). Not yet: a library of finished skills to pull and adapt, with their sources (item 9's remainder), and the MCP server (Stage 5). Project 18 is archived only when every row is met, on Sean's word. **Both since met; archived 2026-12-30** ([D293](../plan/decisions.md#d293)).
 
 ### 15. Windows parity, 16. Stage 3 scorecard
 

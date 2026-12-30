@@ -1,6 +1,6 @@
 # `wsx` parity (Stage 3 item 14, C12)
 
-**Status (2026-12-28):** all 11 of `wsx`'s promises are met, each with a test. The last two were closed for [SEA-154](https://linear.app/snds/issue/SEA-154): skills written from cited sources (row 3), and the MCP server (row 6). Archiving project 18 is still Sean's call. The dated notes in other rows are as they were on 2026-10-18.
+**Status (2026-12-28):** all 11 of `wsx`'s promises are met, each with a test. The last two were closed for [SEA-154](https://linear.app/snds/issue/SEA-154): skills written from cited sources (row 3), and the MCP server (row 6). On 2026-12-30 its commands were compared too ([below](#commands-the-promises-dont-cover)), the one real gap was closed, and Sean had project 18 archived ([D293](../plan/decisions.md#d293)). The dated notes in other rows are as they were on 2026-10-18.
 
 The promises are the ones `wsx`'s own `VALIDATION.md` makes. "Met" means `sy create` keeps the promise for the same reason `wsx` does, not that it makes the same files: `sy create` writes this workspace's numbered layout with permanent IDs and model v1 from the first write, which `wsx` doesn't.
 
@@ -32,3 +32,28 @@ The promises are the ones `wsx`'s own `VALIDATION.md` makes. "Met" means `sy cre
 | `reconcile` | Nothing to match: `wsx`'s only answered that it wasn't built |
 
 `wsx` put a server file inside each workspace, which needed only Python. Ours needs the app installed. That is the one thing given up, and it is why the server can check, review and undo.
+
+## Commands the promises don't cover
+
+`wsx` has commands its eleven promises never mention. Compared on 2026-12-30, before archiving it:
+
+| `wsx` command | In Synapse |
+|---|---|
+| `ingest` (bring outside notes in, never a file with a secret) | **Was a gap, now closed.** Import into this workspace brought files in without looking for secrets. It now holds back any file that looks like it has a password, key or token, and names the line, never the value. It goes by look, so a password made of plain words can still pass. `merge::tests::a_file_with_a_secret_is_held_back_and_cannot_be_chosen` |
+| `bridge extract` (another AI tool's saved memory) | Import that tool's memory folder; its notes come in under one project. `merge::tests::another_tools_memory_folder_comes_in_as_notes` |
+| `bridge point`, `scan` | `sy setup`, `sy surfaces` |
+| `examine`, `consume`, `diagnose`, `health`, `reach`, `verify`, `lint` | `sy import inventory`, `sy check`, `sy routing test`, and Checks in the app |
+| `upgrade`, `restructure`, `wire`, `reindex` | Fixes, `sy cleanup`, `sy registry build` and import, each as a proposal with undo |
+| `interview` (resume a stopped one) | The interview keeps its answers and picks up where it stopped |
+| `project new`, `skill add` | New project and New skill in the app |
+| `resolve`, `search` | Sources and the adopt gate |
+| `identity`, `ssh-setup`, `remote --scope` | `sy access` |
+| `session`, `compact`, `sync` | `sy sessions`, handoffs, and nightly upkeep |
+| `loadset`, `dispatch` | `sy route`, `sy directions` |
+
+**Left out on purpose:**
+
+- **The zip for someone without Synapse.** They need the app now.
+- **`push` and `collab`.** Synapse never pushes a new workspace or changes who can open a repository.
+- **`project adopt`'s record of a repository.** New project makes the page; you add the link to the repository.
+- **`canvas harvest` and `dest`.** They copied one editor's local files into chosen folders.

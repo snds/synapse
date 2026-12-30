@@ -284,29 +284,105 @@ const SHELL: &[&str] = &[
     "exec(",
 ];
 
+/// The fixed openings that well-known services give their tokens: the opening, how many token
+/// characters follow it at least, and what it is.
+const TOKENS: &[(&str, usize, &str)] = &[
+    ("AKIA", 16, "an AWS access key"),
+    ("ASIA", 16, "an AWS access key"),
+    ("ghp_", 30, "a GitHub token"),
+    ("gho_", 30, "a GitHub token"),
+    ("ghu_", 30, "a GitHub token"),
+    ("ghs_", 30, "a GitHub token"),
+    ("ghr_", 30, "a GitHub token"),
+    ("github_pat_", 30, "a GitHub token"),
+    ("xoxa-", 20, "a Slack token"),
+    ("xoxb-", 20, "a Slack token"),
+    ("xoxp-", 20, "a Slack token"),
+    ("xoxr-", 20, "a Slack token"),
+    ("xoxs-", 20, "a Slack token"),
+    ("AIza", 35, "a Google API key"),
+    ("ya29.", 20, "a Google token"),
+    ("sk_live_", 16, "a Stripe key"),
+    ("rk_live_", 16, "a Stripe key"),
+    ("sk-", 32, "an API key"),
+];
+
+/// Names that hold a secret when a value is set to them. Not a bare "token" or "secret": design
+/// tokens and plain prose use both.
+const NAMES: &[(&str, &str)] = &[
+    ("password", "a password"),
+    ("passwd", "a password"),
+    ("api_key", "an API key"),
+    ("api-key", "an API key"),
+    ("apikey", "an API key"),
+    ("access_key", "an access key"),
+    ("access_token", "an access token"),
+    ("auth_token", "an access token"),
+    ("client_secret", "a client secret"),
+    ("private_key", "a private key"),
+];
+
+fn token_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_' || c == '-'
+}
+
+/// A value that looks made by a machine: upper case, lower case and a digit together, or long hex.
+fn random(value: &str) -> bool {
+    let has = |f: fn(&char) -> bool| value.chars().any(|c| f(&c));
+    (value.len() >= 16
+        && has(char::is_ascii_uppercase)
+        && has(char::is_ascii_lowercase)
+        && has(char::is_ascii_digit))
+        || (value.len() >= 32
+            && has(char::is_ascii_digit)
+            && value.chars().all(|c| c.is_ascii_hexdigit()))
+}
+
+/// What secret a line holds, by its look: a private key, a known service's token, or a value set
+/// to a password or key. A token inside a longer word (`task-…`) and a vendor's published
+/// `…EXAMPLE` key don't count.
 fn secret_in(line: &str) -> Option<&'static str> {
-    let token_after = |prefix: &str, min: usize| {
-        line.match_indices(prefix).any(|(i, _)| {
-            line[i + prefix.len()..]
-                .chars()
-                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
-                .count()
-                >= min
-        })
-    };
     if line.contains("-----BEGIN") && line.contains("PRIVATE KEY") {
-        Some("a private key")
-    } else if token_after("AKIA", 16) {
-        Some("an AWS access key")
-    } else if token_after("ghp_", 30) || token_after("github_pat_", 30) {
-        Some("a GitHub token")
-    } else if token_after("xoxb-", 20) || token_after("xoxp-", 20) {
-        Some("a Slack token")
-    } else if token_after("sk-", 32) {
-        Some("an API key")
-    } else {
-        None
+        return Some("a private key");
     }
+    let known = TOKENS.iter().find(|(prefix, min, _)| {
+        line.match_indices(prefix).any(|(i, _)| {
+            let rest = &line[i + prefix.len()..];
+            let body = &rest[..rest.find(|c| !token_char(c)).unwrap_or(rest.len())];
+            !line[..i].chars().next_back().is_some_and(token_char)
+                && body.len() >= *min
+                && !body.ends_with("EXAMPLE")
+        })
+    });
+    if let Some((_, _, what)) = known {
+        return Some(what);
+    }
+    // ASCII only, so a place in `lower` is the same place in `line`.
+    let lower = line.to_ascii_lowercase();
+    NAMES
+        .iter()
+        .find(|(name, _)| {
+            lower.match_indices(name).any(|(i, _)| {
+                let after = line[i + name.len()..].trim_start_matches(['"', '\'', '`', '*', ' ']);
+                let Some(value) = after.strip_prefix([':', '=']) else {
+                    return false;
+                };
+                let value = value.trim_start_matches(['"', '\'', '`', '*', ' ']);
+                let end = value
+                    .find(|c: char| !(token_char(c) || "/+".contains(c)))
+                    .unwrap_or(value.len());
+                random(&value[..end])
+            })
+        })
+        .map(|(_, what)| *what)
+}
+
+/// The first line of `text` that looks like it holds a secret, and what kind. It never gives the
+/// secret itself.
+pub fn secret(text: &str) -> Option<(usize, &'static str)> {
+    text.lines()
+        .enumerate()
+        .find_map(|(n, line)| secret_in(line).map(|what| (n + 1, what)))
 }
 
 /// The skill scan of one text file.
@@ -394,5 +470,43 @@ mod tests {
                 (2, NoteKind::Secret)
             ]
         );
+    }
+
+    #[test]
+    fn a_secret_is_known_by_its_look_and_ordinary_words_are_not() {
+        // Made here, so no scanner takes this file's own text for a leak.
+        let body = "a1B2".repeat(10);
+        for (line, what) in [
+            (format!("ghp_{body}"), "a GitHub token"),
+            (format!("key: sk-{body}"), "an API key"),
+            (format!("AIza{body}"), "a Google API key"),
+            (format!("Password: {body}"), "a password"),
+            (format!("\"api_key\" = \"{body}\""), "an API key"),
+            (
+                format!("CLIENT_SECRET={}", "0f".repeat(20)),
+                "a client secret",
+            ),
+            (
+                format!("-----BEGIN {} KEY-----", "PRIVATE"),
+                "a private key",
+            ),
+        ] {
+            assert_eq!(
+                secret(&format!("# Note\n{line}\n")),
+                Some((2, what)),
+                "{line}"
+            );
+        }
+        for line in [
+            "[plan](./task-breakdown-for-the-second-half-of-2026-with-owners.md)",
+            "token: color-background-default-hover",
+            "Password: ask Dana, it's in the shared vault",
+            "api_key: ${SERVICE_API_KEY}",
+            "client_secret: sy://jira-employer/token",
+            "Contraseña y password: está en la bóveda",
+        ] {
+            assert_eq!(secret(line), None, "{line}");
+        }
+        assert_eq!(secret(&format!("AKIA{}EXAMPLE", "IOSFODNN7")), None);
     }
 }

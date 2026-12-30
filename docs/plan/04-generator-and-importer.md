@@ -222,4 +222,4 @@ When the agent finds the same kind of issue more than once, that issue becomes a
 | `moc.py` | Generated views |
 | `mcp_template.py` | The agent bridge, via `workspace_mcp.py` |
 
-`wsx` keeps working as it is until the app reaches parity. Its test runs become part of the measurement corpus.
+`wsx` was archived on 2026-12-30, once the app reached parity ([D293](decisions.md#d293)). Its test runs become part of the measurement corpus.
