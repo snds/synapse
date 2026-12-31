@@ -2004,6 +2004,13 @@
   },
   {
    "root": "repo",
+   "path": "crates/sy-write/src/names.rs",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
    "path": "crates/sy-write/src/provenance/tests.rs",
    "kinds": {
     "mention": 1,
