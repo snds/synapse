@@ -782,6 +782,8 @@ impl Surface {
             let path = f["path"].as_str().unwrap_or("");
             let full = self.plain_path(path)?;
             self.named(path, None)?;
+            // Before `exists`, which says yes to either spelling on a disk that ignores case.
+            no_clash(&self.root, [path])?;
             if full.exists() || changes.iter().any(|c| c.path == path) {
                 return Err(format!(
                     "{path} is already there; change it with edits instead"
@@ -793,7 +795,7 @@ impl Surface {
             }
             changes.push(Change::new(path, Vec::new(), body.as_bytes().to_vec()));
         }
-        no_clash(&self.root, &changes)?;
+        no_clash(&self.root, changes.iter().map(|c| c.path.as_str()))?;
         let proposal = Proposal {
             title,
             why: from_agent(&why, agent),
@@ -890,6 +892,7 @@ impl Surface {
             if to.is_some() {
                 self.named(&dest, Some(rel))?;
             }
+            no_clash(&self.root, [dest.as_str()])?;
             if dest == rel || dest_full.exists() || creates.contains(&dest) {
                 return Err(format!("{dest} is already there"));
             }
@@ -899,7 +902,7 @@ impl Surface {
             removes.push(rel.to_owned());
             creates.push(dest);
         }
-        no_clash(&self.root, &changes)?;
+        no_clash(&self.root, creates.iter().map(String::as_str))?;
         let title = match to {
             Some(t) => format!("Move {} to {t}", removes[0]),
             None if removes.len() == 1 => format!("Retire {}", removes[0]),
@@ -994,9 +997,8 @@ fn text_arg(args: &Value, key: &str, max: usize) -> Result<String, String> {
 
 /// Refuses changes that would leave two names differing only by case, before they are saved for
 /// review. The writer checks again when they are applied.
-fn no_clash(root: &Path, changes: &[Change]) -> Result<(), String> {
-    let writes = changes.iter().filter(|c| !c.removes);
-    match sy_write::names::clash(root, writes.map(|c| c.path.as_str())) {
+fn no_clash<'a>(root: &Path, paths: impl IntoIterator<Item = &'a str>) -> Result<(), String> {
+    match sy_write::names::clash(root, paths) {
         Some((path, there)) => Err(sy_write::names::clash_text(&path, &there)),
         None => Ok(()),
     }

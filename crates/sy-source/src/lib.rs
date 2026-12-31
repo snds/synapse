@@ -608,10 +608,16 @@ fn id_hint(location: &str) -> String {
     let l = ["https://", "ssh://", "file://", "git@"]
         .iter()
         .fold(location, |l, p| l.strip_prefix(p).unwrap_or(l))
-        .trim_end_matches('/')
+        .trim_end_matches(['/', '\\'])
         .trim_end_matches(".git");
-    let parts: Vec<&str> = l.split(['/', ':']).filter(|p| !p.is_empty()).collect();
-    let local = l.starts_with(['/', '.', '~']);
+    // A Windows folder: `C:\skills`, `C:/skills`, or a share (`\\server\skills`).
+    let windows = l.starts_with('\\')
+        || matches!(l.as_bytes(), [d, b':', b'\\' | b'/', ..] if d.is_ascii_alphabetic());
+    let local = windows || l.starts_with(['/', '.', '~']);
+    let parts: Vec<&str> = l
+        .split(|c| matches!(c, '/' | ':') || (local && c == '\\'))
+        .filter(|p| !p.is_empty())
+        .collect();
     let keep = if local { 1 } else { 2 };
     parts[parts.len().saturating_sub(keep)..].join("-")
 }
@@ -637,4 +643,29 @@ pub fn slug(text: &str) -> String {
         out = out.trim_end_matches('-').to_owned();
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::id_hint;
+
+    #[test]
+    fn a_local_folder_goes_by_its_own_name() {
+        for (location, hint) in [
+            ("/home/me/skills", "skills"),
+            ("~/work/skills/", "skills"),
+            (r"C:\Users\me\skills", "skills"),
+            (r"C:\repo\../fixtures\skills", "skills"),
+            ("D:/work/skills", "skills"),
+            (r"\\server\share\skills", "skills"),
+            (
+                "https://github.com/obra/superpowers.git",
+                "obra-superpowers",
+            ),
+            ("git@github.com:obra/superpowers", "obra-superpowers"),
+            ("obra/superpowers", "obra-superpowers"),
+        ] {
+            assert_eq!(id_hint(location), hint, "{location}");
+        }
+    }
 }
