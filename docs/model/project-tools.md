@@ -14,7 +14,11 @@ A workspace can say which projects should ([D295](../plan/decisions.md#d295)).
 | Has no lists, or there is no workspace | The server, from the start |
 
 Opening needs no restart, and works in apps that don't notice a changed tool list.
-Until then nothing of the server runs, and the access process isn't asked.
+A server can have so many tools that their descriptions would fill the chat (Linear has 151, about 500,000 characters).
+Past 20,000 characters, `open_server` answers with one line per tool, and gives any in full when called again with their names (`tools: ["name"]`).
+Those tools then stay off the app's own list, and `use_tool` calls them.
+
+Until a server is opened, nothing of it runs, and the access process isn't asked.
 After that, every rule holds as before: the access process still decides, and still asks you about writes.
 
 ## Where the lists are
