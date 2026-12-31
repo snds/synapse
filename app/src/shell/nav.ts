@@ -28,13 +28,11 @@ export type PlaceItem = {
    * Knowledge. The command menu still lists them and their addresses still open.
    */
   at?: Place;
-  /** The sidebar's name for it when that differs from the place's: Sources is the Library group's row. */
-  navLabel?: string;
 };
 
 /**
  * The places by group, in the sidebar's order (tray design G8, the approved redesign's sidebar):
- * Overview and Graph; the Library group (Sources, then Skills, Harnesses and Tools under it),
+ * Overview and Graph; the Library group (its own page, whose id and address are `sources`, then Skills, Harnesses and Tools under it),
  * Knowledge and Checks; Work; then one item per agent app. The command menu lists every item.
  */
 export const PLACES: { group: string; items: PlaceItem[] }[] = [
@@ -42,9 +40,9 @@ export const PLACES: { group: string; items: PlaceItem[] }[] = [
     { id: "home", label: "Overview", icon: "dashboard" },
     { id: "graph", label: "Graph", icon: "chart--network" },
   ] },
-  // Library: everything that comes from outside. Sources is the overview; the rest are destinations by type.
+  // Library: everything that comes from outside. Its own page lists the sources; the rest are destinations by type.
   { group: "Library", items: [
-    { id: "sources", label: "Sources", navLabel: "Library", icon: "chart--relationship" },
+    { id: "sources", label: "Library", icon: "chart--relationship" },
     { id: "skills", label: "Skills", icon: "skill-level" },
     { id: "harnesses", label: "Harnesses", icon: "flow" },
   ] },

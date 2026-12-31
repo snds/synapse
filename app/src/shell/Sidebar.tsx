@@ -108,7 +108,7 @@ export function Sidebar() {
     return (
       <NavItem
         key={p.id}
-        label={!rail && (count !== undefined || waiting) ? spaced(p.navLabel ?? p.label) : (p.navLabel ?? p.label)}
+        label={!rail && (count !== undefined || waiting) ? spaced(p.label) : p.label}
         icon={p.icon}
         href={hrefTo(ADDRESS[p.id])}
         current={current === p.id}
@@ -124,7 +124,7 @@ export function Sidebar() {
     );
   };
   const places = (group: string, rail: boolean) => shownIn(group).map((p) => item(p, rail));
-  // The Library group: Sources is its row, and its destinations sit under it, open on a Library page
+  // The Library group: the Library page is its row, and its destinations sit under it, open on a Library page
   // and folded elsewhere (the approved sidebar). The person can open or fold it; a Library page opens it again.
   const [libraryOpen, setLibraryOpen] = useState<boolean | null>(null);
   const [first, ...under] = shownIn("Library");

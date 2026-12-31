@@ -304,7 +304,7 @@ export function RulesSection() {
       <More label="Where rules come from">
         <p className="text-sm text-muted-foreground">
           Every agent reads the workspace's AGENTS.md first. An app's own file (CLAUDE.md, a Cursor rule) adds to it and never overrides a wall. To see any
-          other file of the workspace, open the <Link to="/library" className="underline">Library</Link>.
+          other file of the workspace, open the <Link to="/library" className="underline">Knowledge</Link>.
         </p>
       </More>
       <Sheet open={!!open} onOpenChange={(o) => !o && setOpen(null)}>

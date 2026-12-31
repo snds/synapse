@@ -1,4 +1,4 @@
-// The top of the Sources place: its head and its four views as line tabs, the same on every view
+// The top of the Library page: its head and its four views as line tabs, the same on every view
 // (SY-20, SY-23, SY-24, SY-25). A source's own page (SY-22) has a head of its own.
 import { useQuery } from "@tanstack/react-query";
 import { PlaceHead, type PlaceHeadProps } from "@/shared/PlaceHead";
@@ -22,7 +22,7 @@ export function SourcesHead({ overline, title, meta, actions, waiting }: Pick<Pl
       meta={meta}
       actions={actions}
       waiting={waiting}
-      below={<ViewsRow label="Sources' views" views={views} clears={["source", "show", "kind", "overlap", "entry", "inbox", "connect"]} />}
+      below={<ViewsRow label="Library's views" views={views} clears={["source", "show", "kind", "overlap", "entry", "inbox", "connect"]} />}
     />
   );
 }

@@ -42,7 +42,7 @@ export function SourcesList() {
     <AppFrameColumn>
       <div className="flex flex-col gap-6 pb-16">
         <SourcesHead
-          title="Sources"
+          title="Library"
           // On a phone the line would squeeze the title; the views say what the place holds.
           meta={frame.phone ? undefined : "Where your skills, rules and tools come from. Your workspace is first."}
           actions={<Button variant="secondary" onClick={() => connect(true)}>Connect a source</Button>}

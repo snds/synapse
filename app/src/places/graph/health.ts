@@ -1,7 +1,7 @@
 // What the clean-up scan says of one file, in the words the graph's sheet uses. Pure, so `npm test` covers it.
 import type { CleanupScan } from "../../generated/CleanupScan";
 
-const FIX: Record<string, string> = { archive: "Archive or keep it", combine: "Combine them", move: "Move it", trim: "Move its history", relink: "Fix the link", sources: "Open Sources" };
+const FIX: Record<string, string> = { archive: "Archive or keep it", combine: "Combine them", move: "Move it", trim: "Move its history", relink: "Fix the link", sources: "Open Library" };
 
 export function nodeCleanup(scan: CleanupScan | undefined, path: string): { group: string; title: string; fix: string } | undefined {
   const f = scan?.findings.find((x) => x.path === path && !x.kept);

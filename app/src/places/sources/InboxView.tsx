@@ -88,7 +88,7 @@ export function InboxView() {
   return (
     <AppFrameColumn>
       <div className="flex flex-col gap-6 pb-16">
-        <SourcesHead overline="Sources · listener" title="Listener inbox" meta="What changed in the sources you watch." waiting={false} />
+        <SourcesHead overline="Library · listener" title="Listener inbox" meta="What changed in the sources you watch." waiting={false} />
         <ListRead name="Inbox" loadingLabel="Reading the inbox" read={q} empty={entries.length === 0} emptyWords={{ title: "Nothing new." }} failedTitle="Couldn't read the inbox">
           <AppFrameInset>
             <div className="flex flex-col gap-6">

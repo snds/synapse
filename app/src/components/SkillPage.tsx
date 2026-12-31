@@ -67,7 +67,7 @@ export function SkillPage() {
         )}
         {skill && (
           <Link to="/library" search={{ file: skill.path }} className={cn(buttonVariants({ variant: "outline" }))}>
-            <Icon name="edit" /> Open in Library
+            <Icon name="edit" /> Open in Knowledge
           </Link>
         )}
         {SOURCE === "sample" && <SampleTag />}

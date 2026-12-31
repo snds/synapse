@@ -48,7 +48,7 @@ export function ConnectDialog({ rows, onClose }: { rows: SourceRow[]; onClose: (
         if (!next) onClose();
       }}
       size="compose"
-      overline="Sources · connect"
+      overline="Library · connect"
       title="Connect a source"
       footer={
         <>
