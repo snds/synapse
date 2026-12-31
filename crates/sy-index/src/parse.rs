@@ -367,11 +367,13 @@ fn field_edges(fm: &Value, node_type: Option<NodeType>) -> Vec<FieldEdge> {
             ("governed_by", EdgeKind::GovernedBy),
             ("defers_to", EdgeKind::DefersTo),
         ] {
-            add(kind, key, fm.get(key));
+            let in_metadata = fm.get("metadata").and_then(|m| m.get(key));
+            let names_skills = |v: &&Value| key != "hub" || !is_flag(v);
+            add(kind, key, fm.get(key).filter(names_skills));
             add(
                 kind,
                 &format!("metadata.{key}"),
-                fm.get("metadata").and_then(|m| m.get(key)),
+                in_metadata.filter(names_skills),
             );
         }
     } else {
@@ -395,6 +397,15 @@ fn field_edges(fm: &Value, node_type: Option<NodeType>) -> Vec<FieldEdge> {
         add(EdgeKind::BelongsTo, key, fm.get(key));
     }
     out
+}
+
+/// `hub: "true"` says the skill is itself a hub; it doesn't name a parent skill. YAML `true` is
+/// already no target, but `metadata` values are text, so the flag arrives as a string.
+fn is_flag(v: &Value) -> bool {
+    v.as_str().is_some_and(|s| {
+        let s = s.trim();
+        s.eq_ignore_ascii_case("true") || s.eq_ignore_ascii_case("false")
+    })
 }
 
 fn targets(v: Option<&Value>) -> Vec<String> {
@@ -553,6 +564,26 @@ mod tests {
                 (EdgeKind::Related, "a11y-visual"),
                 (EdgeKind::Uses, "computer-vision"),
             ]
+        );
+    }
+
+    #[test]
+    fn a_hub_flag_is_not_a_parent_skill() {
+        let hubs = |fm: &str| -> Vec<String> {
+            parse("03-skills/x/SKILL.md", fm.as_bytes(), Some(NodeType::Skill))
+                .edges
+                .into_iter()
+                .filter(|e| e.kind == EdgeKind::Hub)
+                .map(|e| e.target)
+                .collect()
+        };
+        for flag in ["\"true\"", "\"false\"", "\"True\"", "true"] {
+            assert!(hubs(&format!("---\nname: x\nhub: {flag}\n---\n")).is_empty());
+            assert!(hubs(&format!("---\nname: x\nmetadata:\n  hub: {flag}\n---\n")).is_empty());
+        }
+        assert_eq!(
+            hubs("---\nname: x\nmetadata:\n  hub: \"lead-ui-designer\"\n---\n"),
+            ["lead-ui-designer"]
         );
     }
 

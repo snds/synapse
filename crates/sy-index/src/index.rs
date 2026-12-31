@@ -17,8 +17,9 @@ use crate::dialect::Dialect;
 use crate::links::{Names, Resolved};
 use crate::parse::{self, Frontmatter};
 
-/// Bumped when the table layout changes; an older index is dropped and rebuilt (it's a cache).
-const SCHEMA_VERSION: &str = "3";
+/// Bumped when the table layout changes, or when a file is read into different rows (an unchanged
+/// file keeps the edges it was given); an older index is dropped and rebuilt (it's a cache).
+const SCHEMA_VERSION: &str = "4";
 
 #[derive(Debug)]
 pub enum Error {
