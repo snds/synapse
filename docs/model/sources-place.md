@@ -1,6 +1,6 @@
 # The Sources place
 
-The Sources place is where a person sees every source and decides what agents load from it.
+The Sources place, named Library in the app, is where a person sees every source and decides what agents load from it.
 It is Stage L item L2.9 (D247), screens SY-20 to SY-26.
 The screens are in `app/src/places/sources/`; the service's half is `crates/sy-service/src/sources.rs`.
 

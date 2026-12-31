@@ -735,7 +735,7 @@ export function NodeDetails({ node, data, onSelect, typeIndex, onClose }: { node
       actions={
         node && (
           <Link to="/library" search={{ file: node.path }} className={cn(buttonVariants({ variant: "outline" }))}>
-            <Icon name="edit" /> Open in the Library
+            <Icon name="edit" /> Open in Knowledge
           </Link>
         )
       }

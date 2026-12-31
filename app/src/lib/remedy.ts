@@ -131,17 +131,27 @@ const CHECK_TITLE: Record<string, string> = {
   "tools.manifest-honesty": "A tool's manifest that says more than it does",
   "facts.drift": "Facts that drifted from their home",
   "facts.view-current": "Views that are out of date",
-  "frontmatter.portable": "Frontmatter values YAML readers read differently",
   "walls.persona-content": "Employer specifics in personal files",
   "coverage.should-move": "Projects that belong in the Projects folder",
   "editors.changed": "Files editors changed on their own",
   "identity.present": "Nodes without a permanent ID",
 };
 
+/**
+ * What kind of file frontmatter sits in, when a group's files are all one kind: "Skill frontmatter
+ * has incorrect formatting" (Sean, 2026-12-30). The check reads every note, so a mixed group names none.
+ */
+function frontmatterTitle(paths: string[]): string {
+  const all = (kind: RegExp) => paths.length > 0 && paths.every((p) => kind.test(p));
+  const whose = all(/(^|\/)SKILL\.md$/i) ? "Skill frontmatter" : all(/^(\d+-)?projects\//i) ? "Project frontmatter" : "Frontmatter";
+  return `${whose} has incorrect formatting`;
+}
+
 /** A group's heading: the check in words, or its one issue's summary. */
 export function groupTitle(g: CheckGroup<Issue>): string {
   // An editor's changes are named by the editor, when there's one.
   if (g.check === "editors.changed" && g.issues.length === 1) return g.issues[0].summary.split(";")[0];
+  if (g.check === "frontmatter.portable") return frontmatterTitle(g.issues.flatMap((i) => i.nodes));
   return CHECK_TITLE[g.check] ?? (g.issues.length === 1 ? g.issues[0].summary : g.check);
 }
 
@@ -167,7 +177,7 @@ export function planOf(e: { asks: { path: string; issues: { check: string; fix: 
       return {
         check,
         files: g.files,
-        what: known ? known.what(g.files.length) : `${groupTitle({ check, issues: [], files: g.files.length, worst: "info" })} (${counted(g.files.length, "file")})`,
+        what: known ? known.what(g.files.length) : `${check === "frontmatter.portable" ? frontmatterTitle(g.files) : groupTitle({ check, issues: [], files: g.files.length, worst: "info" })} (${counted(g.files.length, "file")})`,
         change: g.change,
       };
     })

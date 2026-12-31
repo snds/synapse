@@ -68,7 +68,7 @@ export default [
   // The list in its groups, with the first row's detail beside it on a desktop (Mobile / 03, Desktop / 03).
   { name: "Health: issues", route: "/health", sean: sean("list", { drawn: BOTH }) },
   // One check open: beside the list on a desktop, a pushed screen below that.
-  { name: "Health: an issue's sheet", route: issue("frontmatter.portable:07-projects/18-bootstrap-generator/SPEC.md"), open: until(detailTitled("Frontmatter values YAML readers read differently")) },
+  { name: "Health: an issue's sheet", route: issue("frontmatter.portable:07-projects/18-bootstrap-generator/SPEC.md"), open: until(detailTitled("Project frontmatter has incorrect formatting")) },
   // A check an agent can fix, as the drawn detail has it: the facts, the suggested fix, "Fix with Claude Code" (Mobile / 04, Desktop / 03).
   { name: "Checks: a check open", route: "/health?check=facts.markers", open: until(detailTitled("Line 12: a fact marker that doesn't close.")), sean: sean("detail", { drawn: BOTH }) },
   // The editor guard: one editor's changes with its answers, then two editors, each with its own.

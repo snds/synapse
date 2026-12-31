@@ -14,7 +14,7 @@ const nothing = () => {};
  * A doc an ask refers to, opened beside the checklist (plan 14 §12.5, A6.2), at the standard width
  * so the checklist stays readable next to it: rendered as the
  * Library renders it, read-only, scrolled to the heading or `<a name>` the link names, with that
- * line marked. A missing anchor opens at the top and says so. "Open in Library" goes to the full
+ * line marked. A missing anchor opens at the top and says so. "Open in Knowledge" goes to the full
  * page, at the same place.
  */
 export function DocSheet({ project, reference, onClose }: { project: string; reference: string | null; onClose: () => void }) {
@@ -38,7 +38,7 @@ export function DocSheet({ project, reference, onClose }: { project: string; ref
       actions={
         d?.place === "workspace" && (
           <Link to="/library" search={{ file: d.file, item: d.anchor && !missing ? d.anchor : undefined }} className={cn(buttonVariants({ variant: "outline" }))}>
-            <Icon name="launch" /> Open in Library
+            <Icon name="launch" /> Open in Knowledge
           </Link>
         )
       }

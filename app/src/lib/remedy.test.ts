@@ -38,6 +38,10 @@ test("issues group by remedy in order, then by check, worst and largest first", 
   assert.deepEqual(r.map((x) => [x.remedy, x.count]), [["automatic", 1], ["agent", 2], ["decision", 2]]);
   assert.deepEqual(r[2].groups.map((g) => [g.check, g.worst, g.files]), [["walls.persona-content", "critical", 56], ["coverage.should-move", "medium", 1]]);
   assert.equal(groupTitle(r[1].groups[0]), "Skill descriptions over the length limit");
+  const portable = (...nodes: string[]) => groupTitle({ check: "frontmatter.portable", issues: nodes.map((n) => issue("frontmatter.portable", "mechanical", { nodes: [n] })), files: nodes.length, worst: "medium" });
+  assert.equal(portable("03-skills/a/SKILL.md", "03-skills/b/SKILL.md"), "Skill frontmatter has incorrect formatting");
+  assert.equal(portable("07-projects/18-x/SPEC.md"), "Project frontmatter has incorrect formatting");
+  assert.equal(portable("03-skills/a/SKILL.md", "08-knowledge/n.md"), "Frontmatter has incorrect formatting");
   assert.equal(groupTitle({ check: "x.y", issues: [issue("x.y", "edit", { summary: "One thing." })], files: 1, worst: "high" }), "One thing.");
 });
 

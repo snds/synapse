@@ -179,7 +179,7 @@ export function OverlapsView() {
     <AppFrameColumn>
       <div className="flex flex-col gap-6 pb-16">
         <SourcesHead
-          overline={open ? `Sources · overlaps · ${n} of ${clusters.length}` : "Sources · overlaps"}
+          overline={open ? `Library · overlaps · ${n} of ${clusters.length}` : "Library · overlaps"}
           title={open ? clusterTitle(open.overlap) : "Overlaps"}
           meta={a?.at ? <>Ranked by your order, then by evidence. <ClockTime at={a.at} prefix="Found" /></> : "Ranked by your order, then by evidence."}
           actions={<Button variant="secondary" loading={run.isPending} onClick={() => run.mutate()}>Find overlaps</Button>}
