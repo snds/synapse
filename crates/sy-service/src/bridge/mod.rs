@@ -238,9 +238,13 @@ impl Scope {
         if let Some(i) = &self.item {
             let p = Path::new(i);
             if i.is_empty()
-                || p.is_absolute()
-                || p.components()
-                    .any(|c| matches!(c, std::path::Component::ParentDir))
+                // Not `is_absolute`: on Windows that needs a drive, so `/etc` would pass.
+                || p.components().any(|c| {
+                    !matches!(
+                        c,
+                        std::path::Component::Normal(_) | std::path::Component::CurDir
+                    )
+                })
                 || i.contains(['\n', '\r'])
             {
                 return Err(format!("{i:?} isn't a path inside the workspace"));

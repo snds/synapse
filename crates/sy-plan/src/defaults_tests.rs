@@ -66,7 +66,7 @@ fn the_manifest_matches_the_template_files() {
                     .strip_prefix(&root)
                     .unwrap()
                     .to_string_lossy()
-                    .into_owned();
+                    .replace('\\', "/");
                 if !matches!(rel.as_str(), "defaults.json" | "README.md" | "LICENSE") {
                     on_disk.insert(rel);
                 }
