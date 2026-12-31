@@ -206,7 +206,7 @@ mod tests {
         assert_eq!(
             of(
                 "search",
-                "Search chat, cloud storage, or a project tracker."
+                "Looks across chat, cloud storage, or a project tracker."
             ),
             ["the search skill"]
         );
