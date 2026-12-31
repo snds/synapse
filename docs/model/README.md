@@ -32,6 +32,7 @@ The exact definition of a workspace: node types, files, fields, edges, values, f
 | [skill-notes.md](skill-notes.md) | How a skill copied from a library fits the person: a note of theirs beside it, how it is drafted, where agents read it, and why the skill itself never changes (D291). |
 | [dialects.md](dialects.md) | The dialect layer: how the engine recognises a workspace's shape and types its files. The four built-in dialects are `dialects/*.dialect.json`. |
 | [session-start.md](session-start.md) | The contract section in `AGENTS.md` and the session-start notice block: generated from `session-rule` and `notice` records, within 300 tokens (Stage L L0.5). |
+| [project-tools.md](project-tools.md) | Which chats start with the servers Synapse places in agent apps: the workspace's lists, and the two tools that open one mid-chat (D295). |
 | [hub.md](hub.md) | The hub (`sy-hub`, Stage L L5.1): the registry's live state in SQLite, the git ledger of what happened, and how `sy-session` became `sy-hub`. |
 | [session-rules.md](session-rules.md) | Session rules over their life: where the records live, the ledger row each is judged by, and how review retires or renews them (Stage L L3.8). |
 | [logwatch.md](logwatch.md) | Log watching (`sy_hub::logwatch`, Stage L L5.3): how the hub sees sessions from apps' session logs, keeping only who, where and when. |
