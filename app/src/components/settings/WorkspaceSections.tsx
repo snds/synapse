@@ -457,7 +457,7 @@ export function UpkeepSection() {
           control={<Later why={off}><Switch aria-label="Every night" disabled={!u || (!!off && !u.automatic)} checked={u?.automatic ?? false} onCheckedChange={(on: boolean) => change({ automatic: on })} /></Later>}>
           {ends && (
             <div className="flex flex-col items-start gap-2">
-              <p className="text-sm text-warning-text">Synapse doesn't start when you sign in, so a restart stops this.</p>
+              <p className="text-sm text-warning-text">This stops after a restart, until you open the app.</p>
               <Button variant="outline" disabled={start.isPending} onClick={() => start.mutate()}>Start when I sign in</Button>
             </div>
           )}

@@ -201,11 +201,6 @@
   },
   {
    "root": "repo",
-   "path": "app/src/components/settings/WorkspaceSections.tsx",
-   "kinds": {}
-  },
-  {
-   "root": "repo",
    "path": "app/src/contrast-exceptions.json",
    "kinds": {
     "mention": 9
