@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 
 mod cleanup_cli;
 mod holding_cli;
+mod standby;
+mod tool_lists;
 use std::process::ExitCode;
 
 const USAGE: &str = "\
@@ -37,7 +39,9 @@ Commands:
                         finding or section one covers is listed as accepted, not raised again
   health mcp <workspace> [--dialect <name>] [--db <file>]
                         Health's MCP server for a connected agent (D194), on stdio:
-                        health_issues, health_issue and health_submit_fix. A fix handed back is
+                        health_issues, health_issue and health_submit_fix. In a project the
+                        workspace's tool lists leave it out of, it waits until an agent opens
+                        it (D295; so does mcp <service>). A fix handed back is
                         checked (the issue gone, nothing serious added, no trigger added) and saved
                         for review; nothing is written to the workspace
   health prompt <workspace> <id>
@@ -868,35 +872,43 @@ fn health(args: &[String]) -> (u8, String) {
         );
     };
     let rootp = std::path::Path::new(root);
-    // The workspace's own dialect unless one is named, as the app picks it.
-    let mut with_dialect = rest.to_vec();
-    if flag(rest, "--dialect").is_none() && flag(rest, "--layout").is_none() {
-        with_dialect.extend([
-            "--dialect".to_owned(),
-            sy_plan::dialect::detect(rootp).dialect,
-        ]);
+    if sub == Some("mcp") {
+        use std::io::IsTerminal;
+        let name = sy_access::surfaces::name(sy_access::surfaces::HEALTH);
+        // A person at a terminal gets the server itself, as before.
+        let start = if std::io::stdin().is_terminal() {
+            tool_lists::Start::Now
+        } else {
+            tool_lists::decide(&name, &[rootp.to_path_buf()], &tool_lists::chat_folders())
+        };
+        let tool_lists::Start::Wait(about) = start else {
+            return match health_mcp(rest, std::io::stdin().lock(), std::io::stdout().lock()) {
+                Ok(()) => (0, String::new()),
+                Err(e) => e,
+            };
+        };
+        let rest = rest.to_vec();
+        standby::serve(
+            &name,
+            about
+                .as_deref()
+                .unwrap_or("Workspace health: its open issues, and fixes handed back for review."),
+            standby::stdin_lines(),
+            std::io::stdout().lock(),
+            std::sync::Arc::new(move |app, out| {
+                let input = std::io::BufReader::new(standby::Input::new(app));
+                health_mcp(&rest, input, out).map_err(|(_, e)| e)
+            }),
+        );
+        return (0, String::new());
     }
-    let (ix, db) = match open_index("health", &with_dialect) {
+    let (ix, db, _) = match health_index(rest, rootp) {
         Ok(x) => x,
         Err(e) => return e,
     };
     let layout = ix.layout().clone();
     drop(ix);
-    let store = sy_write::store::Store::at(&db.with_extension("proposals"));
     match sub {
-        Some("mcp") => {
-            let server = sy_plan::handoff::HealthMcp {
-                root: rootp,
-                layout: &layout,
-                db: &db,
-                store: &store,
-                now,
-            };
-            match server.serve(std::io::stdin().lock(), std::io::stdout().lock()) {
-                Ok(()) => (0, String::new()),
-                Err(e) => (1, format!("sy health mcp: {e}")),
-            }
-        }
         Some("prompt") => {
             let Some(id) = pos.get(1) else {
                 return (
@@ -925,6 +937,46 @@ fn health(args: &[String]) -> (u8, String) {
             "sy health: mcp <workspace> or prompt <workspace> <id>. Run 'sy --help'.".to_owned(),
         ),
     }
+}
+
+/// The workspace's index, in its own dialect unless one is named, as the app picks it; and where
+/// Health's proposals are kept.
+fn health_index(
+    args: &[String],
+    root: &std::path::Path,
+) -> Result<(sy_index::Index, std::path::PathBuf, sy_write::store::Store), (u8, String)> {
+    let mut with_dialect = args.to_vec();
+    if flag(args, "--dialect").is_none() && flag(args, "--layout").is_none() {
+        with_dialect.extend([
+            "--dialect".to_owned(),
+            sy_plan::dialect::detect(root).dialect,
+        ]);
+    }
+    let (ix, db) = open_index("health", &with_dialect)?;
+    let store = sy_write::store::Store::at(&db.with_extension("proposals"));
+    Ok((ix, db, store))
+}
+
+/// Health's MCP server on `input` and `output`, for the workspace `args` starts with.
+fn health_mcp(
+    args: &[String],
+    input: impl std::io::BufRead,
+    output: impl std::io::Write,
+) -> Result<(), (u8, String)> {
+    let pos = positionals(args, &["--dialect", "--db", "--layout"]);
+    let root = std::path::Path::new(pos.first().map_or("", |r| r.as_ref()));
+    let (ix, db, store) = health_index(args, root)?;
+    let layout = ix.layout().clone();
+    drop(ix);
+    sy_plan::handoff::HealthMcp {
+        root,
+        layout: &layout,
+        db: &db,
+        store: &store,
+        now,
+    }
+    .serve(input, output)
+    .map_err(|e| (1, format!("sy health mcp: {e}")))
 }
 
 /// The checks' report, with the tools' runs when `--tools` is given.
@@ -11549,6 +11601,50 @@ fn mcp_relay(args: &[String]) -> (u8, String) {
                 }
             }
         }
+        // One session of the relay, on the app's lines. Returns whether it was ever open.
+        let (svc, d) = (service.clone(), data.clone());
+        let session = move |mut first: Option<sy_access::client::Client>,
+                            app: std::sync::mpsc::Receiver<String>,
+                            out: &mut dyn std::io::Write| {
+            sy_access::relay::serve(sy_access::relay::Serve {
+                service: &svc,
+                open: Box::new(|| match first.take() {
+                    Some(c) => Ok(c.into()),
+                    None => {
+                        sy_access::relay::open(&d, &svc, &remotes, &cwd, &surface).map(Into::into)
+                    }
+                }),
+                app,
+                out,
+                cache: sy_access::relay::ToolCache::beside(&d, &svc),
+                backoff: sy_access::relay::backoff,
+                note: Box::new(|l: &str| eprintln!("{l}")),
+            })
+        };
+        if !std::io::stdin().is_terminal() {
+            // A chat whose project doesn't list this server gets it when it asks (D295).
+            let known: Vec<std::path::PathBuf> = sy_access::workspaces::load(&data)
+                .unwrap_or_default()
+                .into_iter()
+                .map(|w| w.path)
+                .collect();
+            let name = sy_access::surfaces::name(service);
+            if let tool_lists::Start::Wait(about) =
+                tool_lists::decide(&name, &known, &tool_lists::chat_folders())
+            {
+                standby::serve(
+                    &name,
+                    &about.unwrap_or_else(|| format!("The {service} account Synapse connects.")),
+                    standby::stdin_lines(),
+                    std::io::stdout().lock(),
+                    std::sync::Arc::new(move |app, mut out| {
+                        session(None, app, &mut out);
+                        Ok(())
+                    }),
+                );
+                return (0, String::new());
+            }
+        }
         let (tx, app) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             for line in std::io::stdin().lock().lines().map_while(Result::ok) {
@@ -11557,19 +11653,7 @@ fn mcp_relay(args: &[String]) -> (u8, String) {
                 }
             }
         });
-        let (svc, d) = (service.clone(), data.clone());
-        let opened = sy_access::relay::serve(sy_access::relay::Serve {
-            service,
-            open: Box::new(move || match first.take() {
-                Some(c) => Ok(c.into()),
-                None => sy_access::relay::open(&d, &svc, &remotes, &cwd, &surface).map(Into::into),
-            }),
-            app,
-            out: std::io::stdout().lock(),
-            cache: sy_access::relay::ToolCache::beside(&data, service),
-            backoff: sy_access::relay::backoff,
-            note: Box::new(|l: &str| eprintln!("{l}")),
-        });
+        let opened = session(first, app, &mut std::io::stdout().lock());
         // Never opened in the whole session is still a refusal.
         (u8::from(!opened), String::new())
     }
