@@ -1,0 +1,80 @@
+{
+  "id": "filing-rules",
+  "version": "1.0.0",
+  "updated": "2026-12-31",
+  "title": "Filing rules",
+  "summary": "When an agent finds work it can't just do, it files the work where that work lives, and it can always tell whether it's done. The same rules say where context and memories go. They hold for any agent, from any provider.",
+  "files": {
+    "rules": "filing-rules.json",
+    "for_people": "filing-rules.md",
+    "cases": "filing-cases.jsonl",
+    "tool": "filing-check.py"
+  },
+  "work": {
+    "line": "Work goes to: <tracker>[, <team>[, <project>]]",
+    "line_example": "Work goes to: Linear, ENG",
+    "line_note": "Each project says where its work goes in one line of its notes. A project with no line names no tracker.",
+    "routes": [
+      {"id": "tracker", "when": "The project names a tracker", "goes_to": "That tracker: Linear, Jira, GitHub issues, or any other"},
+      {"id": "repo_issues", "when": "The project names none, but has a repo", "goes_to": "The repo's GitHub issues, or its host's own issue list"},
+      {"id": "backlog_file", "when": "The project has neither", "goes_to": "A backlog file in the project's workspace folder"},
+      {"id": "workspace_backlog", "when": "The work isn't about a project", "goes_to": "The workspace's own backlog"}
+    ]
+  },
+  "records": {
+    "intro": "These aren't work, so they never go to a tracker. The workspace's settings say which folder each one uses.",
+    "kinds": [
+      {"id": "project_state", "what": "Where a project stands and what comes next", "goes_to": "The project's state file", "how": "Rewrite it in place, so nothing in it is out of date"},
+      {"id": "session", "what": "What happened in one session", "goes_to": "The session log", "how": "One entry per session"},
+      {"id": "fact", "what": "A lasting fact that isn't about one project", "goes_to": "Memory", "how": "One fact per file, listed in the memory index"},
+      {"id": "decision", "what": "Why a choice was made", "goes_to": "Memory, marked as a decision", "how": "Say who decided, and when"},
+      {"id": "preference", "what": "How the person wants things done", "goes_to": "Preferences", "how": "Only when the person says so"},
+      {"id": "lesson", "what": "What real work taught about a subject", "goes_to": "Knowledge, under that subject", "how": "Add to the entry for the subject before starting a new one"}
+    ]
+  },
+  "item": {
+    "fields": [
+      {"id": "title", "label": "Title", "what": "What to do"},
+      {"id": "now", "label": "Now", "what": "What is true now"},
+      {"id": "done_when", "label": "Done when", "what": "What done looks like"},
+      {"id": "proof", "label": "Proof", "what": "A link that shows the need"}
+    ],
+    "note": "In a tracker, write these as plain sentences and follow the workspace's own ticket rule if it has one."
+  },
+  "done": [
+    {"id": "one_status", "title": "One place holds the status", "text": "It is wherever the item was filed. When you file an item, add its title and link to the project's notes, or to the workspace's notes if it isn't about a project. The notes never say its status."},
+    {"id": "look_first", "title": "Every agent looks there first", "text": "When it starts on a project, it opens each link and takes what's finished off the notes, whoever filed it."},
+    {"id": "needs_proof", "title": "Done needs proof", "text": "The item is closed, with a link to the result in a field, a comment, or a linked change. In a backlog file, that is a ticked box with a date and the link."},
+    {"id": "cant_tell", "title": "If it can't open the place, it says \"Can't tell\"", "text": "It never assumes done."}
+  ],
+  "statuses": [
+    {"id": "open", "says": "Open", "when": "The place opens, and the item isn't closed"},
+    {"id": "finished", "says": "Finished", "when": "The place opens, and the item is closed with a link to the result"},
+    {"id": "needs_proof", "says": "Closed, no proof", "when": "The place opens, and the item is closed with no link to the result"},
+    {"id": "cant_tell", "says": "Can't tell", "when": "The place doesn't open"}
+  ],
+  "limits": [
+    {"id": "owner_tracker", "text": "Work that belongs to an employer or a client goes only to their tracker, or their repo's issues. If neither is known, ask the person."},
+    {"id": "public_repo", "text": "A public repo never gets private details. If you can't tell whether a repo is public, treat it as public."}
+  ],
+  "backlog_file": {
+    "name": "BACKLOG.md",
+    "note": "One list item per piece of work. A ticked item has a Done line: the date as YYYY-MM-DD, then the link to the result.",
+    "example": [
+      "- [ ] Make the export button work in Safari",
+      "  - Now: Clicking Export does nothing in Safari.",
+      "  - Done when: Clicking Export downloads the file in Safari.",
+      "  - Proof: https://example.com/report/12",
+      "- [x] Rename the Settings page to Preferences",
+      "  - Now: The menu says Preferences and the page says Settings.",
+      "  - Done when: Both say Preferences.",
+      "  - Proof: https://example.com/report/9",
+      "  - Done: 2026-01-15, https://example.com/change/31"
+    ]
+  },
+  "settings": [
+    {"key": "workspace_work", "what": "Where work that isn't about a project goes, written like a project's line. Leave it out to use a backlog file at the top of the workspace."},
+    {"key": "notes_files", "what": "The files in a project's folder that may hold its \"Work goes to\" line, in the order to look"},
+    {"key": "homes", "what": "The folder or file each kind of record uses in this workspace"}
+  ]
+}

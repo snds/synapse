@@ -58,7 +58,9 @@ pub struct Problem {
 
 /// The single notes a project's work list and asks carry (`sy-session`'s `work` and `asks`): not
 /// regions, and not grammar problems.
-pub const NOTES: [&str; 4] = ["goal", "item", "ask", "asks"];
+/// `begin` and `end` hold a block the app keeps in an instructions file (the session rules, the
+/// pointer to the filing rules); what writes each one checks it.
+pub const NOTES: [&str; 6] = ["goal", "item", "ask", "asks", "begin", "end"];
 
 /// The views the engine renders into a baton itself (`sy-session`'s next items and open asks), which
 /// `views.json` doesn't define.
@@ -312,6 +314,13 @@ mod tests {
     #[test]
     fn a_work_list_and_its_asks_are_not_problems() {
         let t = "## Goal: ship <!-- sy:goal id=g-ship -->\n- [ ] a <a name=\"i-a\"></a> <!-- sy:item id=i-a -->\n<!-- sy:asks decisions=\"checkout:d.md\" -->\n- [ ] q\n  <!-- sy:ask id=a-q kind=decide who=sean since=2026-11-01\n       options=\"one | two\" -->\n";
+        let (r, p) = scan(t);
+        assert!(r.is_empty() && p.is_empty(), "{r:?} {p:?}");
+    }
+
+    #[test]
+    fn a_block_the_app_keeps_is_not_a_problem() {
+        let t = "<!-- sy:begin contract sha256:0 (generated) -->\n- a\n<!-- sy:end contract -->\n";
         let (r, p) = scan(t);
         assert!(r.is_empty() && p.is_empty(), "{r:?} {p:?}");
     }

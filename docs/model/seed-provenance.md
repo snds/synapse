@@ -27,6 +27,7 @@ These are the only two origins 18a §5 allows.
 ```
 
 The record lists only what came from a default or the catalog.
+The filing rules aren't in it: they keep a record of their own, `.sy/rules/filing/installed.json` ([filing-rules.md](filing-rules.md)).
 Create's own scaffolding (the front page, preferences, batons) isn't in it.
 Neither are the person's own skill outlines and notes, written from their own answers.
 Nothing adds to the record later, so a file the person writes after Create is theirs and never checked.

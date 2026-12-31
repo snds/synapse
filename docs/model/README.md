@@ -30,6 +30,7 @@ The exact definition of a workspace: node types, files, fields, edges, values, f
 | [research.md](research.md) | Research my public work: only the links the person gives, read-only within a budget and robots.txt, findings in Synapse's words with their sources, fenced from the agent, kept or rejected before they shape the setup (Stage L L6.3; D265). |
 | [preview-write.md](preview-write.md) | Preview and write: each catalog item read at its pin, every file grouped with its origin and licence, items dropped before writing, the one-step write, and what to connect when L6.8 lands (Stage L L6.7). |
 | [skill-notes.md](skill-notes.md) | How a skill copied from a library fits the person: a note of theirs beside it, how it is drafted, where agents read it, and why the skill itself never changes (D291). |
+| [filing-rules.md](filing-rules.md) | The filing rules: where agents file work and keep context and memories. The pinned copy, what a workspace gets, when nothing is added, and taking it out (D297). |
 | [dialects.md](dialects.md) | The dialect layer: how the engine recognises a workspace's shape and types its files. The four built-in dialects are `dialects/*.dialect.json`. |
 | [session-start.md](session-start.md) | The contract section in `AGENTS.md` and the session-start notice block: generated from `session-rule` and `notice` records, within 300 tokens (Stage L L0.5). |
 | [project-tools.md](project-tools.md) | Which chats start with the servers Synapse places in agent apps: the workspace's lists, and the two tools that open one mid-chat (D295). |

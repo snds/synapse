@@ -792,6 +792,36 @@ fn tray_loop(
                     }
                 });
             }
+            // The filing rules: a workspace opened here that has none is offered them once, and a
+            // newer version once, as a proposal to review. Nothing is written.
+            if let Some(store) = shared.store.clone() {
+                let (ix, api, shared) = (ix.clone(), api.clone(), shared.clone());
+                std::thread::spawn(move || {
+                    std::thread::sleep(sy_service::filing::FIRST);
+                    while sy_service::pause::active() {
+                        std::thread::sleep(sy_service::pause::RECHECK);
+                    }
+                    let Ok(root) = ix.lock().map(|i| i.root().to_path_buf()) else {
+                        return;
+                    };
+                    let created =
+                        chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
+                    match sy_service::filing::offer(&root, &store, &created) {
+                        Ok(Some(saved)) => {
+                            let files: Vec<&str> =
+                                saved.changes.iter().map(|c| c.path.as_str()).collect();
+                            let data = serde_json::json!({"id": saved.id, "title": saved.title,
+                                "files": files});
+                            notify(&shared, "proposal", &data);
+                            if let Some(api) = &api {
+                                api.broadcast("proposal", shared.event_data("proposal", data));
+                            }
+                        }
+                        Ok(None) => {}
+                        Err(e) => eprintln!("sy-service: filing rules: {e}"),
+                    }
+                });
+            }
             // The routing suite, nightly (D134, D276): the full suite, directions too, soon after
             // start and then once a day. Its gate failures join Health's issues; nothing is written.
             {

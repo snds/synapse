@@ -185,6 +185,10 @@ pub fn retyped_span(line: &str) -> Option<(usize, usize)> {
 }
 
 fn skipped(path: &str) -> bool {
+    // The app's own copy: a fix there would read as a hand edit.
+    if path.starts_with(sy_model::layout::APP_RULES) {
+        return true;
+    }
     let mut parts: Vec<&str> = path.split('/').collect();
     parts.pop();
     parts.iter().any(|p| SKIP_DIRS.contains(p))
