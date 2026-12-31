@@ -41,6 +41,7 @@ fn a_relative_location_is_read_from_the_workspace() {
     assert_eq!(l.items.len(), 3);
 }
 
+#[cfg(unix)]
 #[test]
 fn an_item_holding_a_symlink_is_left_out_and_named() {
     let t = tempfile::tempdir().unwrap();
@@ -85,9 +86,12 @@ fn a_sources_harnesses_are_listed_and_read_in_place() {
     std::fs::write(dir.join("harnesses/spec.review.json"), "{}").unwrap();
     let changed = sy_source::read_listed(&s, &h.path, h.hash.as_deref(), &cx).unwrap_err();
     assert!(changed.contains("list it again"), "{changed}");
-    std::os::unix::fs::symlink("/etc/hosts", dir.join("harnesses/hosts.json")).unwrap();
-    let linked = sy_source::read_listed(&s, "harnesses/hosts.json", None, &cx).unwrap_err();
-    assert!(linked.contains("symlink"), "{linked}");
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink("/etc/hosts", dir.join("harnesses/hosts.json")).unwrap();
+        let linked = sy_source::read_listed(&s, "harnesses/hosts.json", None, &cx).unwrap_err();
+        assert!(linked.contains("symlink"), "{linked}");
+    }
 }
 
 #[test]

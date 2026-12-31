@@ -396,7 +396,8 @@ fn new_files_are_named_in_lowercase_and_never_clash() {
     let mv = |to: &str| gated(json!({"paths": ["notes/Step-B1.md"], "to": to, "why": "w"}));
     let why = refused(s, "propose_retire", mv("notes/Step-B2.md"));
     assert!(why.contains("Use notes/step-b2.md"), "{why}");
-    refused(s, "propose_retire", mv("notes/step-b1.md"));
+    let why = refused(s, "propose_retire", mv("notes/step-b1.md"));
+    assert!(why.contains("differ only by"), "{why}");
     assert!(
         asked.lock().unwrap().is_empty(),
         "refused before anyone is asked"
