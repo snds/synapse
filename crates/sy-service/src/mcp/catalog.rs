@@ -189,7 +189,7 @@ pub fn specs() -> Vec<Spec> {
                 "title": s("a short title for the reviewer"),
                 "why": s("the request or rule it serves, in one sentence"),
                 "edits": {"type": "array", "description": "changes to existing files", "items": {"type": "object", "properties": {"path": s("the file (not needed with issue)"), "find": s("exact text that appears once"), "replace": s("its replacement")}, "required": ["find", "replace"], "additionalProperties": false}},
-                "files": {"type": "array", "description": "new files", "items": {"type": "object", "properties": {"path": s("where the file goes"), "text": s("its whole text")}, "required": ["path", "text"], "additionalProperties": false}},
+                "files": {"type": "array", "description": "new files", "items": {"type": "object", "properties": {"path": s("where the file goes, named in lowercase (README.md and other fixed names keep their capitals)"), "text": s("its whole text")}, "required": ["path", "text"], "additionalProperties": false}},
                 "issue": s("a Health issue's id: the edits fix it, and Synapse checks they do"),
                 "harness": {"type": "object", "description": "a harness proposal with its evidence: harness, run, task, required, friction, change, proof"},
                 "rule": s(RULE),

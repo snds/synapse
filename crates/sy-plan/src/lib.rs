@@ -387,6 +387,10 @@ pub fn write(plan: &Plan, source: Option<&Path>, dest: &Path) -> Result<Written,
     for f in &plan.files {
         all.push((f.path.clone(), bytes(f, source)?));
     }
+    // Empty files are written past the writer below, so the whole plan's names are checked here.
+    if let Some((path, there)) = sy_write::names::clash(dest, all.iter().map(|(p, _)| p.as_str())) {
+        return Err(sy_write::names::clash_text(&path, &there));
+    }
     let created = !dest.exists();
     std::fs::create_dir_all(dest).map_err(|e| format!("{}: {e}", dest.display()))?;
     let total: u64 = all.iter().map(|(_, b)| b.len() as u64).sum();

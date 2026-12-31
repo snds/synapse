@@ -11,6 +11,8 @@
 //!   earlier ones back.
 //! - **Inside the workspace:** a path that is absolute, climbs out with `..`, or leads through a
 //!   symlink is refused (security review, item 11).
+//! - **No clashing names:** a path that differs only by case from one already there, or from
+//!   another in the proposal, is refused ([`crate::names`]).
 //! - **Removing a file** is a change too ([`Change::remove`], Stage L item L1.1): checked the same
 //!   way, and undone by writing its bytes back. Moving or retiring an item is a new file plus a
 //!   removal, in one proposal.
@@ -122,6 +124,8 @@ pub enum Refused {
     Io(String),
     /// The write would put a sealed value into a plain file (item 15): nothing was written.
     Sealed(String),
+    /// The first path differs only by case from the second, so some computers keep just one.
+    Clash(String, String),
 }
 
 impl std::fmt::Display for Refused {
@@ -131,6 +135,7 @@ impl std::fmt::Display for Refused {
             Refused::Busy(p) => write!(f, "{p} changed a moment ago; try again in a few seconds"),
             Refused::Io(e) => write!(f, "{e}"),
             Refused::Sealed(e) => write!(f, "{e}"),
+            Refused::Clash(p, there) => write!(f, "{}", crate::names::clash_text(p, there)),
         }
     }
 }
@@ -199,6 +204,11 @@ pub fn apply(root: &Path, proposal: &Proposal, quiet: Duration) -> Result<Applie
         .effective()
         .map(|c| inside(root, &c.path).map(|p| (c, p)))
         .collect::<Result<_, _>>()?;
+    // Before the hashes: on a disk that ignores case, the other file's bytes would answer.
+    let writes = todo.iter().filter(|(c, _)| !c.removes);
+    if let Some((path, there)) = crate::names::clash(root, writes.map(|(c, _)| c.path.as_str())) {
+        return Err(Refused::Clash(path, there));
+    }
     for (c, path) in &todo {
         let now = current(path)?.unwrap_or_default();
         if hash(&now) != c.before_hash {
