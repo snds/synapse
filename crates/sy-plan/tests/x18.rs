@@ -180,10 +180,13 @@ fn x18_every_personas_workspace_passes_every_check_including_provenance() {
                     f.node_type.as_deref(),
                     Some("skill" | "tool" | "plugin" | "framework" | "knowledge")
                 ) && !sy_check::is_template_path(&f.path)
+                    // The filing rules say where they came from in a record of their own.
+                    && !f.path.starts_with(sy_plan::filing::DIR)
             })
             .map(|f| f.path.as_str())
             .collect();
         assert!(!guarded.is_empty(), "{}", b.id);
+        assert!(dest.join(sy_plan::filing::RECORD).is_file(), "{}", b.id);
         for path in &guarded {
             let rec = seed
                 .file(path)

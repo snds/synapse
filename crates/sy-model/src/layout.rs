@@ -62,6 +62,9 @@ impl Layout {
         if let Some(x) = self.exclude.iter().find(|x| full_match(path, &x.pattern)) {
             return Class::Excluded { reason: &x.reason };
         }
+        if let Some(c) = app_rules(path) {
+            return c;
+        }
         match self.rules.iter().find(|r| full_match(path, &r.pattern)) {
             Some(r) => Class::Typed {
                 node_type: r.node_type,
@@ -70,6 +73,22 @@ impl Layout {
             None => Class::Unknown,
         }
     }
+}
+
+/// Where the app installs rules in a workspace. They are the same files in every layout, so no
+/// layout has to name them, and a fix never edits them.
+pub const APP_RULES: &str = ".sy/rules/";
+
+/// An installed rule's type: a check is a tool, and the rest is data.
+fn app_rules(path: &str) -> Option<Class<'static>> {
+    path.starts_with(APP_RULES).then(|| Class::Typed {
+        node_type: if path.ends_with(".py") || path.ends_with(".tool.json") {
+            NodeType::Tool
+        } else {
+            NodeType::Data
+        },
+        subtype: None,
+    })
 }
 
 /// True when the whole `path` matches `pattern`, segment by segment.
@@ -183,6 +202,20 @@ mod tests {
             full_match("a", "**") && !full_match("a", "a/**/**") && full_match("a/b", "a/**/**")
         );
         assert!(!full_match("x/a", "**/a/**") && full_match("a/q", "**/a/**"));
+    }
+
+    #[test]
+    fn installed_rules_are_typed_in_every_layout() {
+        for f in ["snds-workspace", "plain", "agents-md"] {
+            let text =
+                std::fs::read_to_string(repo(&format!("docs/model/dialects/{f}.layout.json")))
+                    .unwrap();
+            let l = Layout::from_json(&text).unwrap();
+            for name in ["filing-rules.md", "filing-check.py", "installed.json"] {
+                let got = l.classify(&format!(".sy/rules/filing/{name}"));
+                assert!(matches!(got, Class::Typed { .. }), "{f}: {name}: {got:?}");
+            }
+        }
     }
 
     fn check_against(file: &str) -> usize {

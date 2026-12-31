@@ -316,13 +316,14 @@ fn every_personas_workspace_passes_every_check() {
 #[test]
 fn without_defaults_only_the_pattern_skills_are_stamped() {
     // The five pattern skills are in every workspace, written fresh by Create, so they're always
-    // stamped as Synapse defaults (L6.8). Nothing else changes.
+    // stamped as Synapse defaults (L6.8). Nothing else changes. The filing rules are a template too,
+    // but never stamped: their check compares the copy.
     let spec = person();
     let plan = build(&spec, "2026-11-16").unwrap();
     let stamped: BTreeSet<&str> = plan
         .files
         .iter()
-        .filter(|f| f.source.kind == "template")
+        .filter(|f| f.source.kind == "template" && !f.path.starts_with(crate::filing::DIR))
         .map(|f| f.path.as_str())
         .collect();
     let patterns: BTreeSet<String> = crate::create::PATTERN_SKILLS

@@ -1,0 +1,22 @@
+{
+  "id": "n-f4hng7ck",
+  "name": "filing-check",
+  "description": "Checks that every ticked backlog item has its date and a link to the result, and that each project names one place for its work.",
+  "language": "python",
+  "entry": "filing-check.py",
+  "runtime": "python>=3.9",
+  "files": ["filing-rules.json", "filing-rules.md", "filing-cases.jsonl"],
+  "safety": "read-only",
+  "network": false,
+  "run": {
+    "check": ["check", "--root", "."],
+    "cases": ["cases"],
+    "render": {
+      "args": ["render"],
+      "safety": "writes-workspace",
+      "description": "Writes filing-rules.md again from filing-rules.json"
+    }
+  },
+  "output": "exit-code",
+  "timeout_s": 60
+}

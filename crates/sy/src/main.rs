@@ -232,6 +232,12 @@ Commands:
                         repeat test, else only the owner can say it holds. review retires a rule
                         judged regressed or dead, and on its end date every rule not judged
                         holds; one that holds runs one more term under a new row
+  filing show|add|remove <workspace> [--db <path>] [--json]
+                        the filing rules: where agents file work, where context and memories go,
+                        and how they know an item is done. show says how the workspace stands;
+                        add saves a proposal that adds or updates them, and adds nothing where a
+                        file agents read already speaks about this; remove saves a proposal that
+                        takes out only what was added and not changed since
   sources list <workspace> [<source>] [--cache <dir>] [--json]
   sources connect <workspace> <kind>|auto <location> [--ref <ref>] [--today <YYYY-MM-DD>]
                   [--cache <dir>] [--db <path>] [--json]
@@ -650,6 +656,7 @@ fn run(args: &[String]) -> (u8, String) {
         Some("sources") => sources(&args[1..]),
         Some("catalog") => catalog(&args[1..]),
         Some("rules") => rules(&args[1..]),
+        Some("filing") => filing(&args[1..]),
         Some("summaries") => summaries_cmd(&args[1..]),
         Some("directions") => directions_cmd(&args[1..]),
         Some("--version") | Some("-V") => (
@@ -1829,6 +1836,111 @@ fn propose(args: &[String]) -> (u8, String) {
         }
     };
     save_and_show("propose", args, &proposal, json)
+}
+
+/// `sy filing show|add|remove <workspace>`: the filing rules in a workspace (`sy_plan::filing`).
+fn filing(args: &[String]) -> (u8, String) {
+    use sy_plan::filing::{self as f, State};
+    let rest = args.get(1..).unwrap_or_default();
+    let json = rest.iter().any(|a| a == "--json");
+    let pos = positionals(rest, &["--db"]);
+    let (Some(sub @ ("show" | "add" | "remove")), [root]) =
+        (args.first().map(String::as_str), pos.as_slice())
+    else {
+        return (
+            2,
+            "usage: sy filing show|add|remove <workspace> [--db <path>] [--json]".to_owned(),
+        );
+    };
+    let root = std::path::Path::new(root);
+    if !root.is_dir() {
+        return (1, format!("sy filing: {} isn't a folder", root.display()));
+    }
+    // open_store and save_and_show take the workspace first.
+    let mut store_args = vec![root.display().to_string()];
+    if let Some(db) = flag(rest, "--db") {
+        store_args.extend(["--db".to_owned(), db.to_owned()]);
+    }
+    if sub == "remove" {
+        return match f::remove(root) {
+            Err(e) => (1, format!("sy filing: {e}")),
+            Ok(None) => (0, "The filing rules aren't installed here.".to_owned()),
+            Ok(Some((p, left))) => {
+                let (code, mut out) = save_and_show("filing", &store_args, &p, json);
+                if !json && !left.is_empty() {
+                    out.push_str(&format!(
+                        "\nLeft, because they changed: {}",
+                        left.join(", ")
+                    ));
+                }
+                (code, out)
+            }
+        };
+    }
+    let state = match f::look(root) {
+        Ok(s) => s,
+        Err(e) => return (1, format!("sy filing: {e}")),
+    };
+    if let (State::Ready { proposal }, "add") = (&state, sub) {
+        return save_and_show("filing", &store_args, proposal, json);
+    }
+    let (word, text, more) = match &state {
+        State::Current { version } => (
+            "current",
+            format!("The filing rules are installed, version {version}."),
+            serde_json::json!({"version": version}),
+        ),
+        State::Newer { version } => (
+            "newer",
+            format!(
+                "The filing rules here are version {version}, newer than this app's {}. Update the app.",
+                f::version()
+            ),
+            serde_json::json!({"version": version}),
+        ),
+        State::Own { path } => (
+            "own",
+            format!("This workspace keeps the filing rules itself, in {path}. Nothing to add."),
+            serde_json::json!({"path": path}),
+        ),
+        State::MayClash { said } => (
+            "may-clash",
+            format!(
+                "Not added: agents' instructions here already speak about this, so the rules might contradict them.\n{}",
+                said.iter()
+                    .map(|s| format!("  {}:{}: {}", s.path, s.line, s.text))
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            ),
+            serde_json::json!({"said": said}),
+        ),
+        State::Edited { version, files } => (
+            "edited",
+            format!(
+                "Not updated from version {version}: these files changed since they were installed.\n  {}",
+                files.join("\n  ")
+            ),
+            serde_json::json!({"version": version, "files": files}),
+        ),
+        State::Ready { proposal } => (
+            "ready",
+            format!(
+                "{}\n{}\n`sy filing add {}` saves this as a proposal.",
+                proposal.title,
+                proposal.why,
+                root.display()
+            ),
+            serde_json::json!({"title": proposal.title}),
+        ),
+    };
+    let held = matches!(state, State::MayClash { .. } | State::Edited { .. });
+    let code = u8::from(sub == "add" && held);
+    if json {
+        let mut v = more;
+        v["state"] = serde_json::json!(word);
+        return (code, v.to_string());
+    }
+    (code, text)
 }
 
 /// `sy contract show|plan <workspace> --records <dir> …` (Stage L item L0.5): the contract

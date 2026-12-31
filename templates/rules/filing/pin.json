@@ -1,0 +1,12 @@
+{
+  "_about": "The commit these files were copied from, and each one's SHA-256. Change them there, never here; scripts/template-check.py fails if they differ.",
+  "repo": "snds/workspace",
+  "commit": "862cc8a96e9ac1b0e349553cb32aaa07c2b6acb9",
+  "version": "1.0.0",
+  "files": {
+    "filing-cases.jsonl": "4da4c8e41f0a0346d9be1a54decd2f9a2f58658dc130d162aa7d361a15ab0519",
+    "filing-check.py": "fc6c94d3bd6ef325e3fe982b356698a50ce6554c17574ae67c5e3c1dcfb5d0b4",
+    "filing-rules.json": "0d257901248fc74cc98c1b90b58ccb1403918ac5a780083155d28e9b1c47e72e",
+    "filing-rules.md": "9838b4be81ca25365551adb3dd0d0cf1d08ab6ea0e9e32aa80c1f46e73c538fc"
+  }
+}

@@ -1216,7 +1216,7 @@ pub fn build(spec: &Spec, date: &str) -> Result<Plan, String> {
         "the workspace's model and layout",
     ));
 
-    let plan = Plan {
+    let mut plan = Plan {
         plan: crate::FORMAT,
         workspace: Workspace {
             name: heading.clone(),
@@ -1234,6 +1234,8 @@ pub fn build(spec: &Spec, date: &str) -> Result<Plan, String> {
         links: Vec::new(),
         excluded: Vec::new(),
     };
+    // After the IDs: the filing rules are copied as they are, and their check compares them.
+    crate::filing::place(&mut plan);
     let problems = crate::validate(&plan);
     if !problems.is_empty() {
         return Err(problems.join("; "));

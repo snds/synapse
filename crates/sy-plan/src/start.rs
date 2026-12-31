@@ -436,6 +436,7 @@ fn part_of(path: &str) -> &'static str {
         || path == "README.md"
         || path == "llms.txt"
         || path.ends_with("learning-routing.md")
+        || path.starts_with(crate::filing::DIR)
         || path.starts_with("00-inbox/")
     {
         "routing"

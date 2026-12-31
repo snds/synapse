@@ -316,6 +316,9 @@ fn group_of(path: &str) -> (&'static str, String) {
             row,
         );
     }
+    if path.starts_with(crate::filing::DIR) {
+        return ("contract", format!("{}/", crate::filing::DIR));
+    }
     let g = if path.starts_with("03-skills/") || path.starts_with(crate::fit::DIR) {
         "skills"
     } else if path == sy_model::sources::FILE
