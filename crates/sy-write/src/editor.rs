@@ -120,6 +120,7 @@ pub fn save(
         Err(Refused::Moved(_)) => moved(std::fs::read(&path).ok()),
         Err(Refused::Busy(_)) => Ok(Saved::Busy),
         Err(Refused::Io(e) | Refused::Sealed(e)) => Err(e),
+        Err(e @ Refused::Clash(..)) => Err(e.to_string()),
     }
 }
 

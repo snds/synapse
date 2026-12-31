@@ -287,6 +287,23 @@ impl Surface {
         sy_write::proposal::inside(&self.root, rel).map_err(|e| e.to_string())
     }
 
+    /// Refuses an agent's new file whose name isn't lowercase, with the name to use. Said rather
+    /// than fixed here, so the agent's own links to the file get the same name.
+    /// A file moved `from` elsewhere under its own name keeps that name, however it is spelled.
+    fn named(&self, rel: &str, from: Option<&str>) -> Result<(), String> {
+        let mut want = sy_write::names::lowercase(&self.root, rel);
+        let last = |p: &str| p.rfind('/').map_or(0, |i| i + 1);
+        if from.is_some_and(|f| f[last(f)..] == rel[last(rel)..]) {
+            want.replace_range(last(&want).., &rel[last(rel)..]);
+        }
+        if want == rel {
+            return Ok(());
+        }
+        Err(format!(
+            "{rel}: new files are named in lowercase, ids too. Use {want}, in links to it as well"
+        ))
+    }
+
     /// A workspace item an agent may read or change: indexed, not excluded, and on the walk.
     fn item(&self, ix: &Index, rel: &str) -> Result<PathBuf, String> {
         let path = self.plain_path(rel)?;
@@ -764,6 +781,7 @@ impl Surface {
         for f in args["files"].as_array().into_iter().flatten() {
             let path = f["path"].as_str().unwrap_or("");
             let full = self.plain_path(path)?;
+            self.named(path, None)?;
             if full.exists() || changes.iter().any(|c| c.path == path) {
                 return Err(format!(
                     "{path} is already there; change it with edits instead"
@@ -775,6 +793,7 @@ impl Surface {
             }
             changes.push(Change::new(path, Vec::new(), body.as_bytes().to_vec()));
         }
+        no_clash(&self.root, &changes)?;
         let proposal = Proposal {
             title,
             why: from_agent(&why, agent),
@@ -868,6 +887,9 @@ impl Surface {
             let full = self.item(&ix, rel)?;
             let dest = to.map_or_else(|| format!("{archive}/{rel}"), str::to_owned);
             let dest_full = self.plain_path(&dest)?;
+            if to.is_some() {
+                self.named(&dest, Some(rel))?;
+            }
             if dest == rel || dest_full.exists() || creates.contains(&dest) {
                 return Err(format!("{dest} is already there"));
             }
@@ -877,6 +899,7 @@ impl Surface {
             removes.push(rel.to_owned());
             creates.push(dest);
         }
+        no_clash(&self.root, &changes)?;
         let title = match to {
             Some(t) => format!("Move {} to {t}", removes[0]),
             None if removes.len() == 1 => format!("Retire {}", removes[0]),
@@ -967,6 +990,16 @@ fn text_arg(args: &Value, key: &str, max: usize) -> Result<String, String> {
         return Err(format!("{key} is too long: at most {max} characters"));
     }
     Ok(t.to_owned())
+}
+
+/// Refuses changes that would leave two names differing only by case, before they are saved for
+/// review. The writer checks again when they are applied.
+fn no_clash(root: &Path, changes: &[Change]) -> Result<(), String> {
+    let writes = changes.iter().filter(|c| !c.removes);
+    match sy_write::names::clash(root, writes.map(|c| c.path.as_str())) {
+        Some((path, there)) => Err(sy_write::names::clash_text(&path, &there)),
+        None => Ok(()),
+    }
 }
 
 fn from_agent(why: &str, agent: Option<&str>) -> String {

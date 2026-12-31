@@ -377,6 +377,41 @@ fn bad_changes_are_refused_before_anything_is_saved() {
 }
 
 #[test]
+fn new_files_are_named_in_lowercase_and_never_clash() {
+    let mut w = world();
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    w.surface.guard = Box::new(Recorder {
+        asked: Arc::clone(&asked),
+        answer: Answer::No("no".into()),
+    });
+    std::fs::write(w.ws.path().join("notes/Step-B1.md"), "# B1\n").unwrap();
+    let s = &w.surface;
+    let file = |path: &str| {
+        gated(json!({"title": "t", "why": "w", "files": [{"path": path, "text": "# A\n"}]}))
+    };
+    let why = refused(s, "propose_change", file("notes/step-A2.md"));
+    assert!(why.contains("Use notes/step-a2.md"), "{why}");
+    let why = refused(s, "propose_change", file("notes/step-b1.md"));
+    assert!(why.contains("notes/Step-B1.md"), "{why}");
+    let mv = |to: &str| gated(json!({"paths": ["notes/Step-B1.md"], "to": to, "why": "w"}));
+    let why = refused(s, "propose_retire", mv("notes/Step-B2.md"));
+    assert!(why.contains("Use notes/step-b2.md"), "{why}");
+    refused(s, "propose_retire", mv("notes/step-b1.md"));
+    assert!(
+        asked.lock().unwrap().is_empty(),
+        "refused before anyone is asked"
+    );
+    assert!(s.store.list().unwrap().is_empty());
+    // An older file keeps its name when it only moves, and fixed names keep their capitals.
+    assert_eq!(
+        refused(s, "propose_retire", mv("notes/old/Step-B1.md")),
+        "no"
+    );
+    ok(s, "propose_change", file("notes/step-a2.md"));
+    ok(s, "propose_change", file("notes/README.md"));
+}
+
+#[test]
 fn a_destructive_tool_never_runs_without_a_person() {
     // LS2 and X4's groundwork: with no one to ask, nothing is proposed, and the agent can't
     // answer for the person through the tool's arguments.

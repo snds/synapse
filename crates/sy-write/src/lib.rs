@@ -6,6 +6,7 @@
 //! - **Frontmatter** (D79): only the lines of the keys that change, in D74 form.
 //! - **Applying** (watch-guard spike): compare and swap, a quiet period, atomic writes, unchanged
 //!   files skipped, all or nothing, and undo.
+//! - **File names** (`names`): new ones in lowercase, and never two that differ only by case.
 //! - **Generated text is Linter-clean:** a fixed point of the workspace's enabled Linter rules.
 //! - **JSON fields** change in place (`json`), and **saved proposals** wait for review in the
 //!   app's data folder (`store`).
@@ -36,6 +37,7 @@ pub mod ledger;
 pub mod lifecycle;
 pub mod linter;
 pub mod merge;
+pub mod names;
 pub mod proposal;
 pub mod provenance;
 pub mod sealed;
