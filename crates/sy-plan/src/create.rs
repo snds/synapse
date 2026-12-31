@@ -32,7 +32,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::{Content, Origin, Plan, PlanFile, Source, Workspace};
+use crate::{Content, Origin, Plan, PlanFile, Source, Workspace, registry};
 
 const AGENTS: &str = include_str!("../../../templates/create/AGENTS.md");
 const ADAPTER: &str = include_str!("../../../templates/create/adapter.md");
@@ -548,32 +548,6 @@ pub fn skill_file(s: &SkillSpec) -> String {
     fm + &body
 }
 
-/// Name, triggers, tier, hub and description from a skill file this module wrote (or a pattern).
-fn skill_meta(text: &str) -> (String, Vec<String>, String, Option<String>, String) {
-    let field = |k: &str| {
-        text.lines()
-            .find_map(|l| l.strip_prefix(&format!("{k}: ")))
-            .map(str::to_owned)
-    };
-    let meta = |k: &str| field(&format!("  {k}")).map(|v| v.trim_matches('"').to_owned());
-    let name = field("name").unwrap_or_default();
-    let triggers = meta("triggers")
-        .map(|t| {
-            t.split(',')
-                .map(|x| x.trim().to_owned())
-                .filter(|x| !x.is_empty())
-                .collect()
-        })
-        .unwrap_or_default();
-    let tier = meta("tier").unwrap_or_else(|| "spoke".to_owned());
-    let hub = meta("hub");
-    let desc = field("description")
-        .unwrap_or_default()
-        .trim_matches('"')
-        .replace("\\\"", "\"");
-    (name, triggers, tier, hub, desc)
-}
-
 /// A permanent ID for a path in a profile's workspace: the same every time, in the model's alphabet.
 pub fn node_id(seed: &str, path: &str) -> String {
     let h = blake3::hash(format!("{seed}\0{path}").as_bytes());
@@ -983,7 +957,7 @@ pub fn build(spec: &Spec, date: &str) -> Result<Plan, String> {
                 .filter(|n| !n.contains('/'))
             {
                 Some(name) => {
-                    if skill_meta(text).0 != name {
+                    if registry::entry(name, text).is_none_or(|e| e.name != name) {
                         return Err(format!(
                             "{reference}: its SKILL.md isn't named {name}, the folder it goes in"
                         ));
@@ -1019,23 +993,15 @@ pub fn build(spec: &Spec, date: &str) -> Result<Plan, String> {
         }
         skill_texts.push((s.name.clone(), skill_file(s)));
     }
-    let mut registry_skills = serde_json::Map::new();
-    let mut chains = serde_json::Map::new();
-    let mut skills_index = "# Skills\n\n_Each skill's folder has its `SKILL.md`; its `triggers` say when to load it._\n\n".to_owned();
+    let entries: Vec<registry::Entry> = skill_texts
+        .iter()
+        .map(|(name, text)| {
+            registry::entry(name, text)
+                .ok_or_else(|| format!("{name}: its SKILL.md has no readable frontmatter"))
+        })
+        .collect::<Result<_, _>>()?;
+    let entries = registry::findable(&entries);
     for (name, text) in &skill_texts {
-        let (n, triggers, tier, hub, desc) = skill_meta(text);
-        debug_assert_eq!(&n, name);
-        let mut rec = json!({"triggers": triggers, "tier": tier, "description": desc});
-        let chain = match &hub {
-            Some(h) => {
-                rec["hub"] = json!(h);
-                vec![h.clone(), name.clone()]
-            }
-            None => vec![name.clone()],
-        };
-        registry_skills.insert(name.clone(), rec);
-        chains.insert(name.clone(), json!(chain));
-        skills_index.push_str(&format!("- [{name}]({name}/SKILL.md) — {desc}\n"));
         add(
             &format!("03-skills/{name}/SKILL.md"),
             text.clone(),
@@ -1044,7 +1010,9 @@ pub fn build(spec: &Spec, date: &str) -> Result<Plan, String> {
     }
     add(
         "03-skills/_INDEX.md",
-        skills_index.clone(),
+        "# Skills\n\n_Each skill's folder has its `SKILL.md`; its `triggers` say when to load it._\n\n"
+            .to_owned()
+            + &entries.iter().map(registry::index_line).collect::<String>(),
         "the skills index",
     );
     // For a chat that can't read files: the essentials to paste in (wsx's context pack).
@@ -1056,10 +1024,7 @@ pub fn build(spec: &Spec, date: &str) -> Result<Plan, String> {
     }
     pack.push_str(&format!("\n## Who\n\n- {}, {role}.\n", spec.name));
     pack.push_str("\n## Skills, and the phrases that call for each\n\n");
-    for (name, text) in &skill_texts {
-        let (_, triggers, _, _, desc) = skill_meta(text);
-        pack.push_str(&format!("- **{name}** ({}): {desc}\n", triggers.join(", ")));
-    }
+    pack.extend(entries.iter().map(registry::pack_line));
     if !spec.projects.is_empty() {
         pack.push_str("\n## Projects\n\n");
         for p in &spec.projects {
@@ -1069,9 +1034,7 @@ pub fn build(spec: &Spec, date: &str) -> Result<Plan, String> {
     add(".agents/context-pack.md", pack, "the paste pack");
     add(
         "03-skills/skills.registry.json",
-        serde_json::to_string_pretty(&json!({"skills": registry_skills, "load_chains": chains}))
-            .map_err(|e| e.to_string())?
-            + "\n",
+        registry::text(&registry::render(&entries)),
         "the skills registry, generated",
     );
     for (path, text) in placed {

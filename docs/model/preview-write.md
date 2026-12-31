@@ -85,6 +85,21 @@ The seam is clearly named on both sides:
 3. Check #164's handling of a copied `SKILL.md`. With no `metadata` block (most of the catalog's skills), `sy_model::id::with_id` puts the ID at the top of the frontmatter, which `skills.spec` refuses. With a `metadata` block but no `tier`, the skill schema refuses it. `preview::id_for_copy` gives both an ID and `tier: cross-cutting` under `metadata`. #164 needs the same answer, or the gate fails on real catalog skills.
 4. `sy create --persona` can then copy the items too, through the same fetch.
 
+## How a request finds a copied skill
+
+A catalog skill has a name and a description, and no `triggers`. A request is matched against the triggers in `03-skills/skills.registry.json`, so without any, nothing finds the skill ([D298](../plan/decisions.md#d298)).
+
+- `preview::place` adds each copied skill to the registry, the skills index and the paste pack.
+- The registry gives a skill with no triggers and no hub up to four phrases from its own words. The copy's file isn't touched, so it still matches its pin.
+- The phrases are its name ("design critique"), then what its description quotes ("review this design"). A one-word name is asked for as "the pdf skill", because one word alone fires on ordinary sentences.
+- A phrase another skill has is left to that skill.
+
+The rules are the workspace project's ([connections.md](https://github.com/snds/workspace/blob/main/02-shared-references/connections.md)); the code is `sy_plan::phrases`.
+
+A workspace made before this gets the same phrases from `sy registry build <workspace>`, which saves one proposal to review. A registry another tool builds is left to that tool.
+
+A plugin copied whole has no `SKILL.md` at its top, so it isn't a skill in the registry and gets no phrases.
+
 ## On the real catalog
 
 `cargo test -p sy-plan --lib real_catalog -- --ignored --nocapture` reads every persona's items from GitHub at their pins (it needs the network).
@@ -97,6 +112,6 @@ All nine persona workspaces now pass the Create gate. Three things the catalog's
 
 ## Open questions
 
-- **The tier of a copied skill.** A catalog skill names no tier, so it gets `cross-cutting`, the one tier the skill schema allows with no hub and no triggers. A person may want to place it under a hub later.
+- **The tier of a copied skill.** A catalog skill names no tier, so it gets `cross-cutting`, the one tier the skill schema allows with no hub and no triggers in its file. A person may want to place it under a hub later.
 - **The done screen's apps.** SY-88 shows each agent app this computer has, and "Connected" when Synapse's entries are in it (`surface_records`). Wiring the new workspace into the apps is L6.1 and SY-81; the "tested 14:19" time the design shows needs a test run that doesn't exist yet.
 - **Opening the new workspace.** The app can't switch workspaces yet, so "Open Synapse" goes to the open one.
