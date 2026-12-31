@@ -1084,7 +1084,7 @@ pub fn proposal(root: &Path, f: &Finding) -> Result<Proposal, String> {
         Remedy::Relink { link, to } => relink(root, f, link, to.as_deref()),
         Remedy::Archive { .. } => Err("an archive goes through archive_all".to_owned()),
         Remedy::Combine { .. } => Err("combining is drafted through chat".to_owned()),
-        Remedy::Sources => Err("a copy behind its source is decided in Sources".to_owned()),
+        Remedy::Sources => Err("a copy behind its source is decided in Library".to_owned()),
     }
 }
 

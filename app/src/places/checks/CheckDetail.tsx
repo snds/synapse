@@ -198,10 +198,10 @@ function AnyCheckDetail({ row, issue, as }: {
     text = openFile ? [openFile] : [];
   } else if (row.remedy === "decision") {
     // Yours to decide: no agent run is offered here (D193, D194). It's made here when the app can
-    // make the change, in Sources for a source's; else the prompt goes to an agent of your choosing.
+    // make the change, in Library for a source's; else the prompt goes to an agent of your choosing.
     const here: DetailAction | null =
       single && canDecide(first) ? { label: "Decide", icon: "direction--fork", onSelect: () => decide.open(first.id) }
-      : g.check.startsWith("sources.") ? { label: "Open in Sources", icon: "launch", short: "Open Sources", href: hrefTo("/sources") }
+      : g.check.startsWith("sources.") ? { label: "Open in Library", icon: "launch", short: "Open Library", href: hrefTo("/sources") }
       : null;
     primary = here ?? copyPrompt ?? undefined;
     secondary = [...(here && copyPrompt ? [copyPrompt] : []), ...(openFile ? [openFile] : [])];

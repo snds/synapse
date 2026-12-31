@@ -37,7 +37,7 @@ success_measure: Every adopted item's licence visible and its adoption revertibl
 out_of_scope:
   - Running agents (Warpcore, D277)
 required_elements:
-  - heading: "Sources"
+  - heading: "Library"
   - region: "Listener inbox"
   - region: "Order of preference"
   - action: "Connect"

@@ -179,7 +179,7 @@ export function SkillDetails({ skill, byName, onPick, onClose }: {
               <Icon name="document" /> Open the page
             </Link>
             <Link to="/library" search={{ file: skill.path }} className={cn(buttonVariants({ variant: "ghost" }))}>
-              <Icon name="edit" /> Open in Library
+              <Icon name="edit" /> Open in Knowledge
             </Link>
           </>
         )
