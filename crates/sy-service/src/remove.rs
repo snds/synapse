@@ -1,8 +1,8 @@
 //! Remove the app from Settings › About (tray design G14): no terminal. The window shows what
 //! goes ([`plan`]), and Remove saves a snapshot of the files it's about to change
 //! ([`crate::uninstall::snapshot`]), undoes every write the app recorded outside its folders (their
-//! backups restored), turns start at login off, clears the app's files from the system's folders,
-//! and the data folder too unless it's kept ([`apply`]). The service then quits, and the app
+//! backups restored), turns start at login off, hands nightly upkeep back to each workspace's
+//! own timer, clears the app's files from the system's folders, and the data folder too unless it's kept ([`apply`]). The service then quits, and the app
 //! moves itself to the Trash. The workspace's own files are never touched.
 
 use serde_json::{Value, json};
@@ -104,6 +104,10 @@ pub fn apply(keep_data: bool) -> Result<Value, String> {
         .ok_or("no home folder")?
         .home_dir()
         .to_path_buf();
+    // The workspace's fallback timer takes nightly upkeep back.
+    if let Some(at) = crate::upkeep_run::Places::here() {
+        crate::upkeep_run::leave(&at)?;
+    }
     let data = crate::settings::data_dir();
     let removed = crate::uninstall::clean(&home, data.as_deref(), !keep_data);
     Ok(json!({

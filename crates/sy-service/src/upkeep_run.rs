@@ -52,6 +52,10 @@ static STOPPED: LazyLock<Mutex<BTreeMap<PathBuf, String>>> = LazyLock::new(Mutex
 /// Held while [`FILE`] is read, changed and saved.
 static SAVING: Mutex<()> = Mutex::new(());
 
+/// The shared folders whose workspaces were handed back for good ([`leave`]), so the last looks
+/// before the service quits don't claim them again. Held while an owner row is claimed.
+static LEFT: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
+
 /// The folders this works in.
 #[derive(Debug, Clone)]
 pub struct Places {
@@ -224,6 +228,10 @@ fn owners(at: &Places, change: impl FnOnce(&mut Vec<Value>)) -> Result<(), Strin
 /// Tells the fallback timer that upkeep here is ours. `since` is written once: the timer counts its
 /// 36 hours from it, so a fresh one at every look would keep the timer away for good.
 fn claim(at: &Places, root: &Path, since: DateTime<FixedOffset>) -> Result<(), String> {
+    let left = LEFT.lock().map_err(|e| e.to_string())?;
+    if left.contains(&at.base) {
+        return Ok(());
+    }
     owners(at, |rows| {
         if !rows.iter().any(|r| is_row_for(r, root) && is_ours(r)) {
             rows.retain(|r| !is_row_for(r, root));
@@ -244,6 +252,14 @@ fn release(at: &Places, root: &Path) -> Result<(), String> {
 /// Hands every workspace back, when the app is uninstalled.
 pub fn release_all(at: &Places) -> Result<(), String> {
     owners(at, |rows| rows.retain(|r| !is_ours(r)))
+}
+
+/// [`release_all`] from the running service, which is about to quit: nothing is claimed again.
+pub fn leave(at: &Places) -> Result<(), String> {
+    let mut left = LEFT.lock().map_err(|e| e.to_string())?;
+    release_all(at)?;
+    left.insert(at.base.clone());
+    Ok(())
 }
 
 // ------------------------------------------------------------------ the results
