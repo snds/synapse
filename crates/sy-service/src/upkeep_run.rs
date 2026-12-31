@@ -515,6 +515,8 @@ pub struct View {
     pub fix_safe: Option<bool>,
     /// None when the workspace has no such helper, or can't have upkeep.
     pub helper: Option<helper::View>,
+    /// Whether the service starts at login; without it, a restart ends nightly upkeep.
+    pub starts: bool,
 }
 
 /// The installers the workspace marks `backed-up` in its `APP_RISK` table, read as text, never run.
@@ -564,7 +566,13 @@ pub fn set_fix_safe(
     Ok(())
 }
 
-pub fn view(at: &Places, access: &Path, setup: &Path, root: &Path) -> Result<View, String> {
+pub fn view(
+    at: &Places,
+    access: &Path,
+    setup: &Path,
+    root: &Path,
+    starts: bool,
+) -> Result<View, String> {
     let root = real(root);
     let entry = load(at)?.workspaces.into_iter().find(|e| e.root == root);
     let mut last = report(at, &root);
@@ -586,6 +594,7 @@ pub fn view(at: &Places, access: &Path, setup: &Path, root: &Path) -> Result<Vie
         r.notices.retain(|n| !is_for_helper(n));
     }
     Ok(View {
+        starts,
         helper,
         automatic: entry.as_ref().is_some_and(|e| e.on),
         at: entry.map_or_else(|| AT.to_owned(), |e| e.at),

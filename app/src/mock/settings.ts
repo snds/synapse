@@ -54,7 +54,7 @@ export function rememberWorkspace(path: string): void {
   workspaces = [...workspaces, { path, name, open: false, remote: null, class: "personal", conduct: "direct-commit", files: 30 }];
 }
 let upkeep: Upkeep = {
-  automatic: true, at: "03:30", network: { github: true, trackers: true }, running: false, stopped: null, tools: "ready", refused: null, fix_safe: true,
+  automatic: true, at: "03:30", network: { github: true, trackers: true }, running: false, starts: true, stopped: null, tools: "ready", refused: null, fix_safe: true,
   last: { at: Date.parse("2026-10-26T03:41:50-07:00") / 1000, notices: ["The full workspace check failed: one link in 08-knowledge points nowhere."] },
   held: [{
     id: "repair-remote-jobs", does: "Reruns GitHub jobs that failed for lack of a machine.", changed: false, network: "github", safety: "writes-remote",

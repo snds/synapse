@@ -188,7 +188,7 @@ fn a_reviewed_or_unknown_workspace_is_refused() {
     assert!(!owner_file(&f.at).exists());
     assert!(run_now(f.at.clone(), &f.access, &f.root, t("29T03:30"), |_| {}).is_err());
     assert!(
-        view(&f.at, &f.access, &f.at.data, &f.root)
+        view(&f.at, &f.access, &f.at.data, &f.root, true)
             .unwrap()
             .refused
             .is_some()
@@ -266,7 +266,7 @@ fn held_steps_are_named_until_the_tools_are_updated() {
         "notices": [{"text": "New or changed upkeep steps wait for your OK: sweep, probe."}, {"text": "A gate failed."}]})
     };
     results(&f, row(ts));
-    let v = view(&f.at, &f.access, &f.at.data, &f.root).unwrap();
+    let v = view(&f.at, &f.access, &f.at.data, &f.root, true).unwrap();
     assert_eq!(v.held.len(), 2);
     assert_eq!(v.held[0].runs, ["sweep.py --all"]);
     assert_eq!(v.held[0].network.as_deref(), Some("github"));
@@ -274,7 +274,7 @@ fn held_steps_are_named_until_the_tools_are_updated() {
     assert_eq!(v.last.unwrap().notices, ["A gate failed."]);
     results(&f, row(5)); // the approved tools are newer than this run
     assert!(
-        view(&f.at, &f.access, &f.at.data, &f.root)
+        view(&f.at, &f.access, &f.at.data, &f.root, true)
             .unwrap()
             .held
             .is_empty()
@@ -319,7 +319,7 @@ fn the_real_tool_answers_as_expected() {
     let mut up = Awake::new(t("29T03:29"));
     let ran = tick(&at, d.path(), &mut up, || t("29T03:33"));
     println!("{ran:#?}");
-    let v = view(&at, d.path(), d.path(), &root).unwrap();
+    let v = view(&at, d.path(), d.path(), &root, true).unwrap();
     println!("{}", serde_json::to_string_pretty(&v).unwrap());
     assert_eq!(ran[0].as_ref().unwrap().ended, Ended::Finished);
 }
@@ -335,7 +335,7 @@ fn the_helper_is_off_until_a_person_turns_it_on() {
         &f.root.join("09-tools/connection-trace.tool.json"),
         r#"{"run":{"jobs":{},"answer":{},"undo":{}}}"#,
     );
-    let see = || view(&f.at, &f.access, &f.at.data, &f.root).unwrap();
+    let see = || view(&f.at, &f.access, &f.at.data, &f.root, true).unwrap();
     assert!(!see().helper.unwrap().on);
     assert_eq!(look(&f, "29T03:30")[0].as_ref().unwrap().helped, 0);
     assert_eq!(see().helper.unwrap().problem, None, "it wasn't started");

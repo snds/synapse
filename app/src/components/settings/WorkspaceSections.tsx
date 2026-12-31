@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
   Button, ConfirmDialog, DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup,
@@ -366,6 +366,11 @@ export function UpkeepSection() {
   const set = useWrite<Upkeep>("upkeep", "upkeep_set", "Changing upkeep", true);
   const run = useWrite<Upkeep>("upkeep", "upkeep_run", "Running upkeep", true);
   const undo = useWrite<Upkeep>("upkeep", "upkeep_undo", "Undo", true);
+  const start = useMutation({
+    mutationFn: () => api<boolean>("autostart", { on: true }),
+    onSuccess: () => { for (const k of ["upkeep", "settings"]) void queries.invalidateQueries({ queryKey: [k] }); },
+    onError: (e) => toast.error(String(e)),
+  });
   const [target, setTarget] = useState<SetupTarget>();
   const u = upkeep.data;
   const helper = u?.helper;
@@ -377,11 +382,13 @@ export function UpkeepSection() {
   const running = !!u?.running || run.isPending;
   const off = u?.refused ?? undefined;
   const toolsWhy = u && u.tools !== "ready" ? "Review the waiting steps first." : undefined;
-  const calm = !waiting && !found.length && !off && !u?.stopped;
+  const ends = !!u?.automatic && !u.starts && !off;
+  const calm = !waiting && !found.length && !off && !u?.stopped && !ends;
   const headline = running ? "Running…"
     : off ? "Nightly upkeep can't run here"
     : waiting ? `${counted(waiting, "change")} ${waiting === 1 ? "waits" : "wait"} for you`
     : u?.stopped ? "The last run stopped early"
+    : ends ? "A restart will stop nightly upkeep"
     : found.length ? `${counted(found.length, "thing")} to look at`
     : u?.last ? "All set up" : "Not run yet";
   const change = (patch: Record<string, unknown>) => set.mutate({ patch });
@@ -447,7 +454,14 @@ export function UpkeepSection() {
 
       <Group title="Automatically">
         <Row label="Every night"
-          control={<Later why={off}><Switch aria-label="Every night" disabled={!u || (!!off && !u.automatic)} checked={u?.automatic ?? false} onCheckedChange={(on: boolean) => change({ automatic: on })} /></Later>} />
+          control={<Later why={off}><Switch aria-label="Every night" disabled={!u || (!!off && !u.automatic)} checked={u?.automatic ?? false} onCheckedChange={(on: boolean) => change({ automatic: on })} /></Later>}>
+          {ends && (
+            <div className="flex flex-col items-start gap-2">
+              <p className="text-sm text-warning-text">This stops after a restart, until you open the app.</p>
+              <Button variant="outline" disabled={start.isPending} onClick={() => start.mutate()}>Start when I sign in</Button>
+            </div>
+          )}
+        </Row>
         <Row label="Time" htmlFor="upkeep-at"
           control={
             <Input id="upkeep-at" type="time" disabled={!u?.automatic} value={u?.at ?? "03:30"}
