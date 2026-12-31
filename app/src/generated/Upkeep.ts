@@ -29,4 +29,8 @@ fix_safe: boolean | null,
 /**
  * None when the workspace has no such helper, or can't have upkeep.
  */
-helper: UpkeepHelper | null, };
+helper: UpkeepHelper | null, 
+/**
+ * Whether the service starts at login; without it, a restart ends nightly upkeep.
+ */
+starts: boolean, };

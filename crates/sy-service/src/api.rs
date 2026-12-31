@@ -1548,6 +1548,15 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
                     }
                     if on.is_some() || patch["at"].is_string() {
                         upkeep::set(&at, &root, on, patch["at"].as_str(), now).map_err(failed)?;
+                        // Nothing runs at night if a restart leaves the service off. Upkeep stays on
+                        // when this fails; the page says what's missing.
+                        if on == Some(true)
+                            && !crate::autostart::starts()
+                            && let Ok(exe) = std::env::current_exe()
+                            && let Err(e) = crate::autostart::enable(&exe)
+                        {
+                            eprintln!("sy-service: upkeep: starting at login: {e}");
+                        }
                     }
                     if let Some(on) = patch["helper"].as_bool() {
                         if on {
@@ -1572,8 +1581,11 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
                 .map_err(failed)?,
                 _ => {}
             }
-            serde_json::to_value(upkeep::view(&at, &access, &setup, &root).map_err(failed)?)
-                .map_err(failed)
+            serde_json::to_value(
+                upkeep::view(&at, &access, &setup, &root, crate::autostart::starts())
+                    .map_err(failed)?,
+            )
+            .map_err(failed)
         }
         // Personas & access, read-only (D146): the workspace's identities and owner rules, and
         // what this device holds. No secret is read or returned.

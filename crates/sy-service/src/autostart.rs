@@ -141,6 +141,16 @@ fn disable_entry() -> Result<(), String> {
     }
 }
 
+/// Whether the service will start at the next login. A Mac login item that still waits for approval
+/// in System Settings is on ([`enabled`]) but doesn't start.
+pub fn starts() -> bool {
+    #[cfg(target_os = "macos")]
+    if login_item() {
+        return sy_os::mac::login_item(None).is_ok_and(|s| s == "on");
+    }
+    enabled()
+}
+
 /// Whether starting at login is on.
 pub fn enabled() -> bool {
     #[cfg(target_os = "macos")]
