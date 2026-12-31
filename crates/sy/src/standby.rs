@@ -5,13 +5,19 @@
 //! `use_tool` calls one. Neither needs the app to notice a changed tool list, which many don't. For
 //! the ones that do, the server's own tools join the list too.
 //!
+//! A server can have so many tools that their descriptions would fill the chat: Linear's 151 come
+//! to about 500,000 characters. Past [`LIMIT`], `open_server` answers with a line for each, and
+//! describes in full the ones it's asked for by name; the app's own list keeps to the two tools,
+//! since some apps load everything listed. The workspace's `mcp-projects.py` does the same for the
+//! servers it opens, so change the two together.
+//!
 //! Until it's opened, nothing of the server runs: the access process isn't asked, and no index is
 //! read. Once open, lines pass straight through, so progress, cancelling and the server's own
 //! questions work as they would without this. The real server runs in this same process, so the
 //! access process sees the same program asking as before.
 
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, VecDeque};
 use std::io::{Read, Write};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
@@ -19,6 +25,8 @@ use std::time::{Duration, Instant};
 
 const OPEN: &str = "open_server";
 const USE: &str = "use_tool";
+/// The most characters of tool descriptions one answer holds, unless they're asked for by name.
+const LIMIT: usize = 20_000;
 /// The start of the ids this gives its own requests, never one an app would pick.
 const OWN: &str = "sy-standby:";
 /// How long the server has to answer while it opens. Apps give up on a call after about a minute.
@@ -100,6 +108,78 @@ pub(crate) fn stdin_lines() -> impl Iterator<Item = String> + Send + 'static {
     })
 }
 
+/// What an agent needs to call these tools.
+fn full(tools: &[&Value]) -> String {
+    let each = tools.iter().map(|t| {
+        let mut t = (*t).clone();
+        if let Some(m) = t.as_object_mut() {
+            m.retain(|k, _| matches!(k.as_str(), "name" | "description" | "inputSchema"));
+        }
+        t
+    });
+    Value::from_iter(each).to_string()
+}
+
+fn is_large(tools: &[Value]) -> bool {
+    full(&tools.iter().collect::<Vec<_>>()).chars().count() > LIMIT
+}
+
+/// The tool names `open_server` was asked to describe. Some models write a list as text.
+fn wanted(tools: &Value) -> Vec<String> {
+    let names = |v: &Value| -> Option<Vec<String>> {
+        let list = v.as_array()?.iter();
+        Some(list.filter_map(Value::as_str).map(str::to_owned).collect())
+    };
+    names(tools).unwrap_or_else(|| {
+        let text = tools.as_str().unwrap_or_default();
+        serde_json::from_str(text)
+            .ok()
+            .and_then(|v| names(&v))
+            .unwrap_or_else(|| text.split_whitespace().map(str::to_owned).collect())
+    })
+}
+
+/// What `open_server` says of `name`'s tools: the `wanted` ones in full, never cut, since a tool
+/// can't be called from half a description; else all of them in full, or a line each past [`LIMIT`].
+fn describe(name: &str, tools: &[Value], wanted: &[String]) -> String {
+    let is = |t: &Value, w: &String| t["name"] == w.as_str();
+    if !wanted.is_empty() {
+        let found: Vec<&Value> = tools
+            .iter()
+            .filter(|t| wanted.iter().any(|w| is(t, w)))
+            .collect();
+        let lost: Vec<&str> = wanted
+            .iter()
+            .filter(|w| !found.iter().any(|t| is(t, w)))
+            .map(String::as_str)
+            .collect();
+        let mut text = full(&found);
+        if !lost.is_empty() {
+            text.push_str(&format!("\n{name} has no tool named {}.", lost.join(", ")));
+        }
+        return text;
+    }
+    if !is_large(tools) {
+        let all: Vec<&Value> = tools.iter().collect();
+        return format!("Call these with {USE}:\n{}", full(&all));
+    }
+    let room = (LIMIT / tools.len()).saturating_sub(60).min(100);
+    let mut text = format!(
+        "{name} has {} tools. Before you call one, call {OPEN} again with `tools` set to the names you need: the answer has their arguments. Then call them with {USE}.",
+        tools.len()
+    );
+    for t in tools {
+        let about = t["description"].as_str().unwrap_or_default();
+        let about = about.split_whitespace().collect::<Vec<_>>().join(" ");
+        let about: String = about.chars().take(room).collect();
+        text.push_str(&format!(
+            "\n{}: {about}",
+            t["name"].as_str().unwrap_or_default()
+        ));
+    }
+    text
+}
+
 struct Standby<W: Write> {
     name: String,
     about: String,
@@ -117,8 +197,8 @@ struct Standby<W: Write> {
     asked: u64,
     /// The app's requests the server hasn't answered, by their id's text.
     inflight: BTreeMap<String, Value>,
-    /// Which of those list the tools, from the start of the list.
-    lists: BTreeSet<String>,
+    /// Whether the server's tools, when last listed, were past [`LIMIT`].
+    large: bool,
     /// What the server said of itself as it opened: how to use it, or why it can't be reached.
     said: String,
 }
@@ -155,7 +235,7 @@ pub(crate) fn serve(
         run: 0,
         asked: 0,
         inflight: BTreeMap::new(),
-        lists: BTreeSet::new(),
+        large: false,
         said: String::new(),
     }
     .run();
@@ -223,8 +303,10 @@ impl<W: Write> Standby<W> {
         let name = &self.name;
         [
             json!({"name": OPEN,
-                "description": format!("{} Not started in this project by default. Call this when the work needs {name}: it starts for this chat, and the answer lists its tools.", self.about),
-                "inputSchema": {"type": "object", "properties": {}},
+                "description": format!("{} Not started in this project by default. Call this when the work needs {name}: it starts for this chat, and the answer lists its tools. A server with many answers with a line for each: call this again with `tools` for how to call the ones you need.", self.about),
+                "inputSchema": {"type": "object", "properties": {
+                    "tools": {"type": "array", "items": {"type": "string"},
+                              "description": "Names of tools to describe in full"}}},
                 "annotations": {"readOnlyHint": true}}),
             json!({"name": USE,
                 "description": format!("Calls one of {name}'s tools, by the name {OPEN} gave."),
@@ -265,17 +347,18 @@ impl<W: Write> Standby<W> {
                 self.answer(&id, &result)
             }
             "ping" => self.answer(&id, &json!({})),
-            "tools/list" if self.server.is_none() => {
-                let tools = self.own_tools();
+            "tools/list" => {
+                let mut tools = self.own_tools().to_vec();
+                if self.server.is_some()
+                    && let Ok(theirs) = self.tools()?
+                    && !self.large
+                {
+                    tools.extend(theirs);
+                }
                 self.answer(&id, &json!({"tools": tools}))
             }
             "tools/call" => self.call(&id, msg),
-            _ if self.server.is_some() => {
-                if method == "tools/list" && msg["params"]["cursor"].is_null() {
-                    self.lists.insert(id.to_string());
-                }
-                self.forward(&id, line)
-            }
+            _ if self.server.is_some() => self.forward(&id, line),
             _ => self.send(&json!({"jsonrpc": "2.0", "id": id,
                 "error": {"code": -32601, "message": format!("no method {method}")}})),
         }
@@ -307,15 +390,32 @@ impl<W: Write> Standby<W> {
             msg["params"]["name"] = json!(name);
             msg["params"]["arguments"] = args;
         }
-        if self.server.is_none()
-            && let Err(e) = self.open()?
-        {
-            return self.say(id, &format!("{} didn't open: {e}", self.name), true);
+        let mut listed = None;
+        if self.server.is_none() {
+            if let Err(e) = self.open()? {
+                return self.say(id, &format!("{} didn't open: {e}", self.name), true);
+            }
+            let tools = self.tools()?;
+            if self.server.is_none() {
+                let e = tools.err().unwrap_or_default();
+                return self.say(id, &format!("{} didn't open: {e}", self.name), true);
+            }
+            if !self.large && tools.as_ref().is_ok_and(|t| !t.is_empty()) {
+                self.send(
+                    &json!({"jsonrpc": "2.0", "method": "notifications/tools/list_changed"}),
+                )?;
+            }
+            listed = Some(tools);
         }
         if tool != OPEN {
             return self.forward(id, msg.to_string());
         }
-        let tools = match self.tools()? {
+        let first = listed.is_some();
+        let listed = match listed {
+            Some(l) => l,
+            None => self.tools()?,
+        };
+        let tools = match listed {
             Ok(t) => t,
             Err(e) => return self.say(id, &format!("{}: {e}", self.name), true),
         };
@@ -327,19 +427,15 @@ impl<W: Write> Standby<W> {
             };
             return self.say(id, &why, true);
         }
-        let list: Vec<Value> = tools
-            .iter()
-            .map(|t| {
-                json!({"name": t["name"], "description": t["description"],
-                    "inputSchema": t["inputSchema"]})
-            })
-            .collect();
-        let text = format!(
-            "{}\n\nCall these with {USE}:\n{}",
-            self.said,
-            Value::from(list)
+        let mut text = describe(
+            &self.name,
+            &tools,
+            &wanted(&msg["params"]["arguments"]["tools"]),
         );
-        self.say(id, text.trim_start(), false)
+        if first && !self.said.is_empty() {
+            text = format!("{}\n\n{text}", self.said);
+        }
+        self.say(id, &text, false)
     }
 
     /// Starts the real server and does its handshake as the app would have.
@@ -372,7 +468,6 @@ impl<W: Write> Standby<W> {
             }
         }
         self.pass(json!({"jsonrpc": "2.0", "method": "notifications/initialized"}).to_string());
-        self.send(&json!({"jsonrpc": "2.0", "method": "notifications/tools/list_changed"}))?;
         Ok(Ok(()))
     }
 
@@ -389,8 +484,10 @@ impl<W: Write> Standby<W> {
                 all.extend(page);
             }
             match got["nextCursor"].take() {
-                Value::Null => return Ok(Ok(all)),
-                cursor if params["cursor"] == cursor => return Ok(Ok(all)),
+                cursor if cursor.is_null() || params["cursor"] == cursor => {
+                    self.large = is_large(&all);
+                    return Ok(Ok(all));
+                }
                 cursor => params = json!({"cursor": cursor}),
             }
         }
@@ -451,26 +548,22 @@ impl<W: Write> Standby<W> {
     fn server_event(&mut self, ev: Event) -> std::io::Result<()> {
         match ev {
             Event::Server(run, line) if run == self.run => {
-                let Ok(mut msg) = serde_json::from_str::<Value>(&line) else {
+                let Ok(msg) = serde_json::from_str::<Value>(&line) else {
                     return Ok(());
                 };
+                if self.large && msg["method"] == "notifications/tools/list_changed" {
+                    return Ok(()); // they aren't on the app's list
+                }
                 if msg.get("method").is_none() {
                     if msg["id"].as_str().is_some_and(|i| i.starts_with(OWN)) {
                         return Ok(()); // the answer to a question given up on
                     }
-                    let key = msg["id"].to_string();
-                    self.inflight.remove(&key);
-                    if self.lists.remove(&key)
-                        && let Some(tools) = msg["result"]["tools"].as_array_mut()
-                    {
-                        tools.splice(0..0, self.own_tools());
-                    }
+                    self.inflight.remove(&msg["id"].to_string());
                 }
                 self.send(&msg)
             }
             Event::ServerClosed(run, why) if run == self.run => {
                 self.server = None; // the next call opens it again
-                self.lists.clear();
                 let text = format!("{}: {why}", self.name);
                 for id in std::mem::take(&mut self.inflight).into_values() {
                     self.send(&json!({"jsonrpc": "2.0", "id": id,
@@ -517,11 +610,13 @@ mod tests {
 
     /// Every answer to `asks`, by id, sent one at a time as an app would wait for each.
     fn talk(real: Real, asks: &[(&str, Value)]) -> (Vec<Value>, Vec<Value>) {
-        struct Out(Sender<Value>);
+        struct Out(Sender<Value>, Vec<u8>);
         impl Write for Out {
             fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
-                for l in String::from_utf8_lossy(b).lines().filter(|l| !l.is_empty()) {
-                    self.0.send(serde_json::from_str(l).unwrap()).unwrap();
+                self.1.extend_from_slice(b);
+                while let Some(i) = self.1.iter().position(|c| *c == b'\n') {
+                    let line: Vec<u8> = self.1.drain(..=i).collect();
+                    self.0.send(serde_json::from_slice(&line).unwrap()).unwrap();
                 }
                 Ok(b.len())
             }
@@ -532,13 +627,7 @@ mod tests {
         let (app, lines) = channel::<String>();
         let (tx, rx) = channel();
         let t = std::thread::spawn(move || {
-            serve(
-                "sums-sy",
-                "Sums.",
-                lines.into_iter(),
-                std::io::LineWriter::new(Out(tx)),
-                real,
-            );
+            serve("sums-sy", "Sums.", lines.into_iter(), Out(tx, vec![]), real);
         });
         let (mut answers, mut told) = (vec![], vec![]);
         for (i, (method, params)) in asks.iter().enumerate() {
@@ -608,7 +697,6 @@ mod tests {
                 ),
                 ("tools/call", json!({"name": USE, "arguments": {}})),
                 ("tools/list", json!({})),
-                ("tools/list", json!({"cursor": "2"})),
             ],
         );
         let text = a[0]["result"]["content"][0]["text"].as_str().unwrap();
@@ -628,10 +716,74 @@ mod tests {
         assert_eq!(a[3]["result"]["sum"], 5);
         assert_eq!(a[4]["result"]["isError"], true);
         // An app that asks again gets the server's own tools too, and ours once.
-        assert_eq!(names(&a[5]), [OPEN, USE, "add"]);
-        assert_eq!(names(&a[6]), ["die"]);
+        assert_eq!(names(&a[5]), [OPEN, USE, "add", "die"]);
         assert_eq!(told[0]["method"], "notifications/tools/list_changed");
         assert_eq!(starts.load(Ordering::SeqCst), 1);
+    }
+
+    /// A server the size of Linear's, which also says its tools changed as it answers a call.
+    fn many() -> Real {
+        Arc::new(|rx, mut out| {
+            let tools: Vec<Value> = (0..151)
+                .map(|i| {
+                    json!({"name": format!("tool{i}"), "description": "wörd ".repeat(600),
+                           "inputSchema": {"type": "object"}})
+                })
+                .collect();
+            for line in rx {
+                let m: Value = serde_json::from_str(&line).unwrap();
+                let Some(id) = m.get("id") else { continue };
+                let r = match m["method"].as_str().unwrap() {
+                    "initialize" => json!({}),
+                    "tools/list" => json!({"tools": tools}),
+                    _ => {
+                        let told = json!({"method": "notifications/tools/list_changed"});
+                        writeln!(out, "{told}").unwrap();
+                        json!({"called": m["params"]["name"]})
+                    }
+                };
+                writeln!(out, "{}", json!({"id": id, "result": r})).unwrap();
+            }
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn a_server_with_many_tools_answers_in_short_lines() {
+        let open = |tools: Value| {
+            (
+                "tools/call",
+                json!({"name": OPEN, "arguments": {"tools": tools}}),
+            )
+        };
+        let (a, told) = talk(
+            many(),
+            &[
+                ("tools/call", json!({"name": OPEN})),
+                open(json!(["tool7", "nope"])),
+                open(json!("[\"tool7\"]")),
+                open(json!("tool7")),
+                (
+                    "tools/call",
+                    json!({"name": USE, "arguments": {"name": "tool150"}}),
+                ),
+                ("tools/list", json!({})),
+            ],
+        );
+        let text = |i: usize| a[i]["result"]["content"][0]["text"].as_str().unwrap();
+        assert!(text(0).chars().count() <= LIMIT, "{}", text(0).len());
+        assert_eq!(text(0).lines().count(), 152);
+        assert!(text(0).contains("\ntool150: wörd wörd"), "{}", text(0));
+        // The ones asked for come whole.
+        assert_eq!(text(1).matches("wörd").count(), 600);
+        assert!(text(1).contains("\"inputSchema\""));
+        assert!(text(1).ends_with("sums-sy has no tool named nope."));
+        assert!(!text(2).contains("no tool") && text(2) == text(3));
+        assert_eq!(text(2).matches("wörd").count(), 600);
+        // They stay callable, and off the app's own list.
+        assert_eq!(a[4]["result"]["called"], "tool150");
+        assert_eq!(names(&a[5]), [OPEN, USE]);
+        assert!(told.is_empty(), "{told:?}");
     }
 
     #[test]
