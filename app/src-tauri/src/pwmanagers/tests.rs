@@ -41,7 +41,6 @@ fn label() -> Label {
 /// answers as `script` says.
 #[cfg(unix)]
 fn fake(dir: &Path, name: &str, script: &str) -> PathBuf {
-    use std::os::unix::fs::PermissionsExt;
     let path = dir.join(name);
     let body = format!(
         "#!/bin/sh\n\
@@ -50,8 +49,15 @@ fn fake(dir: &Path, name: &str, script: &str) -> PathBuf {
          {script}\n",
         d = dir.display()
     );
-    std::fs::write(&path, body).unwrap();
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    // Another program writes the file. Written here, a test starting its own program at that moment
+    // would hand it our open file, and Linux won't run a file that's open for writing.
+    let wrote = std::process::Command::new("sh")
+        .args(["-c", "printf %s \"$2\" > \"$1\" && chmod 755 \"$1\"", "sh"])
+        .arg(&path)
+        .arg(body)
+        .status()
+        .unwrap();
+    assert!(wrote.success());
     path
 }
 
