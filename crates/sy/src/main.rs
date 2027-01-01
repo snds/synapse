@@ -7311,9 +7311,7 @@ fn setup_detected(args: &[String]) -> (u8, String) {
             ),
         );
     }
-    let sy = std::env::current_exe()
-        .and_then(std::fs::canonicalize)
-        .unwrap_or_else(|_| PathBuf::from("sy"));
+    let sy = this_program();
     let env = sy_surface::Env::here(false);
     let found = wire::detect(&catalog, &env);
     let choice = wire::Choice {
@@ -7557,9 +7555,7 @@ fn setup_git(args: &[String]) -> (u8, String) {
         }
         return (0, out.join("\n"));
     }
-    let sy = std::env::current_exe()
-        .and_then(std::fs::canonicalize)
-        .unwrap_or_else(|_| PathBuf::from("sy"));
+    let sy = this_program();
     let store =
         flag(args, "--store").map(|s| std::path::absolute(s).unwrap_or_else(|_| PathBuf::from(s)));
     let plan = match guard::plan(&repo, &sy, store.as_deref()) {
@@ -7718,9 +7714,7 @@ fn setup_surface(surface: &str, args: &[String]) -> (u8, String) {
         }
         return (0, out.join("\n"));
     }
-    let sy = std::env::current_exe()
-        .and_then(std::fs::canonicalize)
-        .unwrap_or_else(|_| PathBuf::from("sy"));
+    let sy = this_program();
     let env = sy_surface::Env::here(false);
     let s = match connect::plan(&catalog, surface, &env, &root, &sy, &records) {
         Ok(s) => s,
@@ -9916,6 +9910,14 @@ fn claim_target(
         Err(e) if any => Err(format!("the index couldn't be read: {e}")),
         Err(_) => Ok((LeaseTarget::item(kind, what), None)),
     }
+}
+
+/// This program's full path, as a hook or a settings file can run it: with no `\\?\` in front on
+/// Windows, which a shell misreads, so the hook would quietly do nothing.
+fn this_program() -> PathBuf {
+    std::env::current_exe()
+        .and_then(std::fs::canonicalize)
+        .map_or_else(|_| PathBuf::from("sy"), |p| sy_session::for_git(&p).into())
 }
 
 /// `sy sessions guard pre-commit [--staged-z] [--dir <folder>]` and `sy sessions guard commit-msg

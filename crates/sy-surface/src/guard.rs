@@ -36,17 +36,23 @@ const SHEBANG: &str = "#!/bin/sh\n";
 /// The surface name the guard's install records are kept under.
 pub const RECORDS: &str = "git-guard";
 
+/// A word for `sh`, which git runs hooks with on Windows too: single quotes keep every `\` and `$`.
+fn sh_quote(s: &str) -> String {
+    if !s.is_empty()
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || "/._-:+@%".contains(c))
+    {
+        return s.to_owned();
+    }
+    format!("'{}'", s.replace('\'', "'\\''"))
+}
+
 /// The command line one hook runs. Git's own variables are taken out first, so `sy` reads every
 /// worktree of the repository, not only the one being committed.
 pub fn line(hook: &str, sy: &Path, store: Option<&Path>) -> String {
-    let sy = crate::connect::quote(&sy.display().to_string());
+    let sy = sh_quote(&sy.display().to_string());
     let store = store
-        .map(|s| {
-            format!(
-                " --store {}",
-                crate::connect::quote(&s.display().to_string())
-            )
-        })
+        .map(|s| format!(" --store {}", sh_quote(&s.display().to_string())))
         .unwrap_or_default();
     let clean = "env -u GIT_DIR -u GIT_INDEX_FILE -u GIT_WORK_TREE -u GIT_PREFIX";
     match hook {

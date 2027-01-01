@@ -54,12 +54,15 @@ fn the_block_goes_after_the_first_line_and_comes_out_exactly() {
         Some(Path::new("/tmp/the store")),
     );
     assert!(
-        store.contains(&format!(
-            "commit-msg \"$1\" --store {}",
-            crate::connect::quote("/tmp/the store")
-        )),
+        store.contains("commit-msg \"$1\" --store '/tmp/the store'"),
         "{store}"
     );
+}
+
+#[test]
+fn a_windows_path_reaches_the_shell_as_it_is() {
+    let b = block("pre-commit", Path::new(r"C:\Users\a $b\sy.exe"), None);
+    assert!(b.contains(r"if [ -x 'C:\Users\a $b\sy.exe' ]"), "{b}");
 }
 
 #[test]
