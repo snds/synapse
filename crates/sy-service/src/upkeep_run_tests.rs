@@ -179,6 +179,17 @@ fn the_timer_is_told_while_upkeep_is_ours_and_only_then() {
 }
 
 #[test]
+fn after_remove_hands_upkeep_back_a_last_look_doesnt_claim_it_again() {
+    let f = fix();
+    set(&f.at, &f.root, Some(true), None, t("28T15:00")).unwrap();
+    assert!(owner_file(&f.at).exists());
+    leave(&f.at).unwrap();
+    assert!(!owner_file(&f.at).exists(), "the timer has it");
+    look(&f, "28T16:00");
+    assert!(!owner_file(&f.at).exists(), "and keeps it");
+}
+
+#[test]
 fn a_reviewed_or_unknown_workspace_is_refused() {
     let f = fix();
     set(&f.at, &f.root, Some(true), None, t("28T15:00")).unwrap();
