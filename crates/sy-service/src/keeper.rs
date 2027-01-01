@@ -80,13 +80,14 @@ pub fn placement(i: Option<&sy_surface::instances::Instance>) -> Option<surfaces
     })
 }
 
-/// `sy` beside this service, which every entry runs; none when it isn't there (a bare service).
+/// `sy` beside this service, which every entry runs, as an app or a shell can start it; none when it
+/// isn't there (a bare service).
 pub fn sy_beside() -> Option<PathBuf> {
     std::env::current_exe()
         .ok()
         .map(|e| e.with_file_name(if cfg!(windows) { "sy.exe" } else { "sy" }))
         .filter(|p| p.exists())
-        .and_then(|p| std::fs::canonicalize(&p).ok().or(Some(p)))
+        .map(|p| std::fs::canonicalize(&p).map_or(p, |r| sy_session::for_git(&r).into()))
 }
 
 /// One pass: places whatever's missing and answers what changed, one line per file, in plain

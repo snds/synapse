@@ -218,7 +218,13 @@ fn the_linear_door_is_closed_unless_turned_on_and_takes_only_the_five_calls() {
     );
     assert_eq!(post(on, "/v1/linear/query", TOKEN, "{}"), 404);
     assert_eq!(post(on, "/v1/linear/status", TOKEN, "not json"), 400);
-    // No sy beside the test program: the call can't be carried, and says so.
+    // No sy beside the test program: the call can't be carried, and says so. On Windows cargo puts
+    // one there, and it refuses, since the mirror runs on the Mac.
+    let uncarried = if sy_service::keeper::sy_beside().is_some() {
+        403
+    } else {
+        503
+    };
     assert_eq!(
         post(
             on,
@@ -226,7 +232,7 @@ fn the_linear_door_is_closed_unless_turned_on_and_takes_only_the_five_calls() {
             TOKEN,
             r#"{"issue_id":"iss-1","status":"done"}"#
         ),
-        503
+        uncarried
     );
 }
 
