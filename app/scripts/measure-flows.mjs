@@ -32,6 +32,7 @@ export function helpers(t) {
     for (let i = 0; i < 30; i++) {
       if (await browser.evaluate(FIND(name, role))) {
         rec.steps++;
+        (rec.pressed ??= []).push(name);
         await sleep(400);
         return;
       }
@@ -99,8 +100,18 @@ export const FLOWS = [
       await t.press("Library");
       t.reach("STEP-02.01");
       await t.press("Connect a source");
+      await t.type("Link or folder", "https://github.com/owner/skills");
+      await t.see("Git repo · 12 skills");
+      await t.press("Connect, muted");
+      await t.see("Saved for review: Connect https://github.com/owner/skills, muted.");
       t.reach("STEP-02.02");
-      await t.press("Skills");
+      // A new source shows once its proposal is applied, which the sample doesn't do, so the skills
+      // are switched on in a source that is already connected.
+      await t.press("obra-superpowers", "button");
+      for (const skill of ["writing-plans", "executing-plans", "systematic-debugging"]) {
+        await t.press(`${skill}: off`, "switch");
+        await t.see(`Saved for review: Switch plugins/superpowers/skills/${skill} on.`);
+      }
       t.reach("STEP-02.03");
     },
     failures: [
@@ -126,9 +137,12 @@ export const FLOWS = [
     async walk(t) {
       helpers(t);
       await t.press("Harnesses");
+      await t.press("A research finding", "button");
       t.reach("STEP-03.01");
-      await t.see("Gates");
-      await t.see("Last run");
+      await t.press("See the diagram");
+      await t.see("Make the finding");
+      await t.press("Last run", "button");
+      await t.see("Passed");
       t.reach("STEP-03.02");
     },
   },
