@@ -3,6 +3,7 @@
 // Plain functions over what the app already reads, so `npm test` runs them without React or the
 // engine; TrayView.tsx draws them.
 import { harnessWords, type Need } from "../../shared/needs-you.ts";
+import { appName } from "../coordination/words.ts";
 
 /** Where a row's action goes: a place in the window, the "Ask first" layer, or the service itself. */
 export type TrayGo = { to: string; search?: Record<string, string> } | { ask: true } | { service: "restart" | "repair" };
@@ -110,6 +111,13 @@ export function row(n: Need): TrayRow {
         title: `${n.call.tool} wants your OK`,
         detail: n.count > 1 ? `And ${n.count - 1} more ${plural(n.count - 1, "ask", "asks")}` : `As ${n.call.identity}`,
         action: { label: "Answer", go: { ask: true } },
+      };
+    case "pause":
+      return {
+        tone: "review",
+        title: `${appName(n.pause.surface)} can't save ${n.pause.path.split("/").pop() ?? n.pause.path}`,
+        detail: n.count > 1 ? `And ${n.count - 1} more` : `${appName(n.pause.holder_surface)} has it`,
+        action: { label: "Choose", go: { to: "/coordination", search: { view: "collision", session: n.pause.session, path: n.pause.path } } },
       };
     case "proposals": {
       const noun = n.harnessChanges === 0 ? plural(n.fixes, "fix", "fixes") : "changes";

@@ -76,21 +76,24 @@ export function useCopyPrompt() {
   const [failed, setFailed] = useState<string | null>(null);
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
-  const copy = (id: string) =>
+  const put = (words: () => Promise<string>) =>
     void (async () => {
       try {
-        const { prompt } = await api<{ prompt: string }>("issue_prompt", { id });
-        await navigator.clipboard.writeText(prompt);
+        await navigator.clipboard.writeText(await words());
         setFailed(null);
         setCopied(true);
         window.clearTimeout(timer.current);
         timer.current = window.setTimeout(() => setCopied(false), 2000);
       } catch (e) {
-        setFailed(`Couldn't copy the prompt: ${e instanceof Error ? e.message : String(e)}`);
+        setFailed(`Couldn't copy the request: ${e instanceof Error ? e.message : String(e)}`);
       }
     })();
-  return { copied, failed, copy };
+  return {
+    copied,
+    failed,
+    /** One issue, with how to hand its fix back (`issue_prompt`). */
+    copy: (id: string) => put(async () => (await api<{ prompt: string }>("issue_prompt", { id })).prompt),
+    /** Words already written. */
+    copyText: (text: string) => put(async () => text),
+  };
 }
-
-/** What "Copy as prompt" is for, under the action row. */
-export const PROMPT_CAPTION = "Paste it into your agent. The fix it hands back comes here for review.";

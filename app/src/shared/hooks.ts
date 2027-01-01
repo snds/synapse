@@ -13,7 +13,7 @@ import { navCounts, type NavCounts } from "@/shared/nav-counts";
 import { useRemedyContext } from "@/components/Remedies";
 import { chipCounts, sectionsOf } from "@/places/checks/model";
 import { needsYou, type NeedsYou, type Own } from "@/shared/needs-you";
-import { agentAppsQuery, harnessesQuery, setupQuery } from "@/shared/queries";
+import { agentAppsQuery, coordSessionsQuery, harnessesQuery, setupQuery } from "@/shared/queries";
 
 /** The sidebar's counts, the rail's marks, the agent apps found, and the update mark (Y-01). */
 export function useNavCounts(): NavCounts {
@@ -50,8 +50,10 @@ export function useNeedsYou(own?: Own): NeedsYou {
   const proposals = useQuery(proposalsQuery);
   const harnesses = useQuery(harnessesQuery);
   const setup = useQuery(setupQuery);
+  const sessions = useQuery(coordSessionsQuery);
   return needsYou({
     calls: calls.data?.waiting,
+    pauses: sessions.data?.paused,
     proposals: proposals.data,
     harnessChanges: harnesses.data?.proposals,
     setup: setup.data?.requests,

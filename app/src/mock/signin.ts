@@ -37,7 +37,7 @@ function moved(f: { flow: SigninFlow; opened: number | null }): SigninFlow {
 export function signinApi(method: string, p: Record<string, unknown>): unknown {
   switch (method) {
     case "bridge_signin_apps":
-      return FACTS.map((facts) => ({ facts, found: MISSING.includes(facts.kind) ? null : `/opt/homebrew/bin/${facts.command.split(" ")[0]}`, accounts: connected.filter((a) => a.kind === facts.kind) }));
+      return FACTS.map((facts) => ({ facts, found: MISSING.includes(facts.kind) ? null : `/opt/homebrew/bin/${facts.command.split(" ")[0]}`, accounts: connected.filter((a) => a.kind === facts.kind), signed_in: p.status && !MISSING.includes(facts.kind) && facts.kind !== "copilot-cli" ? connected.some((a) => a.kind === facts.kind) : null }));
     case "bridge_signin_begin": {
       const facts = FACTS.find((f) => f.kind === p.kind);
       if (!facts) throw new Error(`${String(p.kind)} doesn't connect through a sign-in of its own`);

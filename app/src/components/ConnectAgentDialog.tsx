@@ -39,12 +39,14 @@ function copy(text: string, what: string) {
   );
 }
 
-export function ConnectAgentDialog({ kind, open, onOpenChange, onConnectAnother }: {
+export function ConnectAgentDialog({ kind, open, onOpenChange, onConnectAnother, leave = "Cancel" }: {
   kind: BridgeKind;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Step 4's second action; without it, the dialog offers Done alone. */
   onConnectAnother?: () => void;
+  /** The word that leaves without signing in: "Not now" where sign-in is a step of something bigger. */
+  leave?: string;
 }) {
   const queries = useQueryClient();
   const [flowId, setFlowId] = useState<string | null>(null);
@@ -113,6 +115,7 @@ export function ConnectAgentDialog({ kind, open, onOpenChange, onConnectAnother 
                 onOpen={() => openSignin.mutate()}
                 onDone={() => onOpenChange(false)}
                 onConnectAnother={onConnectAnother}
+                leave={leave}
               />
             </DialogFooter>
           </>
@@ -213,15 +216,16 @@ function Body({ flow }: { flow: SigninFlow }) {
   }
 }
 
-function Actions({ flow, busy, onCancel, onOpen, onDone, onConnectAnother }: {
+function Actions({ flow, busy, onCancel, onOpen, onDone, onConnectAnother, leave }: {
   flow: SigninFlow;
   busy: boolean;
   onCancel: () => void;
   onOpen: () => void;
   onDone: () => void;
   onConnectAnother?: () => void;
+  leave: string;
 }) {
-  const cancel = <Button variant="outline" onClick={onCancel}>Cancel</Button>;
+  const cancel = <Button variant="outline" onClick={onCancel}>{leave}</Button>;
   switch (flow.step) {
     case "not-installed":
       return <>{cancel}<Button loading={busy} onClick={onOpen}>Check again</Button></>;

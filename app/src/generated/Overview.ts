@@ -27,4 +27,8 @@ not_for_agents: { [key in string]: string },
  * Workspace upkeep (D193): the checks Synapse resolves for the workspace, and how. They
  * don't count toward Home or the sidebar.
  */
-upkeep: { [key in string]: string }, };
+upkeep: { [key in string]: string }, 
+/**
+ * The issues the person left for later, by id, and the day each comes back (`YYYY-MM-DD`).
+ */
+left: { [key in string]: string }, };

@@ -3,10 +3,12 @@
 // what it holds from what the app has already read. No React and no engine call, so `npm test`
 // runs it directly; `useNeedsYou` (hooks.ts) feeds it.
 //
-// The priority: an agent's call counting down, then proposals to review (fixes and harness
+// The priority: an agent's call counting down, then a write that is paused until you choose who
+// carries on (it goes with Coordination, D298), then proposals to review (fixes and harness
 // changes), then setup changes an agent asked for (D147), then harness runs held for your
 // decision. Issues that need your decision are failing checks, not requests, so they are not here.
 
+import type { CoordPause } from "../generated/CoordPause.ts";
 import { byHarness } from "./review/model.ts";
 
 /** One criterion of a run's verdict, as the gate wrote it. */
@@ -60,6 +62,8 @@ export type Run = HeldRun & { run: string; task: string; at: string; project?: s
 /** Everything the app has read that may wait. A list not read yet is left out. */
 export type Waiting = {
   calls?: Call[];
+  /** Writes paused because another agent holds the file (Coordination). */
+  pauses?: CoordPause[];
   /** The saved proposals, in the service's order. Only those still proposed wait. */
   proposals?: Change[];
   /** The harness changes among them, as Harnesses lists them. The rest of `proposals` are fixes. */
@@ -73,11 +77,13 @@ export type Waiting = {
  * Waiting chip, Harnesses' Proposed section, Upkeep's details, one run's own detail, and the Ask
  * first layer while it is open.
  */
-export type Own = { calls?: boolean; fixes?: boolean; harnessChanges?: boolean; setup?: boolean; run?: string };
+export type Own = { calls?: boolean; pauses?: boolean; fixes?: boolean; harnessChanges?: boolean; setup?: boolean; run?: string };
 
 export type Need =
   /** The call that runs out first. */
   | { kind: "call"; count: number; call: Call }
+  /** The first paused write, as the service orders them. */
+  | { kind: "pause"; count: number; pause: CoordPause }
   /**
    * Proposals to review. `first` is the one Review opens, `titles` the first two, and `all` where
    * "See all" goes: Checks' fixes, or Harnesses when every one is a harness change. `harnesses` is how many harnesses they change.
@@ -102,6 +108,9 @@ export function needsYou(w: Waiting, own: Own = {}): NeedsYou {
 
   const calls = own.calls ? [] : [...(w.calls ?? [])].sort((a, b) => a.deadline - b.deadline);
   if (calls.length) needs.push({ kind: "call", count: calls.length, call: calls[0] });
+
+  const pauses = own.pauses ? [] : w.pauses ?? [];
+  if (pauses.length) needs.push({ kind: "pause", count: pauses.length, pause: pauses[0] });
 
   const proposed = (c: Change) => c.state === undefined || c.state === "proposed";
   const harnessIds = new Set((w.harnessChanges ?? []).map((c) => c.id));

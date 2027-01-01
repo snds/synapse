@@ -29,12 +29,11 @@ const BANNER = `!!document.querySelector("main [data-slot=banner][role=alert]")`
 const REREAD = `(window.syDev.reread("overview").catch(() => {}), true)`;
 
 /**
- * A finger's swipe on the first row of a group (Y-07's groups: `agent`, `automatic`, `waiting`),
- * by pointer events: down, a move of `dx` px in steps, then up. `fromX` is where it starts (a right
+ * A finger's swipe on the row with this title, by pointer events: down, a move of `dx` px in steps, then up. `fromX` is where it starts (a right
  * swipe starts clear of the 24 px back edge). True once the row has come to rest.
  */
-const swipe = (group, dx, fromX) => `(async () => {
-  const el = document.querySelector('[data-item="group-${group}"] [data-slot=swipe-row-content]');
+const swipe = (title, dx, fromX) => `(async () => {
+  const el = [...document.querySelectorAll("[data-slot=swipe-row-content]")].find((x) => x.textContent.includes(${JSON.stringify(title)}));
   if (!el) return false;
   el.scrollIntoView({ block: "center" });
   await new Promise((r) => setTimeout(r, 100));
@@ -50,11 +49,13 @@ const swipe = (group, dx, fromX) => `(async () => {
   await new Promise((r) => setTimeout(r, 500));
   return true;
 })()`;
-const OPEN_ON = (group, side) => `!!document.querySelector('[data-item="group-${group}"] [data-slot=swipe-row][data-open=${side}]')`;
-/** Shift+F10 on the first row of a group: its menu opens, as from the Menu key or a right click. */
-const SHIFT_F10 = (group) => `(() => { const m = document.querySelector('[data-item="group-${group}"] [data-slot=list-row-main]'); if (!m) return false; m.focus(); m.dispatchEvent(new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true, cancelable: true })); return true; })()`;
+const OPEN_ON = (title, side) => `[...document.querySelectorAll("[data-slot=swipe-row][data-open=${side}]")].some((x) => x.textContent.includes(${JSON.stringify(title)}))`;
+/** Shift+F10 on the row with this title: its menu opens, as from the Menu key or a right click. */
+const SHIFT_F10 = (title) => `(() => { const m = [...document.querySelectorAll("[data-slot=list-row]")].find((x) => x.textContent.includes(${JSON.stringify(title)}))?.querySelector("[data-slot=list-row-main]"); if (!m) return false; m.focus(); m.dispatchEvent(new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true, cancelable: true })); return true; })()`;
 const MENU_OPEN = `[...document.querySelectorAll("[role=menu] [role=menuitem]")].some((i) => i.textContent.trim() === "Copy link")`;
 const PHONE = 599;
+/** A row an agent fixes, and one the app fixes by itself. */
+const AGENT_ROW = "3 skill descriptions are too long", APP_ROW = "Project frontmatter has incorrect formatting";
 
 const fixes = (screen, extra = {}) => ({ area: "fixes", screen, ...extra });
 /** The change has been read: a diff block or its file rows are drawn. */
@@ -65,19 +66,25 @@ const HAS_BUTTON = (words) => `[...document.querySelectorAll("button")].some((b)
 const PRESS = (words) => `(() => { const b = [...document.querySelectorAll("button")].find((b) => b.offsetParent !== null && (b.getAttribute("aria-label") === ${JSON.stringify(words)} || b.textContent.trim() === ${JSON.stringify(words)})); if (!b) return false; b.click(); return true; })()`;
 
 export default [
-  // The list in its groups, with the first row's detail beside it on a desktop (Mobile / 03, Desktop / 03).
+  // One plain list, worst first, with the first row's detail beside it on a desktop (Mobile / 03, Desktop / 03).
   { name: "Health: issues", route: "/health", sean: sean("list", { drawn: BOTH }) },
   // One check open: beside the list on a desktop, a pushed screen below that.
   { name: "Health: an issue's sheet", route: issue("frontmatter.portable:07-projects/18-bootstrap-generator/SPEC.md"), open: until(detailTitled("Project frontmatter has incorrect formatting")) },
-  // A check an agent can fix, as the drawn detail has it: the facts, the suggested fix, "Fix with Claude Code" (Mobile / 04, Desktop / 03).
-  { name: "Checks: a check open", route: "/health?check=facts.markers", open: until(detailTitled("Line 12: a fact marker that doesn't close.")), sean: sean("detail", { drawn: BOTH }) },
+  // A check an agent can fix, as the drawn detail has it: what is wrong, the fix, and "Leave it for now" (design decision 2).
+  { name: "Checks: a check open", route: "/health?check=facts.markers", open: until(detailTitled("A broken marker in your project notes")), sean: sean("detail", { drawn: BOTH }) },
   // The editor guard: one editor's changes with its answers, then two editors, each with its own.
   { name: "Checks: an editor's changes", route: "/health?check=editors.changed", sample: "editors:one", open: until(`!!document.querySelector("ul[aria-label='What broke'] li")`) },
   { name: "Checks: two editors' changes", route: "/health?check=editors.changed", sample: "editors:two", open: until(`document.querySelectorAll("ul[aria-label='What broke']").length === 2`) },
   // A link to one issue of a check that holds three: its check opens and the issue's row is ringed, then the ring fades.
   { name: "Checks: an issue link", route: issue("skills.description-length:03-skills/example-d/SKILL.md"), open: steps(until(`!!document.querySelector('[data-item="skills.description-length:03-skills/example-d/SKILL.md"]')`), RING_GONE) },
   { name: "Checks: upkeep", route: "/health?show=upkeep", open: until(`!!document.querySelector("ul[aria-label=Upkeep]")`), sean: sean("upkeep") },
-  { name: "Checks: migration", route: "/health?show=migration", open: until(`!!document.querySelector("ul[aria-label='Waits on the migration']")`), sean: sean("migration") },
+  { name: "Checks: migration", route: "/health?show=migration", open: until(`!!document.querySelector("ul[aria-label=Migration]")`), sean: sean("migration") },
+  // What you left for later, each with the day it comes back; and the day being picked.
+  { name: "Checks: left for later", route: "/health?show=left", sample: "checks:left", open: until(HAS_BUTTON("Bring back: A link that goes nowhere") + " || innerWidth < 600 && " + `!!document.querySelector("ul[aria-label='Left for later'] li")`), sean: sean("left") },
+  { name: "Checks: leave it until", route: "/health?check=links.resolve", minWidth: 600, open: steps(until(HAS_BUTTON("Pick a date")), PRESS("Pick a date"), until(`!!document.querySelector("[role=dialog] input[type=date]")`)), sean: sean("leave", { only: ["desktop"] }) },
+  // The filter, and who fixes what behind "Fix 3".
+  { name: "Checks: filter", route: "/health", open: steps(until(HEAD), PRESS("Filter"), until(`document.body.textContent.includes("Severity")`)), sean: sean("filter") },
+  { name: "Checks: fix them all", route: "/health", open: steps(until(HEAD), PRESS("Fix 3"), until(`document.body.textContent.includes("Claude Code fixes")`)), sean: sean("fix-menu") },
   // Focus: the list hidden, the detail with the room. Only beside a list is there a list to hide.
   { name: "Checks: focus", route: "/health?check=skills.description-length&focus=1", minWidth: 1024, open: until(`!!document.querySelector("button[aria-pressed=true]")`), sean: sean("focus", { only: ["desktop"] }) },
   // A check opened from another place lies over it as a peek; on a phone it is a pushed screen.
@@ -91,17 +98,17 @@ export default [
   { name: "Checks: a failed read", route: "/health", sample: "checks:stale", open: steps(until(HEAD), REREAD, until(BANNER)), sean: sean("failed-read") },
   // The read failed and nothing is held: the critical empty state with Try again.
   { name: "Checks: a failed read with nothing to show", route: "/health", sample: "failed:overview", open: until(EMPTY("Couldn't read the workspace.")), sean: sean("failed-read-empty") },
-  // One check over 500 files: one row; its detail lists the files 20 at a time.
+  // One check over 500 files: one row; its detail shows the first five files, then the rest.
   { name: "Checks: 500 files", route: "/health?check=frontmatter.portable", sample: "checks:500-files", open: until(`!!document.querySelector("ul[aria-label=Files]")`), sean: sean("500-files") },
-  // The severity filter on: a removable chip after the chips, the list narrowed to one level.
+  // The severity filter on: a removable chip over the list, the list narrowed to one level.
   { name: "Checks: severity filter", route: "/health?severity=high", open: until(`!!document.querySelector("button[aria-label='Clear severity filter']")`), sean: sean("severity") },
   { name: "Checks: no match at this level", route: "/health?severity=low", open: until(EMPTY("Nothing at this level.")), sean: sean("no-match") },
   // A left swipe on an agent's row reveals Agent, outermost and primary (States / 01, row 1).
-  { name: "Checks: phone swipe", route: "/health", maxWidth: PHONE, open: steps(until(HEAD), swipe("agent", -110), until(OPEN_ON("agent", "trailing"))), sean: sean("swipe", { only: ["phone"], drawn: ["phone"] }) },
+  { name: "Checks: phone swipe", route: "/health", maxWidth: PHONE, open: steps(until(HEAD), swipe(AGENT_ROW, -110), until(OPEN_ON(AGENT_ROW, "trailing"))), sean: sean("swipe", { only: ["phone"], drawn: ["phone"] }) },
   // A right swipe, started clear of the back edge, reveals Open (States / 01, row 2).
-  { name: "Checks: phone swipe right", route: "/health", maxWidth: PHONE, open: steps(until(HEAD), swipe("automatic", 110, 48), until(OPEN_ON("automatic", "leading"))), sean: sean("swipe-open", { only: ["phone"], drawn: ["phone"] }) },
+  { name: "Checks: phone swipe right", route: "/health", maxWidth: PHONE, open: steps(until(HEAD), swipe(APP_ROW, 110, 48), until(OPEN_ON(APP_ROW, "leading"))), sean: sean("swipe-open", { only: ["phone"], drawn: ["phone"] }) },
   // The row's menu by Shift+F10: the same actions as its swipes, then Copy link.
-  { name: "Checks: row overflow", route: "/health", open: steps(until(HEAD), SHIFT_F10("agent"), until(MENU_OPEN)), sean: sean("row-overflow", { only: ["desktop"] }) },
+  { name: "Checks: row overflow", route: "/health", open: steps(until(HEAD), SHIFT_F10(AGENT_ROW), until(MENU_OPEN)), sean: sean("row-overflow", { only: ["desktop"] }) },
   // A fix open in the review pattern (Y-09): what it does, its state, the change, Approve and Reject.
   { name: "Health: a waiting fix's sheet", route: "/health?tab=fixes&fix=001-fix-1-issue-in-1-file", open: until(detailTitled("Fix 1 issue in 1 file") + " && " + DIFF), sean: fixes("detail") },
   { name: "Health: tools", route: "/health?tab=tools" },

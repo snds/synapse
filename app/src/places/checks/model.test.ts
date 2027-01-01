@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Issue } from "../../generated/Issue.ts";
 import { isBulk } from "../../lib/remedy.ts";
-import { actionWords, canDecide, chipCounts, filesOf, findRow, headerAction, metaLine, parseKey, phoneWord, rowAction, sectionsOf, shownBy, count3 } from "./model.ts";
+import { canDecide, chipCounts, filesOf, findRow, fixersOf, listOf, parseKey, rowAct, sectionsOf, shownBy, count3 } from "./model.ts";
+import { dayKey, dayWords } from "./days.ts";
 
 type I = Issue & { id: string };
 let n = 0;
@@ -29,36 +30,47 @@ test("a bulk fix spans two or more checks; one check or any files are drafted", 
   assert.equal(isBulk({ checks: ["a", "b"], paths: ["x.md"] }), false, "named files are always drafted for review");
 });
 
-test("a group's action: Review, Draft n at once, Fix n across checks or Draft n for one, none for a decision", () => {
-  const s = sectionsOf(sample(), hints);
-  const by = Object.fromEntries(s.map((x) => [x.remedy, x]));
-  assert.deepEqual(headerAction(by.automatic), { kind: "draft", n: 1, checks: ["frontmatter.portable"] });
-  assert.deepEqual(headerAction(by.agent), { kind: "agent", verb: "Fix", n: 3, checks: ["skills.description-length", "facts.markers"] });
-  assert.equal(actionWords(headerAction(by.agent)!), "Fix 3");
-  assert.equal(headerAction(by.decision), null);
-  assert.equal(headerAction(by.upkeep), null);
-  assert.equal(headerAction(by.migration), null);
-  // One check in the agent group: it is drafted, not fixed in bulk.
-  const one = sectionsOf([issue("facts.markers", "edit"), issue("facts.markers", "edit")], hints)[0];
-  assert.deepEqual(headerAction(one), { kind: "agent", verb: "Draft", n: 2, checks: ["facts.markers"] });
-  assert.equal(actionWords(headerAction(one)!), "Draft 2");
-  // A file in a waiting proposal: its group reviews.
-  const waiting = sectionsOf([issue("facts.markers", "edit", { nodes: ["w.md"] })], hints, { waiting: new Set(["w.md"]) })[0];
-  assert.deepEqual(headerAction(waiting), { kind: "review" });
-  assert.equal(actionWords({ kind: "review" }), "Review");
+test("one plain list: worst first, your choices ahead at the same level, then the one over more files", () => {
+  const s = sectionsOf([
+    issue("facts.markers", "edit", { severity: "medium" }),
+    issue("frontmatter.portable", "mechanical", { severity: "medium", count: 9 }),
+    issue("skills.description-length", "edit"),
+    issue("links.resolve", "edit"),
+    issue("coverage.should-move", "move", { severity: "medium" }),
+    issue("walls.persona-content", "move", { severity: "critical", count: 56 }),
+    issue("batons.size", "edit", { severity: "critical" }),
+  ], hints);
+  const rows = listOf(s, "failing");
+  assert.deepEqual(rows.map((r) => r.group.check), ["walls.persona-content", "links.resolve", "skills.description-length", "coverage.should-move", "frontmatter.portable", "facts.markers"]);
+  assert.deepEqual(rows.map((r) => rowAct(r)?.word), ["Choose", "Choose", "Fix", "Choose", "Fix", "Fix"]);
+  // "Fix 3" counts rows, and says who fixes which.
+  assert.deepEqual(fixersOf(rows), { total: 3, app: ["frontmatter.portable"], agent: ["skills.description-length", "facts.markers"] });
 });
 
-test("a row's action is for its check alone, so an agent always drafts it", () => {
-  const s = sectionsOf(sample(), hints);
-  const agent = s.find((x) => x.remedy === "agent")!;
-  assert.deepEqual(rowAction(agent.rows[0]), { kind: "agent", verb: "Draft", n: 2, checks: ["skills.description-length"] });
-  assert.equal(rowAction(s.find((x) => x.remedy === "decision")!.rows[0]), null);
-  assert.equal(rowAction(s.find((x) => x.remedy === "upkeep")!.rows[0]), null);
+test("a row's one action: review what waits, bring back what was left, nothing for upkeep and the migration", () => {
+  const act = (list: I[], ctx = {}, extra = {}) => rowAct(sectionsOf(list, { ...hints, ...extra }, ctx)[0].rows[0]);
+  assert.deepEqual(act([issue("facts.markers", "edit", { nodes: ["w.md"] })], { waiting: new Set(["w.md"]) }), { kind: "review", word: "Review" });
+  assert.deepEqual(act([issue("facts.markers", "edit", { id: "x" })], {}, { left: { x: "2027-02-01" } }), { kind: "back", word: "Bring back" });
+  assert.equal(act([issue("batons.size", "edit")]), null);
+  assert.equal(act([issue("identity.present", "mechanical", { summary: "Migration pending: 9 nodes" })]), null);
+});
+
+test("what was left for later is out of the list and its count; the rest of its check stays", () => {
+  const s = sectionsOf(sample(), { ...hints, left: { "len-1": "2027-02-01", "link-1": "2027-02-01" } });
+  assert.deepEqual(chipCounts(s), { failing: 3, upkeep: 1, migration: 1, left: 2 });
+  assert.equal(listOf(s, "failing").find((r) => r.group.check === "skills.description-length")?.group.issues.length, 1);
+  assert.deepEqual(listOf(s, "left").map((r) => r.key).sort(), ["links.resolve", "skills.description-length@left"]);
+});
+
+test("a day reads as a day here, whatever the time zone", () => {
+  assert.equal(dayKey(new Date(2027, 0, 5, 23, 59)), "2027-01-05");
+  assert.equal(dayWords("2027-01-20", new Date(2027, 0, 1)), "January 20");
+  assert.equal(dayWords("2028-01-01", new Date(2027, 0, 1)), "January 1, 2028");
 });
 
 test("the chips: failing is yours, upkeep and the migration are apart, and each counts its rows", () => {
   const s = sectionsOf(sample(), hints);
-  assert.deepEqual(chipCounts(s), { failing: 4, upkeep: 1, migration: 1 });
+  assert.deepEqual(chipCounts(s), { failing: 4, upkeep: 1, migration: 1, left: 0 });
   assert.deepEqual(shownBy(s, "failing").map((x) => x.remedy), ["automatic", "agent", "decision"]);
   assert.deepEqual(shownBy(s, "upkeep").map((x) => x.remedy), ["upkeep"]);
   assert.deepEqual(shownBy(s, "migration").map((x) => x.remedy), ["migration"]);
@@ -85,19 +97,8 @@ test("a check in two groups has a key for each, and an old key still lands", () 
   assert.deepEqual(parseKey("user@example"), { check: "user@example" });
 });
 
-test("a row's words: the first file and how many more, else the check; counts as written", () => {
-  const g = sectionsOf(sample(), hints).find((x) => x.remedy === "agent")!.rows[0].group;
-  const { paths } = filesOf(g);
-  assert.equal(metaLine({ ...g, issues: [g.issues[0]], files: 1 }), g.issues[0].nodes[0] ?? g.check);
-  assert.equal(metaLine({ ...g, issues: [{ ...g.issues[0], nodes: [paths[0]] }], files: 52 }), `${paths[0]} and 51 more`);
-  assert.equal(metaLine({ ...g, issues: [{ ...g.issues[0], nodes: [] }], files: 0 }), "skills.description-length");
-  assert.equal(count3(7), "7");
-  assert.equal(count3(146), "146");
-  assert.equal(count3(1204), "1,204");
-});
-
-test("the phone's primary says its word: Review, Draft, Fix, Copy prompt", () => {
-  assert.deepEqual(["waiting", "automatic", "agent", "decision", "upkeep", "migration"].map((r) => phoneWord(r as never)), ["Review", "Draft", "Fix", "Copy prompt", null, null]);
+test("counts as written", () => {
+  assert.deepEqual([7, 146, 1204].map(count3), ["7", "146", "1,204"]);
 });
 
 test("a check's files are listed once each, with how many more the engine counts", () => {

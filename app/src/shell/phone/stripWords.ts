@@ -5,7 +5,8 @@
 import type { Live } from "../../shared/live.ts";
 import type { NeedsYou } from "../../shared/needs-you.ts";
 import type { Place } from "../nav.ts";
-import { ownAt, type Go } from "../needs-you-words.ts";
+import { appName } from "../../places/coordination/words.ts";
+import { fileName, ownAt, pauseGo, type Go } from "../needs-you-words.ts";
 import type { Own } from "../../shared/needs-you.ts";
 import { liveWords, count3, type StatusInput } from "../status.ts";
 
@@ -72,6 +73,15 @@ export function stripWords(input: StripInput): StripWords | null {
           tone: "needs-you", meta: "Agent asks", deadline: first.call.deadline, more, title: what,
           action: { label: "Answer", go: { ask: true } },
           announce: `An agent asks first: ${what}.`,
+        };
+      }
+      case "pause": {
+        const who = appName(first.pause.surface);
+        const file = fileName(first.pause.path);
+        return {
+          tone: "needs-you", meta: `Paused ${plural(first.count, "write", "writes")} · ${count3(first.count)}`, more, title: `${who} can't save ${file}`,
+          action: { label: "Choose", go: pauseGo(first.pause) },
+          announce: `${who} can't save ${file} until you choose.`,
         };
       }
       case "proposals":

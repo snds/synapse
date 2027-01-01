@@ -10,14 +10,16 @@
  *   Synapse resolves it for the workspace and keeps a quiet log (D193). Not counted on Home or the
  *   sidebar.
  *
- * A file already in a waiting proposal is **waiting** instead: there's a draft to review.
+ * A file already in a waiting proposal is **waiting** instead: there's a draft to review. One the
+ * person left for now is **left** until the day they picked (Sean's design decision 2, 2027-01-01).
  */
 import type { Issue } from "@/generated/Issue";
+import { plainLine, plainMore, plainTitle, type About } from "./check-words.ts";
 import { plain } from "./rich.ts";
 
-export type Remedy = "waiting" | "automatic" | "agent" | "decision" | "migration" | "upkeep";
+export type Remedy = "waiting" | "automatic" | "agent" | "decision" | "migration" | "upkeep" | "left";
 
-export const REMEDY_ORDER: Remedy[] = ["waiting", "automatic", "agent", "decision", "migration", "upkeep"];
+export const REMEDY_ORDER: Remedy[] = ["waiting", "automatic", "agent", "decision", "migration", "upkeep", "left"];
 
 /**
  * Each remedy in words (the briefs' Y-07): its group's heading, what happens when you act on it,
@@ -31,6 +33,7 @@ export const REMEDY: Record<Remedy, { title: string; does: string; icon: "test-t
   decision: { title: "Needs your decision", does: "Choices only you can make. Pick one, or hand it to an agent; Synapse checks what comes back.", icon: "user", tone: "warning" },
   migration: { title: "Waits on the migration", does: "The model migration fixes these everywhere at once (D88). Nothing to do one by one.", icon: "hourglass", tone: "muted" },
   upkeep: { title: "Upkeep", does: "How the workspace works inside. Synapse looks after these; nothing for you to do.", icon: "tool-kit", tone: "muted" },
+  left: { title: "Left for later", does: "You left these until a date you picked.", icon: "hourglass", tone: "muted" },
 };
 
 /** A remedy's heading with the app's name in it: "{app} can fix" for the fixes the app makes itself (Y-07; the name is brand.json's, D37). */
@@ -60,7 +63,10 @@ export const CHECK_CHANGE: Record<string, { what: (n: number) => string }> = {
 };
 
 /** The overview's remedy hints: older services send none. */
-export type Hints = { automatic?: string[]; not_for_agents?: Record<string, string>; upkeep?: Record<string, string> };
+export type Hints = { automatic?: string[]; not_for_agents?: Record<string, string>; upkeep?: Record<string, string>; left?: Record<string, string> };
+
+/** The day an issue left for later comes back (`YYYY-MM-DD`), when it was left. */
+export const leftUntil = (i: Issue, hints: Hints): string | undefined => ("id" in i ? hints.left?.[String(i.id)] : undefined);
 
 /** What the files and issues around a remedy are: the files a proposal waits on, and the issues an
  * agent estimate left out (by `blindKey`), each with why. */
@@ -80,6 +86,7 @@ export function whyNotAgent(i: Issue, hints: Hints, ctx: Context = {}): string |
 export function remedyOf(i: Issue, hints: Hints, ctx: Context = {}): Remedy {
   if (i.summary.startsWith("Migration pending")) return "migration";
   if (i.check in (hints.upkeep ?? {})) return "upkeep";
+  if (leftUntil(i, hints)) return "left";
   if (i.nodes.length > 0 && i.nodes.every((n) => ctx.waiting?.has(n))) return "waiting";
   if (i.fix_kind === "mechanical" && (hints.automatic ?? []).includes(i.check)) return "automatic";
   const blind = i.nodes.length > 0 && i.nodes.every((n) => ctx.blind?.has(blindKey(n, i.check)));
@@ -113,29 +120,10 @@ export function byRemedy<T extends Issue>(issues: T[], hints: Hints, ctx: Contex
   });
 }
 
-/** The issues that are yours: everything but upkeep (D193), for Home's counts and the sidebar's badge. */
+/** The issues that are yours now: everything but upkeep (D193) and what you left for later, for Home's counts and the sidebar's badge. */
 export function forYou<T extends Issue>(issues: T[], hints: Hints): T[] {
-  return issues.filter((i) => !(i.check in (hints.upkeep ?? {})));
+  return issues.filter((i) => !(i.check in (hints.upkeep ?? {})) && !leftUntil(i, hints));
 }
-
-/** Words for the checks the real workspace raises most, so a group reads as what's wrong. */
-const CHECK_TITLE: Record<string, string> = {
-  "skills.description-length": "Skill descriptions over the length limit",
-  "skills.spec": "Skills that don't follow the Agent Skills spec",
-  "structure.schema": "Frontmatter that doesn't match its schema",
-  "batons.size": "Batons over their size limit",
-  "batons.index": "Baton history without an index",
-  "links.resolve": "Links that lead nowhere",
-  "links.ambiguous": "Links that could mean more than one file",
-  "links.anchor": "Links to a heading that isn't there",
-  "tools.manifest-honesty": "A tool's manifest that says more than it does",
-  "facts.drift": "Facts that drifted from their home",
-  "facts.view-current": "Views that are out of date",
-  "walls.persona-content": "Employer specifics in personal files",
-  "coverage.should-move": "Projects that belong in the Projects folder",
-  "editors.changed": "Files editors changed on their own",
-  "identity.present": "Nodes without a permanent ID",
-};
 
 /**
  * What kind of file frontmatter sits in, when a group's files are all one kind: "Skill frontmatter
@@ -152,7 +140,24 @@ export function groupTitle(g: CheckGroup<Issue>): string {
   // An editor's changes are named by the editor, when there's one.
   if (g.check === "editors.changed" && g.issues.length === 1) return g.issues[0].summary.split(";")[0];
   if (g.check === "frontmatter.portable") return frontmatterTitle(g.issues.flatMap((i) => i.nodes));
-  return CHECK_TITLE[g.check] ?? (g.issues.length === 1 ? g.issues[0].summary : g.check);
+  return plainTitle(g.check, aboutOf(g)) ?? (g.issues.length === 1 ? plain(g.issues[0].summary) : sentence(g.check));
+}
+
+const aboutOf = (g: CheckGroup<Issue>): About => ({ n: g.issues.length || g.files, files: g.files, summary: plain(g.issues[0]?.summary ?? "") });
+
+/** A check with no words of its own, as words: `tokens.budget` is "Tokens budget". */
+const sentence = (check: string) => {
+  const words = check.replace(/[._-]+/g, " ").trim();
+  return words ? words[0].toUpperCase() + words.slice(1) : check;
+};
+
+/** The one line under a group's title: what the check means, else the first issue's own words when the title isn't them. */
+export function groupLine(g: CheckGroup<Issue>, more = false): string | undefined {
+  if (g.check === "frontmatter.portable") return g.issues.length === 1 && /version/i.test(g.issues[0].summary) ? "Without quotes, some apps misread the version." : "Without quotes, some apps misread the values.";
+  const words = (more ? plainMore : plainLine)(g.check, aboutOf(g));
+  if (words) return words;
+  const own = plain(g.issues[0]?.summary ?? "");
+  return own && own !== groupTitle(g) ? own : undefined;
 }
 
 /** A count with its noun: `1 file`, `52 files`. */

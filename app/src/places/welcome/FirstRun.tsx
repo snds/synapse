@@ -2,7 +2,10 @@
 // the focus frame (no sidebar, no tab bar, the lockup at the top of the 432 column, one primary).
 // It shows once per device, after the first good read of a workspace, when agent apps are found
 // and none has this app's entries; the device remembers the answer (`onboarding.agents`). While
-// first run has one step it shows no folio. "Connect" shows every change first, in one review.
+// first run has one step it shows no folio. "Connect" shows every change first, in one review. An app
+// that isn't signed in gets its own sign-in next (Sean's design decision 4, 2027-01-01): one button,
+// and nothing left undone without a word. Only the sign-in the app already has is used, and taking it
+// out again is the `signIn` lines here.
 import { useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -22,6 +25,12 @@ type InstallPlan = { surface: string; label: string; writes: Planned[]; skipped:
 
 const appsQuery = { queryKey: ["agent_apps", false], queryFn: () => api<AgentApp[]>("agent_apps", { endpoints: false }), staleTime: 60_000 };
 
+/** Which of these apps say they aren't signed in. One that can't be asked isn't asked about, and a failed check never holds up connecting. */
+async function signedOut(kinds: BridgeKind[]): Promise<BridgeKind[]> {
+  const apps = await api<{ facts: { kind: BridgeKind }; signed_in: boolean | null }[]>("bridge_signin_apps", { status: true }).catch(() => []);
+  return kinds.filter((k) => apps.some((a) => a.facts.kind === k && a.signed_in === false));
+}
+
 export function FirstRunView() {
   const navigate = useNavigate();
   const queries = useQueryClient();
@@ -29,8 +38,8 @@ export function FirstRunView() {
   const { ctx, setPref } = usePrefs();
   const [keep, setKeep] = useState(false);
   const [reviewing, setReviewing] = useState(false);
-  // Sign in to one app, so it can write suggestions with its own model (D274, SY-96 to SY-99, SY-105).
-  const [signingIn, setSigningIn] = useState<BridgeKind | null>(null);
+  // The connected apps still to sign in to, one at a time (D274, SY-96 to SY-99, SY-105).
+  const [signIn, setSignIn] = useState<BridgeKind[]>([]);
   const found = (apps.data ?? []).filter((a) => a.detected);
   /** Remembered on this device, whichever way the step ends; then the app opens on Overview. */
   const finish = () => {
@@ -41,15 +50,23 @@ export function FirstRunView() {
     mutationFn: async (plans: InstallPlan[]) => {
       for (const p of plans) if (p.writes.length) await api("surface_install", { surface: p.surface, reviewed: p.writes.map((w) => w.path) });
       if (keep) await api("agent_tools_keep", { on: true });
-      return plans.filter((p) => p.writes.length).length;
+      const kinds = found.map((a) => signsIn(a.id)).filter((k) => !!k);
+      return { n: plans.filter((p) => p.writes.length).length, out: kinds.length ? await signedOut(kinds as BridgeKind[]) : [] };
     },
-    onSuccess: (n) => {
+    onSuccess: ({ n, out }) => {
       void queries.invalidateQueries({ queryKey: ["agent_entries"] });
       setReviewing(false);
       toast(`Connected ${counted(n, "app")}`);
-      finish();
+      if (out.length) setSignIn(out);
+      else finish();
     },
   });
+  /** One app's sign-in is over, done or left for later: the next one, or the end of the step. */
+  const nextSignIn = () => {
+    const rest = signIn.slice(1);
+    setSignIn(rest);
+    if (rest.length === 0) finish();
+  };
 
   return (
     <div className="flex flex-col gap-8">
@@ -66,7 +83,6 @@ export function FirstRunView() {
           <ul aria-label="Agent apps found" className="flex flex-col">
             {found.map((a) => {
               const reads = a.locations.filter((l) => l.accepts.includes("rules")).length;
-              const kind = signsIn(a.id);
               return (
                 <ListRow
                   key={a.id}
@@ -74,7 +90,6 @@ export function FirstRunView() {
                   title={a.label}
                   meta={`A block in ${counted(reads, "rules file")}`}
                   metaStyle="label"
-                  action={kind ? <Button variant="secondary" onClick={() => setSigningIn(kind)}>Sign in</Button> : undefined}
                 />
               );
             })}
@@ -89,7 +104,7 @@ export function FirstRunView() {
             <Button block onClick={() => setReviewing(true)}>Connect {counted(found.length, "app")}</Button>
             <Button block variant="ghost" onClick={finish}>Not now</Button>
           </div>
-          {signingIn && <ConnectAgentDialog kind={signingIn} open onOpenChange={(o) => !o && setSigningIn(null)} />}
+          {signIn[0] && <ConnectAgentDialog key={signIn[0]} kind={signIn[0]} open leave="Not now" onOpenChange={(o) => !o && nextSignIn()} />}
           <ConnectReview open={reviewing} onOpenChange={setReviewing} apps={found} busy={connect.isPending} failed={connect.error ? String(connect.error) : ""} onConnect={(plans) => connect.mutate(plans)} />
         </>
       )}

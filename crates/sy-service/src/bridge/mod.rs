@@ -1139,7 +1139,9 @@ pub fn api(b: &Bridge, method: &str, params: &Value, workspace: &Path) -> Result
         }
         "bridge_runs" => Ok(to(&b.runs())),
         // Connect an agent app through its own sign-in (D274, SY-96 to SY-99, SY-105 to SY-107).
-        "bridge_signin_apps" => b.signin_apps(),
+        "bridge_signin_apps" => {
+            b.signin_apps(params.get("status").and_then(Value::as_bool) == Some(true))
+        }
         "bridge_signin_begin" => {
             let kind: Kind = serde_json::from_value(
                 params

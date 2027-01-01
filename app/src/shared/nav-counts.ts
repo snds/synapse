@@ -9,7 +9,7 @@ type Severity = "critical" | "high" | "medium" | "low" | "info";
 
 export type NavInput = {
   /** The workspace as last read. Absent while it is first read, and after a failed read. */
-  overview?: { issues: { check: string; severity: Severity }[]; coverage: { files: number }; upkeep?: Record<string, string> };
+  overview?: { issues: { id?: string; check: string; severity: Severity }[]; coverage: { files: number }; upkeep?: Record<string, string>; left?: Record<string, string> };
   skills?: unknown[];
   harnesses?: { harnesses: unknown[]; runs: Run[]; tools: { trusted: boolean }[]; proposals: unknown[] };
   projects?: { path: string }[];
@@ -56,8 +56,8 @@ export type NavCounts = {
 
 export type Waited = "checks" | "harnesses" | "projects" | "settings";
 
-/** Upkeep is the app's own (D193): only the other issues are yours. */
-const yours = (o: NonNullable<NavInput["overview"]>) => o.issues.filter((i) => !(i.check in (o.upkeep ?? {})));
+/** Upkeep is the app's own (D193), and what you left for later isn't asked for now: only the other issues are yours. */
+const yours = (o: NonNullable<NavInput["overview"]>) => o.issues.filter((i) => !(i.check in (o.upkeep ?? {})) && !(i.id !== undefined && i.id in (o.left ?? {})));
 
 export function navCounts(input: NavInput): NavCounts {
   const out: NavCounts = { counts: {}, marks: {}, agents: (input.agents ?? []).filter((a) => a.detected).map(({ id, label }) => ({ id, label })), update: input.update === true, waiting: {} };

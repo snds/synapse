@@ -41,8 +41,6 @@ required_elements:
   - group: "Agent apps found"
   - region: "What connecting changes"
 decisions:
-  - decision: Each app found gets a switch, on by default
-    cites: [ASM-0002]
   - decision: What connecting changes is said before anything changes
     cites: [INS-0001]
 ---

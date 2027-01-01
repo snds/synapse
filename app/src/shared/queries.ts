@@ -4,6 +4,7 @@ import { queryOptions } from "@tanstack/react-query";
 import { api } from "@/lib/engine";
 import type { Harnesses } from "@/lib/harnesses";
 import type { Catalog } from "@/lib/harness-catalog";
+import type { CoordSessions } from "@/generated/CoordSessions";
 import type { HarnessGraph } from "@/generated/HarnessGraph";
 import type { LastRunView } from "@/generated/LastRunView";
 import type { SetupStatus } from "@/lib/setup";
@@ -19,6 +20,12 @@ export const harnessCatalogQuery = queryOptions({ queryKey: ["harnesses", "catal
 
 /** Workspace setup (D147): its installers, and the changes agents asked for. */
 export const setupQuery = queryOptions({ queryKey: ["setup"], queryFn: () => api<SetupStatus>("setup"), staleTime: 15_000 });
+
+/**
+ * Coordination's sessions, read here only for the writes that are paused (Needs you's one row). It
+ * goes when Coordination does (D298).
+ */
+export const coordSessionsQuery = queryOptions({ queryKey: ["coord_sessions"], queryFn: () => api<CoordSessions>("coord_sessions"), staleTime: 5_000, refetchInterval: 15_000 });
 
 /** The agent apps the catalog knows, each with whether it's found on this device. Ports aren't probed. */
 export const agentAppsQuery = queryOptions({

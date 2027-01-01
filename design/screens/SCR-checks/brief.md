@@ -44,13 +44,19 @@ required_elements:
   - heading: "Checks"
   - tab: "Fixes"
     drives: TASK-SCR-checks.2
+  - action: "Leave it for now"
+    drives: TASK-SCR-checks.1
   - action: "Fix"
     drives: TASK-SCR-checks.2
   - region: "Trend · this week"
 decisions:
-  - decision: Failing checks first, each with its fix beside it
+  - decision: One plain list, worst first, with no groups for who can fix what; the open check stands beside it (Sean, 2027-01-01)
     cites: [INS-0002]
-  - decision: Raw verdicts and ids behind a Show toggle
+  - decision: Each row has a short summary in plain words and one action; who fixes it shows once it's open (Sean, 2027-01-01)
+    cites: [INS-0002]
+  - decision: A problem for an agent is handed over as a request; no agent starts from it
+    cites: [INS-0002]
+  - decision: Raw verdicts and ids behind a Details toggle
     cites: [INS-0003]
 ---
 

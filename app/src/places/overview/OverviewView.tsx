@@ -13,7 +13,7 @@ import { useRemedyContext } from "@/components/Remedies";
 import { openApprovals, serviceName } from "@/lib/approvals";
 import { projectsQuery, skillsQuery, type OverviewData } from "@/lib/engine";
 import { harnessesQuery } from "@/lib/harnesses";
-import { counted } from "@/lib/remedy";
+import { counted, forYou } from "@/lib/remedy";
 import { says } from "@/lib/resume";
 import { lead, plain, steps } from "@/lib/rich";
 import { HEALTH_TOOLS } from "@/lib/tools";
@@ -151,7 +151,7 @@ function Health({ data }: { data?: OverviewData }) {
   const projects = useQuery(projectsQuery);
   if (!data) return <LoadingRows n={2} />;
   const chips = chipCounts(sectionsOf(data.issues, hints, ctx));
-  const urgent = data.issues.filter((i) => (i.severity === "critical" || i.severity === "high") && !(i.check in (data.upkeep ?? {}))).length;
+  const urgent = forYou(data.issues, data).filter((i) => i.severity === "critical" || i.severity === "high").length;
   const proposed = harnesses.data?.proposals.length ?? 0;
   const n = (v: number | undefined, one: string, many?: string) => (v === undefined ? "…" : counted(v, one, many));
   const tiles: TileProps[] = [

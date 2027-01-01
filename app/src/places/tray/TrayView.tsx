@@ -1,6 +1,7 @@
 // The tray popover (tray design, approved 2026-11-28; G1, G2, D1): drawn by the app in a small
 // window of its own under the menu-bar icon. The main window opens only from here, a notification,
 // or a link. One question (is everything fine?), one action per row, most urgent first.
+import { leftUntil } from "@/lib/remedy";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import brand from "@brand/brand.json";
@@ -180,7 +181,7 @@ export function TrayView() {
   const needs = useNeedsYou();
   const [menu, setMenu] = useState(false);
   const [wsMenu, setWsMenu] = useState(false);
-  const worst = overview.data ? SEVERITY.find((s) => overview.data!.issues.some((i) => i.severity === s)) ?? null : undefined;
+  const worst = overview.data ? SEVERITY.find((s) => overview.data!.issues.some((i) => i.severity === s && !leftUntil(i, overview.data!))) ?? null : undefined;
   const m = trayModel({
     first: needs.first,
     rest: needs.rest,

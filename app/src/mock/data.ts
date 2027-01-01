@@ -541,6 +541,12 @@ function ordinarySample(method: string, params: unknown): unknown {
       return { keep: Boolean((params as { on?: boolean } | null)?.on), placed: ["Claude Code: sy-health placed"] };
     case "agent_tools_remove":
       return { restored: ["~/.claude.json"], entries_removed: [], deleted: ["~/.cursor/mcp.json"], kept: [] };
+    case "issue_leave": {
+      const ids = p.ids as string[];
+      const kept = Object.entries(sampleOverview.left).filter(([id]) => !ids.includes(id));
+      sampleOverview.left = Object.fromEntries([...kept, ...(p.until ? ids.map((id) => [id, String(p.until)]) : [])]);
+      return { left: sampleOverview.left };
+    }
     case "issue_prompt": {
       const id = String((params as { id?: string } | null)?.id ?? "");
       return { prompt: `Fix one issue Synapse found in the workspace at ~/workspace.\n\nIssue ${id}.\n\nChange only what the issue needs, in that one file. If the sy-health tool is connected, call health_submit_fix with issue "${id}" and your edits; Synapse checks it and saves it for review.` };
@@ -1061,6 +1067,7 @@ Text needs *at least* 4.5:1 against its surface. Check with \`a11y-visual\`.
 /** What the engine's `overview` command returns, for a browser with no engine behind it. */
 export const sampleOverview: Overview & { issues: (Issue & { proposal?: Proposal })[] } = {
   workspace: "~/Projects/workspace",
+  left: {},
   report: { seen: 1900, parsed: 0, unchanged: 1900, removed: 0, moved: [], millis: 195 },
   coverage: {
     files: 1900, typed: 1899, excluded: 1, unknown: 0,
