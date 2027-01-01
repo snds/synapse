@@ -438,7 +438,7 @@ fn failed(detail: String, times: u32, now: DateTime<Utc>) -> Failed {
 }
 
 /// Takes turns between the best known and the newest, so new ones are read on the first day too.
-fn spread(all: Vec<&Listing>, now: DateTime<Utc>) -> Vec<&Listing> {
+pub(crate) fn spread(all: Vec<&Listing>, now: DateTime<Utc>) -> Vec<&Listing> {
     let (new, known): (Vec<&Listing>, Vec<&Listing>) = all
         .into_iter()
         .partition(|l| recent(l.created, now, Duration::days(NEW_IN[0])));

@@ -37,6 +37,9 @@ Every part keeps a copy, so an integration works without its source. A licensed 
 | `call <ws> integrations_set '{…}'` | `integrations_set` | proposes |
 | `call <ws> integrations_order '{…}'` | `integrations_order` | proposes |
 | `call <ws> integrations_gallery '{…}'` | `integrations_gallery` | reads |
+| `call <ws> integrations_scan` | `integrations_scan` | reads (keeps what it found on this device) |
+| `call <ws> integrations_approvals` | `integrations_approvals` | reads |
+| `call <ws> integrations_approve '{…}'` | `integrations_approve` | proposes |
 | `call <ws> integrations_check` | `integrations_check` | reads |
 | `call <ws> integrations_update '{…}'` | `integrations_update` | proposes |
 | `call <ws> integrations_hold '{…}'` | `integrations_hold` | proposes |

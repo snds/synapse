@@ -440,6 +440,8 @@ const ALLOWED: &[&str] = &[
     "sources_offered",
     "sources_look",
     "integrations_gallery",
+    "integrations_approvals",
+    "integrations_approve",
     "integrations_list",
     "integrations_add",
     "integrations_set",
