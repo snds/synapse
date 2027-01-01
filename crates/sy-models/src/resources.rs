@@ -28,7 +28,12 @@ impl Resources {
                 sys.total_memory()
             })
             .unwrap_or(0);
+        // Windows: a drive is `C:\` here, and `canonicalize` answers `\\?\C:\…`, which isn't under it.
         let target = existing_ancestor(path);
+        let target = match target.to_str().and_then(|t| t.strip_prefix(r"\\?\")) {
+            Some(plain) => PathBuf::from(plain),
+            None => target,
+        };
         let free_disk = sysinfo::Disks::new_with_refreshed_list()
             .ok()
             .and_then(|disks| {
