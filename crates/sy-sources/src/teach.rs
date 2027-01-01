@@ -291,7 +291,9 @@ impl Files {
         let io = |e: std::io::Error| format!("{}: {e}", self.dir.display());
         let at = self.dir.join(".lock");
         let mut open = OpenOptions::new();
-        let f = open.create(true).append(true).open(at).map_err(io)?;
+        // Windows won't lock a file opened only to append.
+        open.create(true).read(true).append(true);
+        let f = open.open(at).map_err(io)?;
         f.lock().map_err(io)?;
         Ok(f)
     }

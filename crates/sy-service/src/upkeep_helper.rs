@@ -249,6 +249,8 @@ fn lock(at: &Places, root: &Path) -> Result<std::fs::File, String> {
         .ok_or("This workspace isn't a git folder.")?;
     let file = std::fs::OpenOptions::new()
         .create(true)
+        // Windows won't lock a file opened only to append.
+        .read(true)
         .append(true)
         .open(Path::new(&dir).join("upkeep.lock"))
         .map_err(|e| e.to_string())?;
