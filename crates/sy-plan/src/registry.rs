@@ -70,7 +70,11 @@ pub fn entry(folder: &str, text: &str) -> Option<Entry> {
     let text_of = |v: Value| v.as_str().map(str::to_owned);
     let name = text_of(fm.get("name").cloned().unwrap_or(Value::Null))
         .unwrap_or_else(|| folder.to_owned());
-    let hub = text_of(meta("hub")).filter(|h| !h.is_empty() && *h != name);
+    // `hub: "true"` says the skill is a hub; it names no parent (as the index reads it).
+    let hub = Some(meta("hub"))
+        .filter(|h| !sy_index::parse::is_flag(h))
+        .and_then(text_of)
+        .filter(|h| !h.is_empty() && *h != name);
     Some(Entry {
         triggers: list(&meta("triggers")),
         tier: text_of(meta("tier"))
@@ -297,6 +301,28 @@ mod tests {
             panic!("an edited trigger makes it stale")
         };
         assert_eq!(changed, ["lead-qa"]);
+    }
+
+    #[test]
+    fn a_hub_flag_is_not_a_parent_skill() {
+        for flag in ["\"true\"", "\"false\"", "\"True\"", "true"] {
+            for fm in [
+                format!("hub: {flag}\n"),
+                format!("metadata:\n  hub: {flag}\n"),
+            ] {
+                let text = format!("---\nname: lead-qa\ndescription: Quality.\n{fm}---\n");
+                let e = entry("lead-qa", &text).unwrap();
+                assert_eq!((e.hub.as_deref(), e.tier.as_str()), (None, "hub"), "{fm}");
+                let v = render(&[e]);
+                assert_eq!(v["load_chains"]["lead-qa"], json!(["lead-qa"]), "{fm}");
+            }
+        }
+        let text = "---\nname: qa-review\nmetadata:\n  hub: \"lead-qa\"\n---\n";
+        let e = entry("qa-review", text).unwrap();
+        assert_eq!(
+            (e.hub.as_deref(), e.tier.as_str()),
+            (Some("lead-qa"), "spoke")
+        );
     }
 
     #[test]
