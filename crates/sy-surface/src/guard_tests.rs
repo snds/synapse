@@ -60,6 +60,12 @@ fn the_block_goes_after_the_first_line_and_comes_out_exactly() {
 }
 
 #[test]
+fn a_windows_path_reaches_the_shell_as_it_is() {
+    let b = block("pre-commit", Path::new(r"C:\Users\a $b\sy.exe"), None);
+    assert!(b.contains(r"if [ -x 'C:\Users\a $b\sy.exe' ]"), "{b}");
+}
+
+#[test]
 fn setup_plans_both_hooks_writes_them_runnable_and_undoes_them() {
     let d = repo();
     let hooks = d.path().join(".git/hooks");
@@ -115,7 +121,7 @@ fn a_later_edit_keeps_its_lines_and_a_managed_folder_is_left_alone() {
     std::fs::write(&pre, &edited).unwrap();
     let r = install::uninstall(&records);
     assert!(
-        r.unblocked.len() == 1 && r.unblocked[0].ends_with("hooks/pre-commit"),
+        r.unblocked.len() == 1 && Path::new(&r.unblocked[0]).ends_with("hooks/pre-commit"),
         "{r:?}"
     );
     assert_eq!(

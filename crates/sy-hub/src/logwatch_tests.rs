@@ -30,7 +30,7 @@ impl World {
         let tmp = tempfile::tempdir().unwrap();
         let repo = tmp.path().join("project");
         std::fs::create_dir_all(&repo).unwrap();
-        let repo = std::fs::canonicalize(&repo).unwrap();
+        let repo = PathBuf::from(crate::for_git(&std::fs::canonicalize(&repo).unwrap()));
         git(&repo, &["init", "-q", "-b", "main"]);
         std::fs::write(repo.join("a.txt"), "a\n").unwrap();
         git(&repo, &["add", "-A"]);
@@ -51,18 +51,20 @@ impl World {
 
     fn fill(&self, text: &str, id: &str) -> String {
         let cwd = self.repo.display().to_string();
+        // `/work/ws` on the Mac, and `/c:/work/ws` on Windows.
+        let uri = format!("/{}", cwd.replace('\\', "/").trim_start_matches('/'));
         text.replace("{{ID}}", id)
             .replace("{{CWD}}", &cwd.replace('\\', "\\\\"))
-            .replace("{{CWD_URI}}", &cwd)
+            .replace("{{CWD_URI}}", &uri)
     }
 
     fn claude_log(&self, id: &str) -> PathBuf {
-        let dir = self
-            .roots
-            .claude_code
-            .as_ref()
-            .unwrap()
-            .join(self.repo.display().to_string().replace(['/', '.'], "-"));
+        let dir = self.roots.claude_code.as_ref().unwrap().join(
+            self.repo
+                .display()
+                .to_string()
+                .replace(['/', '\\', ':', '.'], "-"),
+        );
         std::fs::create_dir_all(&dir).unwrap();
         let f = dir.join(format!("{id}.jsonl"));
         std::fs::write(&f, self.fill(CLAUDE, id)).unwrap();
@@ -158,7 +160,7 @@ fn a_canary_prompt_line_never_appears_in_the_hubs_state() {
         day.join("rollout-2026-11-16T10-00-00-x.jsonl"),
         format!(
             "{{\"type\":\"session_meta\",\"payload\":{{\"id\":\"{CANARY} as an id\",\"cwd\":\"{}\"}}}}\n",
-            w.repo.display()
+            w.repo.display().to_string().replace('\\', "\\\\")
         ),
     )
     .unwrap();
@@ -373,9 +375,10 @@ fn a_folder_outside_git_is_skipped_and_links_are_not_followed() {
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(
         dir.join(format!("{CC_ID}.jsonl")),
-        CLAUDE
-            .replace("{{ID}}", CC_ID)
-            .replace("{{CWD}}", &plain.display().to_string()),
+        CLAUDE.replace("{{ID}}", CC_ID).replace(
+            "{{CWD}}",
+            &plain.display().to_string().replace('\\', "\\\\"),
+        ),
     )
     .unwrap();
     let l = look(&w.store, &w.roots).unwrap();

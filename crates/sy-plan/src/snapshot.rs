@@ -348,6 +348,8 @@ fn export_git(source: &Path, commit: &str, dest: &Path) -> Result<(), String> {
     let mut archive = Command::new("git")
         .arg("-C")
         .arg(source)
+        // The bytes as they were committed, with no CRLF added on Windows.
+        .args(["-c", "core.autocrlf=false", "-c", "core.eol=lf"])
         .args(["archive", "--format=tar", commit])
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

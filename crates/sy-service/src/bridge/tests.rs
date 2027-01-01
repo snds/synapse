@@ -28,6 +28,15 @@ fn fixture(name: &str) -> PathBuf {
         .join(name)
 }
 
+/// A full path here: one with a drive on Windows.
+fn full_path(p: &str) -> String {
+    if cfg!(windows) {
+        format!("C:{p}")
+    } else {
+        p.to_owned()
+    }
+}
+
 fn fixture_text(name: &str) -> String {
     std::fs::read_to_string(fixture(name)).unwrap()
 }
@@ -728,7 +737,7 @@ fn the_tools_server_starts_with_a_clean_environment() {
 fn an_identity_needs_sy_beside_the_service() {
     let w = world();
     let mut a = account("claude-code@personal", Kind::ClaudeCode);
-    a.program = Some("/opt/claude".into());
+    a.program = Some(full_path("/opt/claude"));
     a.identity = Some("anthropic-personal".into());
     w.bridge.connect(a).unwrap();
     let e = w

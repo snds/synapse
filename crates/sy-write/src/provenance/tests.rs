@@ -70,7 +70,7 @@ fn tree(root: &Path) -> BTreeMap<String, Option<Vec<u8>>> {
                 .strip_prefix(root)
                 .unwrap()
                 .to_string_lossy()
-                .into_owned();
+                .replace('\\', "/");
             if e.file_type().unwrap().is_dir() {
                 out.insert(format!("{rel}/"), None);
                 walk(root, &e.path(), out);

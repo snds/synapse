@@ -61,6 +61,11 @@ mod tests {
         assert!(app_holds(dir.path()));
         assert!(hold(dir.path()).unwrap().is_none(), "a second app copy");
         drop(held);
+        // Another test starting a program at this moment gives it a copy of the lock for an instant.
+        let until = std::time::Instant::now() + Duration::from_secs(5);
+        while app_holds(dir.path()) && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(20));
+        }
         assert!(!app_holds(dir.path()));
     }
 }

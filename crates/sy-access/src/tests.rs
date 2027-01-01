@@ -76,7 +76,7 @@ fn home(hosts: Option<&str>, gitconfig: &str) -> (tempfile::TempDir, Env) {
         xdg_config_home: Some(cfg),
         appdata: Some(h.path().join("appdata")),
         gh_config_dir: None,
-        python: "python3".into(),
+        python: if cfg!(windows) { "python" } else { "python3" }.into(),
         git: "git".into(),
     };
     (h, env)

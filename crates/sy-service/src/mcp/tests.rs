@@ -72,7 +72,8 @@ fn snapshot(root: &Path) -> BTreeMap<String, Vec<u8>> {
             if p.is_dir() {
                 walk(root, &p, out);
             } else {
-                let rel = p.strip_prefix(root).unwrap().to_string_lossy().into_owned();
+                let rel = p.strip_prefix(root).unwrap().to_string_lossy();
+                let rel = rel.replace('\\', "/");
                 out.insert(rel, std::fs::read(&p).unwrap());
             }
         }

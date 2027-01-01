@@ -75,7 +75,13 @@ fn snapshot(root: &Path) -> BTreeMap<PathBuf, (Vec<u8>, SystemTime)> {
     out
 }
 
+/// A program that can run: on Windows, that takes an ending such as `.exe`.
 fn exe(p: &Path) {
+    let p = &if cfg!(windows) {
+        p.with_extension("exe")
+    } else {
+        p.to_path_buf()
+    };
     std::fs::create_dir_all(p.parent().unwrap()).unwrap();
     std::fs::write(p, "#!/bin/sh\n").unwrap();
     #[cfg(unix)]

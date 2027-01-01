@@ -35,7 +35,11 @@ fn knows_its_own_commands_and_nobody_elses() {
     let c = d.command(Event::Start, Path::new(SY), Path::new(WS));
     assert_eq!(
         c,
-        "/opt/sy/bin/sy prime claude-code '/work/my workspace' --hook"
+        if cfg!(windows) {
+            r#"/opt/sy/bin/sy prime claude-code "/work/my workspace" --hook"#
+        } else {
+            "/opt/sy/bin/sy prime claude-code '/work/my workspace' --hook"
+        }
     );
     assert!(is_ours(&c));
     assert!(is_ours(&d.command(

@@ -140,8 +140,11 @@ fn x15f_a_wiped_laptop_and_phone_come_back_from_the_printed_kit_through_the_rela
     assert_eq!(r.backup_from.as_deref(), Some(old_laptop.as_str()));
     assert_eq!(git(&dest, &["rev-parse", "HEAD"]), head);
     assert_eq!(
-        std::fs::read_to_string(dest.join("skills/figma-use.md")).unwrap(),
-        "# figma-use\n"
+        std::fs::read_to_string(dest.join("skills/figma-use.md"))
+            .unwrap()
+            .replace("\r\n", "\n"),
+        "# figma-use\n",
+        "a clone ends lines the way this person's git does"
     );
     assert_eq!(r.entry.by, k.fleet().device());
     // The new laptop is a member now, signing in with its own key.

@@ -239,6 +239,12 @@ fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
             "core.hooksPath=/dev/null",
             "-c",
             "core.symlinks=false",
+            // The bytes as they were committed: Git for Windows turns LF into CRLF on checkout by
+            // default, and then nothing matches its pinned hash.
+            "-c",
+            "core.autocrlf=false",
+            "-c",
+            "core.eol=lf",
             "-c",
             "core.fsmonitor=false",
             "-c",
