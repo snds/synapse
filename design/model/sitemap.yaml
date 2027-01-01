@@ -22,13 +22,13 @@ nav:
   - id: NAV-skills
     route: "/skills"
     label: "Skills"
-    serves: JOB-02
+    serves: JOB-07
     parent: NAV-sources
     label_source: ASM-0003
   - id: NAV-skill
     route: "/skill"
     label: "Skill"
-    serves: JOB-02
+    serves: JOB-07
     parent: NAV-skills
     label_source: ASM-0003
   - id: NAV-harnesses

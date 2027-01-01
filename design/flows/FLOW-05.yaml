@@ -1,0 +1,14 @@
+# Your own skills: find one, or make one (docs/plan/18b-journeys.md#j2-blank-workspace, steps 3 and 4).
+# Drafted by an agent on 2027-01-01 from the built screen (origin: inferred). Sean hasn't confirmed it.
+# The target is the sum of the two tasks' targets in the Skills brief, 2 and 2.
+id: FLOW-05
+job: JOB-07
+step_target: 4
+steps:
+  - id: STEP-05.01
+    screen: SCR-skills
+    action: Open Skills, find a skill, and read what it does
+  - id: STEP-05.02
+    screen: SCR-skills
+    action: Make a new skill
+    failure: the skill has no name
