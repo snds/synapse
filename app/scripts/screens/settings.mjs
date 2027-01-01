@@ -36,5 +36,4 @@ export default [
   { name: "Settings: Integrations", route: "/settings?section=integrations" },
   { name: "Settings: Agent apps", route: "/settings?section=apps" },
   { name: "Settings: Agent costs", route: "/settings?section=costs", sean: { area: "settings", screen: "agent-tools-and-costs" } },
-  { name: "Settings: Device & security", route: "/settings?section=device" },
 ];
