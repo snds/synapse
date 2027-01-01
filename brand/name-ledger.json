@@ -1,6 +1,6 @@
 {
  "fact": "n-v1jhd2e8.name",
- "updated": "2026-12-31",
+ "updated": "2027-01-01",
  "pinned_paths": [
   "06-context/session-log*.md",
   "06-context/sessions/*",
@@ -47,7 +47,7 @@
    "root": "repo",
    "path": "PROJECT.md",
    "kinds": {
-    "mention": 7
+    "mention": 10
    }
   },
   {
@@ -2733,7 +2733,7 @@
     "former_pinned": 6,
     "mention": 2,
     "path": 1,
-    "pinned": 129
+    "pinned": 133
    }
   },
   {
@@ -2917,7 +2917,7 @@
    "root": "repo",
    "path": "docs/stage-l/STAGE-L.md",
    "kinds": {
-    "mention": 12,
+    "mention": 14,
     "path": 1
    }
   },
