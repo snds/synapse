@@ -9,8 +9,8 @@ import type { ComponentProps, ReactNode } from "react";
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Icon, toast } from "@unicron/ui";
 import { askText, warpcoreAskUrl } from "@/lib/ask";
 import { scopeFor, type ChatScope } from "@/lib/chat";
-import { api, openUrl, overviewQuery } from "@/lib/engine";
-import { useWarpcoreUrl } from "@/shared/DraftInWarpcore";
+import { api, overviewQuery } from "@/lib/engine";
+import { useOpenWarpcore, useWarpcoreUrl } from "@/shared/DraftInWarpcore";
 
 type Props = {
   /** What it's about. Left out: the item the address shows, or the whole workspace. Null: nothing to ask about. */
@@ -31,6 +31,7 @@ export function AskAbout({ scope, question, children = "Ask about this", variant
   const subject = scope === undefined ? here : scope;
   const overview = useQuery(overviewQuery);
   const url = useWarpcoreUrl();
+  const openWarpcore = useOpenWarpcore();
   const why = subject ? undefined : (disabledReason ?? "There's nothing here to ask about.");
 
   const claude = useMutation({
@@ -46,7 +47,7 @@ export function AskAbout({ scope, question, children = "Ask about this", variant
         block={block}
         disabled={!subject}
         disabledReason={why}
-        onClick={() => subject && void openUrl(warpcoreAskUrl(url, { scope: subject, question }, brand.name)).catch((e) => toast.error(errorText(e)))}
+        onClick={() => subject && openWarpcore(warpcoreAskUrl(url, { scope: subject, question }, brand.name))}
       >
         <Icon name="launch" /> {children}
       </Button>

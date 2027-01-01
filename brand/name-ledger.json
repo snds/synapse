@@ -316,7 +316,7 @@
    "root": "repo",
    "path": "app/src/lib/ask.test.ts",
    "kinds": {
-    "mention": 4,
+    "mention": 8,
     "path": 4
    }
   },
@@ -754,7 +754,7 @@
    "root": "repo",
    "path": "app/src/shared/DraftInWarpcore.tsx",
    "kinds": {
-    "mention": 1
+    "mention": 2
    }
   },
   {

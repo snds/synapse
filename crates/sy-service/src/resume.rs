@@ -150,15 +150,22 @@ pub fn launch(data: &Path, mode: Mode, cwd: &Path, prompt: &str) -> Result<Strin
 }
 
 /// Opens a web address in your default browser: a project's repository, ticket or tracker (F9).
-/// Only `http` and `https` addresses, with no spaces or control characters, so nothing else (a
-/// file, an app's own scheme) can be opened this way.
+/// Only `http` and `https` addresses, and the link that opens a new chat in Warpcore's app, where
+/// the words wait to be sent. No spaces or control characters, so nothing else (a file, another
+/// app's scheme) can be opened this way.
 pub fn open_url(url: &str) -> Result<(), String> {
-    let ok_scheme = url.starts_with("https://") || url.starts_with("http://");
+    let ok_scheme = url.starts_with("https://")
+        || url.starts_with("http://")
+        || url
+            .strip_prefix(crate::connected::APP_LINK)
+            .is_some_and(|rest| rest.starts_with("/ask?"));
     let clean = !url
         .chars()
         .any(|c| c.is_whitespace() || c.is_control() || c == '"');
     if !ok_scheme || !clean || url.len() > 2048 {
-        return Err(format!("{url}: only http and https addresses open"));
+        return Err(format!(
+            "{url}: only web addresses and a new Warpcore chat open, up to 2,048 characters"
+        ));
     }
     let status = if cfg!(target_os = "macos") {
         std::process::Command::new("open").arg(url).status()
@@ -217,6 +224,19 @@ mod tests {
         assert!(open_url("javascript:alert(1)").is_err());
         assert!(open_url("https://example.com/a b").is_err());
         assert!(open_url("https://example.com/\"x").is_err());
+        for no in [
+            "warpcore://open",
+            "warpcore://open/settings?q=x",
+            "warpcore://open/ask",
+            "warpcore://elsewhere/ask?q=x",
+            "warpcore://open/ask?q=a b",
+            "other://open/ask?q=x",
+        ] {
+            let said = open_url(no).unwrap_err();
+            assert!(said.contains("only web addresses"), "{no}: {said}");
+        }
+        let long = format!("warpcore://open/ask?q={}", "a".repeat(2048));
+        assert!(open_url(&long).unwrap_err().contains("2,048"));
     }
 
     #[test]
