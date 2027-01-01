@@ -358,6 +358,45 @@ fn a_dropped_item_is_left_out_and_the_write_passes_the_create_gate() {
     assert!(crate::write(&plan, None, &dest).is_err());
 }
 
+/// A copied skill has no triggers, so before this no request reached one: it wasn't in the
+/// registry, and a rebuilt registry listed it with no phrases. The copy itself never changes.
+#[test]
+fn a_copied_skill_is_found_by_phrase_and_still_matches_its_pin() {
+    let f = fixture();
+    let s = started(&f);
+    let (copies, _) = super::copies(&f.catalog, &[key("skills/pdf")], &f.cx, DATE).unwrap();
+    let only: Vec<Copy> = copies.into_iter().map(|(_, c)| c).collect();
+    let plan = build(&s.spec, &only, DATE).unwrap();
+    let dest = f.src.parent().unwrap().join("found");
+    crate::write(&plan, None, &dest).unwrap();
+
+    let router = sy_route::Router::load_on(&dest, &dest.join("no-device"));
+    assert_eq!(
+        router.load_set("Use the PDF skill on this form").load,
+        ["pdf"]
+    );
+    assert!(router.load_set("a sentence about lunch").load.is_empty());
+
+    let read = |p: &str| std::fs::read_to_string(dest.join(p)).unwrap();
+    assert!(!read("03-skills/pdf/SKILL.md").contains("triggers"));
+    let lock = sy_model::sources::parse(&read(sy_model::sources::FILE)).unwrap();
+    assert_eq!(
+        lock.entries[0].check(&dest).unwrap(),
+        sy_model::sources::HashCheck::Matches
+    );
+    assert!(read("03-skills/_INDEX.md").contains("- [pdf](pdf/SKILL.md) — Read, fill and merge"));
+    let pack = read(".agents/context-pack.md");
+    assert!(
+        pack.contains("- **pdf** (the pdf skill): Read, fill and merge"),
+        "{pack}"
+    );
+    // Rebuilding from the files gives the same answer, so the workspace starts current.
+    assert_eq!(
+        crate::registry::plan(&dest).unwrap(),
+        crate::registry::Plan::Current
+    );
+}
+
 #[test]
 fn nothing_kept_is_create_alone_and_a_taken_place_is_refused() {
     let f = fixture();
@@ -466,6 +505,18 @@ fn a_copy_that_takes_the_name_of_one_of_creates_skills_is_refused() {
     assert!(e.contains("already in the workspace"), "{e}");
 }
 
+fn registry_of(plan: &Plan) -> serde_json::Value {
+    let f = plan
+        .files
+        .iter()
+        .find(|f| f.path == crate::registry::REGISTRY)
+        .unwrap();
+    let Content::Text { text } = &f.content else {
+        panic!("the registry is text")
+    };
+    serde_json::from_str(text).unwrap()
+}
+
 /// Needs the network: every persona's catalog items read from GitHub at their pins, written with
 /// the persona's workspace, and the Create gate. Run it by hand:
 /// `cargo test -p sy-plan --lib real_catalog -- --ignored --nocapture`.
@@ -502,6 +553,17 @@ fn real_catalog_items_are_read_at_their_pins_and_pass_the_create_gate() {
         }
         let only: Vec<Copy> = copies.into_iter().map(|(_, c)| c).collect();
         let plan = build(&s.spec, &only, DATE).unwrap();
+        let reg = registry_of(&plan);
+        for c in &only {
+            let Some(n) = c
+                .place
+                .as_deref()
+                .and_then(|p| p.strip_prefix("03-skills/"))
+            else {
+                continue;
+            };
+            println!("  {n}: {}", reg["skills"][n]["triggers"]);
+        }
         let issues = gate(&plan);
         println!(
             "{}: {} files, {} linked instead, {} gate issues",

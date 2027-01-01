@@ -2,10 +2,14 @@
 //! test of 2026-11-23). Create writes the registry once; before this, editing a skill's triggers
 //! left the registry stale and the router kept the old ones with no warning.
 //!
+//! A skill that names no triggers and has no hub, as one copied from a library does, gets phrases
+//! from its own name and description here, and its file is left as it came ([`crate::phrases`]).
+//!
 //! The registry here is Create's shape: `skills` (name → triggers, tier, description, hub) and
 //! `load_chains` (name → hub then the skill). A workspace whose registry names its own generator
 //! (`generated_from`, as the reference workspace's does) is left to that generator.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use serde_json::{Map, Value, json};
@@ -78,11 +82,57 @@ pub fn entry(folder: &str, text: &str) -> Option<Entry> {
     })
 }
 
-/// The registry for these entries, keys in name order.
+/// The entries with trigger phrases for each skill that has none and no hub to lead to it (most
+/// skills copied from a library): made from its own words ([`crate::phrases`]). Triggers a person
+/// or a skill wrote are never changed, and win: a phrase one skill has is given to no other. In
+/// name order, so the answer is the same whatever order the entries come in.
+pub(crate) fn findable(entries: &[Entry]) -> Vec<Entry> {
+    let mut taken: BTreeSet<String> = entries
+        .iter()
+        .flat_map(|e| e.triggers.iter().map(|t| t.to_lowercase()))
+        .collect();
+    let mut out = entries.to_vec();
+    let mut bare: Vec<&mut Entry> = out
+        .iter_mut()
+        .filter(|e| e.triggers.is_empty() && e.hub.is_none())
+        .collect();
+    bare.sort_by(|a, b| a.name.cmp(&b.name));
+    for e in bare {
+        e.triggers = crate::phrases::from_own_words(&e.name, &e.description, &taken);
+        taken.extend(e.triggers.iter().cloned());
+    }
+    out
+}
+
+/// A skill's line in the skills index.
+pub(crate) fn index_line(e: &Entry) -> String {
+    format!(
+        "- [{0}]({0}/SKILL.md) — {1}\n",
+        e.name,
+        one_line(&e.description)
+    )
+}
+
+/// A skill's line in the paste pack: the phrases that call for it, when it has any.
+pub(crate) fn pack_line(e: &Entry) -> String {
+    let phrases = if e.triggers.is_empty() {
+        String::new()
+    } else {
+        format!(" ({})", e.triggers.join(", "))
+    };
+    format!("- **{}**{phrases}: {}\n", e.name, one_line(&e.description))
+}
+
+fn one_line(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The registry for these entries, in their order. A skill with no triggers and no hub gets
+/// phrases from its own words.
 pub fn render(entries: &[Entry]) -> Value {
     let mut skills = Map::new();
     let mut chains = Map::new();
-    for e in entries {
+    for e in &findable(entries) {
         let mut rec = json!({"triggers": e.triggers, "tier": e.tier, "description": e.description});
         let chain = match &e.hub {
             Some(h) => {
@@ -247,6 +297,33 @@ mod tests {
             panic!("an edited trigger makes it stale")
         };
         assert_eq!(changed, ["lead-qa"]);
+    }
+
+    #[test]
+    fn a_skill_with_no_triggers_and_no_hub_gets_phrases_nobody_else_has() {
+        let e = |name: &str, hub: Option<&str>, triggers: &[&str]| Entry {
+            name: name.to_owned(),
+            triggers: triggers.iter().map(|t| (*t).to_owned()).collect(),
+            tier: "cross-cutting".to_owned(),
+            hub: hub.map(str::to_owned),
+            description: "Trigger with \"close the books\".".to_owned(),
+        };
+        let mut entries = vec![
+            e("month-end", None, &[]),
+            e("close-month", None, &[]),
+            e("tokens", None, &["Month End"]),
+            e("token-audit", Some("tokens"), &[]),
+        ];
+        let v = render(&entries);
+        let of = |n: &str| v["skills"][n]["triggers"].clone();
+        assert_eq!(of("close-month"), json!(["close month", "close the books"]));
+        // Its name is another skill's trigger, and the quoted phrase went to the first by name.
+        assert_eq!(of("month-end"), json!([]));
+        assert_eq!(of("tokens"), json!(["Month End"]));
+        // Its hub leads to it.
+        assert_eq!(of("token-audit"), json!([]));
+        entries.reverse();
+        assert_eq!(render(&entries), v);
     }
 
     #[test]

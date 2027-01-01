@@ -21,7 +21,7 @@ use sy_source::catalog::Catalog;
 use sy_source::catalog::bundle::BundleItem;
 
 use crate::start::{self, Copy};
-use crate::{Content, Plan, PlanFile, Source};
+use crate::{Content, Plan, PlanFile, Source, registry};
 
 /// A catalog item, as the app names it: its source and its path there.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ts_rs::TS)]
@@ -203,6 +203,7 @@ pub fn place(mut plan: Plan, copies: &[Copy], seed: &str) -> Result<Plan, String
             });
         }
     }
+    list_copied_skills(&mut plan, copies)?;
     let lock = sy_model::sources::SourcesLock {
         entries: copies.iter().map(|c| c.entry.clone()).collect(),
         ..Default::default()
@@ -225,6 +226,59 @@ pub fn place(mut plan: Plan, copies: &[Copy], seed: &str) -> Result<Plan, String
     } else {
         Err(problems.join("; "))
     }
+}
+
+/// The copied skills joined to the lists Create wrote before they were placed: the registry, which
+/// is where a request finds a skill, the skills index and the paste pack.
+fn list_copied_skills(plan: &mut Plan, copies: &[Copy]) -> Result<(), String> {
+    let copied: Vec<&str> = copies
+        .iter()
+        .filter_map(|c| c.place.as_deref()?.strip_prefix("03-skills/"))
+        .map(|n| n.trim_end_matches('/'))
+        .collect();
+    let mut entries = Vec::new();
+    for f in &plan.files {
+        if let Content::Text { text } = &f.content
+            && let Some(name) = f
+                .path
+                .strip_prefix("03-skills/")
+                .and_then(|p| p.strip_suffix("/SKILL.md"))
+                .filter(|n| !n.contains('/'))
+            && let Some(e) = registry::entry(name, text)
+        {
+            entries.push((copied.contains(&name), e));
+        }
+    }
+    let (is_copy, entries): (Vec<bool>, Vec<registry::Entry>) = entries.into_iter().unzip();
+    let entries = registry::findable(&entries);
+    let new = || {
+        entries
+            .iter()
+            .zip(&is_copy)
+            .filter(|(_, c)| **c)
+            .map(|(e, _)| e)
+    };
+    if new().next().is_none() {
+        return Ok(());
+    }
+    let mut edit = |path: &str, change: &dyn Fn(&mut String)| {
+        let text = plan.files.iter_mut().find_map(|f| match &mut f.content {
+            Content::Text { text } if f.path == path => Some(text),
+            _ => None,
+        });
+        text.map(change).ok_or(format!("Create wrote no {path}"))
+    };
+    edit(registry::REGISTRY, &|t| {
+        *t = registry::text(&registry::render(&entries));
+    })?;
+    edit("03-skills/_INDEX.md", &|t| {
+        t.extend(new().map(registry::index_line));
+    })?;
+    edit(".agents/context-pack.md", &|t| {
+        // After the last skill: what follows them is the projects, when there are any.
+        let at = t.find("\n## Projects\n").unwrap_or(t.len());
+        t.insert_str(at, &new().map(registry::pack_line).collect::<String>());
+    })
 }
 
 /// Create's plan for the spec with the kept catalog items in it.
