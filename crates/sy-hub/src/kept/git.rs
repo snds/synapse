@@ -25,7 +25,7 @@ pub fn locate(dir: &Path) -> Result<(String, String, Option<String>), String> {
 
 /// A canonical path in the form git takes. On Windows `canonicalize` answers `\\?\C:\…`, and git
 /// refuses that, so the repository would read as unknown and nothing about it would be shared.
-fn for_git(p: &Path) -> String {
+pub fn for_git(p: &Path) -> String {
     let p = p.display().to_string();
     match p.strip_prefix(r"\\?\") {
         Some(drive) if drive.as_bytes().get(1) == Some(&b':') => drive.to_owned(),
@@ -118,5 +118,19 @@ pub(crate) fn run_git(
             "git {what}: {}",
             String::from_utf8_lossy(&err).trim()
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_windows_path_loses_the_prefix_git_refuses() {
+        let plain = |p: &str| for_git(Path::new(p));
+        assert_eq!(plain(r"\\?\C:\work\ws"), r"C:\work\ws");
+        assert_eq!(plain("/work/ws"), "/work/ws");
+        // A network share has no shorter form that starts with a drive.
+        assert_eq!(plain(r"\\?\UNC\nas\ws"), r"\\?\UNC\nas\ws");
     }
 }

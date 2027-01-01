@@ -342,8 +342,11 @@ fn a_backup_carries_the_kits_vouch_and_clones_back() {
     let dest = d.path().join("back");
     kit::clone_bundle(bundle, &dest, None).unwrap();
     assert_eq!(
-        std::fs::read_to_string(dest.join("skills/a.md")).unwrap(),
-        "a\n"
+        std::fs::read_to_string(dest.join("skills/a.md"))
+            .unwrap()
+            .replace("\r\n", "\n"),
+        "a\n",
+        "a clone ends lines the way this person's git does"
     );
     // Another device's name on it, another kit, or a changed byte: refused.
     assert!(kit::open_backup(&made.kit, "someone-else", &public, &bytes).is_err());

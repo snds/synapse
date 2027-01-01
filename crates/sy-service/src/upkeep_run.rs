@@ -81,9 +81,9 @@ impl Places {
     }
 }
 
-/// The folder as the disk names it.
+/// The folder as the disk names it, in the form the workspace's tool and git take.
 fn real(p: &Path) -> PathBuf {
-    std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf())
+    std::fs::canonicalize(p).map_or_else(|_| p.to_path_buf(), |r| sy_session::for_git(&r).into())
 }
 
 pub(crate) fn read_json(path: &Path) -> Value {

@@ -669,6 +669,7 @@ pub mod store;
 pub mod stream;
 pub mod transport;
 
+pub use kept::git::for_git;
 pub(crate) use kept::git::{git, run_git};
 pub use kept::{asks, copies, ledger, order, seen, work};
 
