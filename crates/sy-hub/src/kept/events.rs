@@ -549,7 +549,7 @@ fn relative(path: &str, worktree: Option<&str>) -> Option<String> {
     // Windows: git names the worktree `C:/ws`, and an app names the file `C:\ws\a.md`.
     let slashed = |s: &str| {
         if cfg!(windows) {
-            s.replace('\\', "/")
+            super::git::for_git(std::path::Path::new(s)).replace('\\', "/")
         } else {
             s.to_owned()
         }
