@@ -26,7 +26,11 @@ export function askProject(item: string | null | undefined): string | null {
   return area >= 0 && parts[area + 1] ? parts.slice(0, area + 2).join("/") : null;
 }
 
-/** The address that opens a new Warpcore chat with the question waiting in its box. */
+/**
+ * The address that opens a new Warpcore chat with the question waiting in its box. `base` is a
+ * server's web address, or `warpcore://open` when Warpcore runs only on this computer: the system
+ * hands that link to its app.
+ */
 export function warpcoreAskUrl(base: string, subject: AskSubject, from: string): string {
   const q = new URLSearchParams({ q: askText(subject), from });
   const project = askProject(subject.scope.item);
@@ -34,12 +38,20 @@ export function warpcoreAskUrl(base: string, subject: AskSubject, from: string):
   return `${base.replace(/\/+$/, "")}/ask?${q.toString()}`;
 }
 
+/** The longest address the service opens (`resume.rs`, `open_url`). */
+export const LINK_MAX = 2048;
+
+/** Whether an address is the link to Warpcore's app. The system refuses it once the app is gone. */
+export const isAppLink = (url: string) => url.startsWith("warpcore://");
+
 /** A draft to ask Warpcore for (D298). `seen` is what Synapse noticed that the draft should work from. */
 export type DraftAsk = { make: "note" | "skill"; about: string; seen?: string };
 
 /** The address that opens a new Warpcore chat with the request for a draft waiting in its box. */
 export function warpcoreDraftUrl(base: string, { make, about, seen }: DraftAsk, from: string): string {
-  const q = new URLSearchParams({ make, about: about.trim(), from });
-  if (seen?.trim()) q.set("q", seen.trim());
-  return `${base.replace(/\/+$/, "")}/ask?${q.toString()}`;
+  const url = (q: string) => `${base.replace(/\/+$/, "")}/ask?${new URLSearchParams({ make, about: about.trim(), from, ...(q && { q }) }).toString()}`;
+  let q = seen?.trim() ?? "";
+  // What was seen is cut to fit, so a long list of steps still opens.
+  while (q && url(q).length > LINK_MAX) q = `${q.slice(0, -40).trimEnd()}…`.replace(/^…$/, "");
+  return url(q);
 }

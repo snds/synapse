@@ -44,7 +44,8 @@
 //!   proposal, with its diff; `project_tickets`
 //!   reads a GitHub repository's open issues and pull requests through your own `gh`; and
 //!   `resume_launch` starts Claude Code, here or as a cloud session, with a prompt you've read;
-//!   `open_url` opens a project's repository or ticket in your browser (http and https only).
+//!   `open_url` opens a project's repository or ticket in your browser (http and https only),
+//!   or a new chat in Warpcore's app (`warpcore://open/ask?…`).
 //!
 //! - **Import (Stage 3 item 6):** `imports`, `import_scores` (each write's scorecard), `import_prepare` (a snapshot, inventory, baseline and
 //!   pre-pass, in the background), `import_scan` (only with `confirm_tokens`, the expected cost
