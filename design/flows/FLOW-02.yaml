@@ -11,5 +11,5 @@ steps:
     action: Paste the repo's address and connect it, muted
     failure: the address isn't a repo
   - id: STEP-02.03
-    screen: SCR-skills
-    action: Browse its skills and switch three on
+    screen: SCR-sources
+    action: Open the source and switch three of its skills on
