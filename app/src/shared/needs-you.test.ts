@@ -39,6 +39,14 @@ test("the priority: a call, then proposals, then setup changes, then held runs",
   assert.equal(waitingCount(n), 8);
 });
 
+test("a paused write waits after a call and ahead of what can be reviewed any time", () => {
+  const pause = { session: "cx-1", surface: "codex", control: "advised", path: "src/main.rs", holder: "cc-1", holder_surface: "claude-code", why: "", held_s: 60 };
+  const n = needsYou({ ...everything, pauses: [pause] });
+  assert.deepEqual([n.first?.kind, ...n.rest.map((r) => r.kind)], ["call", "pause", "proposals", "setup", "runs"]);
+  assert.equal(needsYou({ pauses: [pause] }, { pauses: true }).first, null, "not where Coordination lists it");
+  assert.equal(needsYou({ pauses: [] }).first, null);
+});
+
 test("the call shown is the one that runs out first", () => {
   const n = needsYou(everything);
   assert.ok(n.first?.kind === "call");

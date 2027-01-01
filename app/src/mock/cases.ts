@@ -19,6 +19,8 @@
 // Checks' cases (places/checks; the briefs' Y-07 and 4.0):
 //   checks:none         nothing fails: the workspace was read and no issue is yours, or anyone's
 //   checks:500-files    one check over 500 files: one row, and its detail pages the files
+//   checks:left         one problem left for later, so the filter's "Left for later" holds a row
+//   signin:out          Claude Code isn't signed in, so Connect on the welcome goes on to its sign-in
 //   checks:stale        the workspace's first read answers and every later one fails, so a list
 //                       is held when the read fails (`syDev.reread("overview")` reads it again)
 //
@@ -75,10 +77,12 @@ function fiveHundred(issues: SampleIssue[]): SampleIssue[] {
 
 /** Checks' cases (the briefs' Y-07): what the overview answers under each. */
 function checksCase(method: string, answer: unknown, state: string): unknown {
+  if (state === "signin:out" && method === "bridge_signin_apps" && Array.isArray(answer)) return answer.map((a) => (a.signed_in === true ? { ...a, accounts: [], signed_in: false } : a));
   if (method !== "overview" || !answer || typeof answer !== "object") return answer;
   const overview = answer as { issues: SampleIssue[] };
   if (state === "checks:none") return { ...overview, issues: [] };
   if (state === "checks:500-files") return { ...overview, issues: fiveHundred(overview.issues) };
+  if (state === "checks:left") return { ...overview, left: { "links.resolve:06-context/memory/decision-3.md": "2099-01-20" } };
   if (state === "checks:stale") {
     // The first read since the case was set answers; every later one fails, so a list is held.
     if (asked.filter((m) => m === "overview").length > 1) throw failure(method);

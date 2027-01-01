@@ -190,11 +190,36 @@ fn failing(shared: &crate::api::Shared) -> (usize, usize, usize) {
     let blind = crate::agentfix::estimate(shared, &report, None, None)
         .map(|e| e.left_out.into_iter().map(|l| (l.path, l.check)).collect())
         .unwrap_or_default();
-    rows(
-        &crate::api::all_issues(shared, report.issues),
-        &files,
-        &blind,
-    )
+    let left = shared
+        .index
+        .lock()
+        .map(|ix| crate::left::here(&ix.root().display().to_string()))
+        .unwrap_or_default();
+    let issues = without_left(crate::api::all_issues(shared, report.issues), &left);
+    rows(&issues, &files, &blind)
+}
+
+/// The issues still on Checks' list: those the person left for later are out until their day. Each
+/// is named as the app names it (`withIds`, app/src/lib/engine.ts).
+fn without_left(
+    issues: Vec<sy_check::Issue>,
+    left: &crate::left::Left,
+) -> Vec<sy_check::Issue> {
+    let mut seen = BTreeMap::<String, usize>::new();
+    issues
+        .into_iter()
+        .filter(|i| {
+            let base = format!("{}:{}", i.check, i.nodes.first().map_or("", String::as_str));
+            let n = seen.entry(base.clone()).or_default();
+            let id = if *n == 0 {
+                base
+            } else {
+                format!("{base}:{n}")
+            };
+            *n += 1;
+            !left.contains_key(&id)
+        })
+        .collect()
 }
 
 /// Checks' failing rows as its page groups them (`remedyOf`, app/src/lib/remedy.ts): one for each
@@ -427,6 +452,10 @@ mod tests {
         ];
         let waiting = BTreeSet::from(["d.md".to_owned()]);
         assert_eq!(rows(&issues, &waiting, &BTreeSet::new()), (3, 4, 2));
+        // One left for later isn't counted, and its row goes with its last issue.
+        let left = crate::left::Left::from([("facts.drift:e.md".into(), "2027-02-01".into())]);
+        let kept = without_left(issues.to_vec(), &left);
+        assert_eq!(rows(&kept, &waiting, &BTreeSet::new()), (2, 3, 2));
         // None of the two an agent can check: they're a decision, still one row.
         let blind = ["b.md", "c.md"].map(|n| (n.to_owned(), "skills.spec".to_owned()));
         assert_eq!(rows(&issues, &waiting, &blind.into()), (3, 4, 2));

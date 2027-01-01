@@ -133,6 +133,21 @@ pub const APPS: [Kind; 5] = [
     Kind::CopilotCli,
 ];
 
+/// An app on its usual sign-in, as a first sign-in from here would save it.
+fn usual(kind: Kind) -> Account {
+    Account {
+        id: format!("{}@personal", kind.id()),
+        kind,
+        program: None,
+        command: vec![],
+        folder: None,
+        identity: None,
+        model: None,
+        endpoint: None,
+        signed_in_as: None,
+    }
+}
+
 /// An app's sign-in path; None for one that doesn't sign in this way.
 pub fn facts(kind: Kind) -> Option<Facts> {
     let f = match kind {
@@ -595,8 +610,9 @@ impl Bridge {
     }
 
     /// The apps that connect through their own sign-in, whether each is on this machine, and
-    /// the accounts already connected for it (`bridge_signin_apps`).
-    pub fn signin_apps(&self) -> Result<Value, String> {
+    /// the accounts already connected for it (`bridge_signin_apps`). With `status`, each app on
+    /// this machine is also asked whether it is signed in: null when it can't be asked.
+    pub fn signin_apps(&self, status: bool) -> Result<Value, String> {
         let accounts = self.accounts()?;
         let apps: Vec<Value> = APPS
             .iter()
@@ -604,8 +620,13 @@ impl Bridge {
             .map(|f| {
                 let found = f.kind.program().and_then(|p| self.find(p));
                 let mine: Vec<&Account> = accounts.iter().filter(|a| a.kind == f.kind).collect();
+                let here = found.is_some() || !mine.is_empty();
+                let signed_in = (status && here && f.status != Status::LoginExit).then(|| {
+                    let a = mine.first().map_or_else(|| usual(f.kind), |a| (*a).clone());
+                    self.signin_status(&a, &f).0
+                });
                 serde_json::json!({"facts": FactsView::from(&f), "found": found,
-                                   "accounts": mine})
+                                   "accounts": mine, "signed_in": signed_in})
             })
             .collect();
         Ok(Value::Array(apps))

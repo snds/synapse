@@ -1,11 +1,11 @@
 // Checks as a list (the briefs' Y-07): hundreds of findings as a few things to do. Issues group
 // by what fixes them (lib/remedy.ts), and within a group the issues of one check are one row.
 // This file is the list's rules in plain functions: which rows a chip shows, which row an address
-// opens, what a group's and a row's action is, and the words of a row.
+// opens, the order of the list, and what a row's action is. The words of a row are in lib/check-words.ts.
 //
 // No React and no @unicron/ui, so `npm test` runs it directly.
 import type { Issue } from "../../generated/Issue.ts";
-import { byRemedy, isBulk, REMEDY_ORDER, type CheckGroup, type Context, type Hints, type Remedy } from "../../lib/remedy.ts";
+import { byRemedy, REMEDY_ORDER, type CheckGroup, type Context, type Hints, type Remedy } from "../../lib/remedy.ts";
 import { SEVERITY_MARK } from "../../shared/severity-marks.ts";
 import { count3 } from "../../shell/status.ts";
 
@@ -21,10 +21,10 @@ export type Row<T extends WithId = WithId> = {
 
 export type Section<T extends WithId = WithId> = { remedy: Remedy; rows: Row<T>[]; issues: number };
 
-/** The chips: what is failing and yours, upkeep, and what waits on the migration. */
-export type Show = "failing" | "upkeep" | "migration";
+/** What the list can show: what is failing and yours, upkeep, what waits on the migration, and what you left for later. */
+export type Show = "failing" | "upkeep" | "migration" | "left";
 
-const IN_CHIP: Record<Remedy, Show> = { waiting: "failing", automatic: "failing", agent: "failing", decision: "failing", upkeep: "upkeep", migration: "migration" };
+const IN_CHIP: Record<Remedy, Show> = { waiting: "failing", automatic: "failing", agent: "failing", decision: "failing", upkeep: "upkeep", migration: "migration", left: "left" };
 
 /** Every section, in the order the list shows them, each row with its key. */
 export function sectionsOf<T extends WithId>(issues: T[], hints: Hints, ctx: Context = {}): Section<T>[] {
@@ -43,7 +43,7 @@ export const shownBy = <T extends WithId>(sections: Section<T>[], show: Show): S
 
 /** How many checks each chip holds: its rows. */
 export function chipCounts(sections: Section[]): Record<Show, number> {
-  const n: Record<Show, number> = { failing: 0, upkeep: 0, migration: 0 };
+  const n: Record<Show, number> = { failing: 0, upkeep: 0, migration: 0, left: 0 };
   for (const s of sections) n[IN_CHIP[s.remedy]] += s.rows.length;
   return n;
 }
@@ -74,35 +74,49 @@ export function findRow<T extends WithId>(sections: Section<T>[], at: { check?: 
   return rows.find((r) => r.key === at.check) ?? rows.find((r) => r.group.check === check && r.remedy === remedy) ?? rows.find((r) => r.group.check === check);
 }
 
-/** What a group's header offers. */
-export type HeaderAction =
-  | { kind: "review" }
-  /** The app drafts them at once: free, no cost check, one change to review. */
-  | { kind: "draft"; n: number; checks: string[] }
-  /** An agent: "Fix {n}" across two or more checks (made and committed), "Draft {n}" for one (reviewed). Either opens the cost check. */
-  | { kind: "agent"; verb: "Fix" | "Draft"; n: number; checks: string[] };
+const RANK: Record<Issue["severity"], number> = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };
 
-export function headerAction(section: Section): HeaderAction | null {
-  const checks = section.rows.map((r) => r.group.check);
-  if (section.remedy === "waiting") return { kind: "review" };
-  if (section.remedy === "automatic") return { kind: "draft", n: section.issues, checks };
-  if (section.remedy === "agent") return { kind: "agent", verb: isBulk({ checks }) ? "Fix" : "Draft", n: section.issues, checks };
-  // A decision is yours, one at a time; the migration and upkeep are nobody's to press.
-  return null;
+/**
+ * A chip's rows as one plain list (Sean's design decision 2, 2027-01-01): worst first, the ones
+ * only you can settle ahead of the rest at the same level, then the one over the most files.
+ */
+export function listOf<T extends WithId>(sections: Section<T>[], show: Show): Row<T>[] {
+  const yours = (r: Row<T>) => (r.remedy === "decision" ? 0 : 1);
+  return shownBy(sections, show)
+    .flatMap((s) => s.rows)
+    .sort((a, b) => RANK[a.group.worst] - RANK[b.group.worst] || yours(a) - yours(b) || b.group.files - a.group.files);
 }
 
-/** What a row offers for its check alone. One check is never a bulk fix, so an agent drafts it. */
-export function rowAction(row: Row): HeaderAction | null {
-  const checks = [row.group.check];
-  const n = row.group.issues.length;
-  if (row.remedy === "waiting") return { kind: "review" };
-  if (row.remedy === "automatic") return { kind: "draft", n, checks };
-  if (row.remedy === "agent") return { kind: "agent", verb: isBulk({ checks }) ? "Fix" : "Draft", n, checks };
-  return null;
+/** A row's one action. `choose` only opens it: what there is to choose is in the open check. */
+export type RowWord = "Choose" | "Fix" | "Review" | "Bring back";
+export type Act = { kind: "choose" | "draft" | "agent" | "review" | "back"; word: RowWord };
+
+export function rowAct(row: Row): Act | null {
+  switch (row.remedy) {
+    case "waiting":
+      return { kind: "review", word: "Review" };
+    case "automatic":
+      return { kind: "draft", word: "Fix" };
+    case "agent":
+      return { kind: "agent", word: "Fix" };
+    case "decision":
+      return { kind: "choose", word: "Choose" };
+    case "left":
+      return { kind: "back", word: "Bring back" };
+    // Upkeep and the migration are nobody's to press.
+    default:
+      return null;
+  }
 }
 
-/** An action's words: "Review", "Draft 003", "Fix 012". Counts in three digits, as mono writes them. */
-export const actionWords = (a: HeaderAction): string => (a.kind === "review" ? "Review" : `${a.kind === "draft" ? "Draft" : a.verb} ${count3(a.n)}`);
+/** Who can fix what, for the head's "Fix 3": how many of the list's rows, and their checks. */
+export type Fixers = { total: number; app: string[]; agent: string[] };
+
+export function fixersOf(rows: Row[]): Fixers {
+  const of = (remedy: Remedy) => rows.filter((r) => r.remedy === remedy).map((r) => r.group.check);
+  const app = of("automatic"), agent = of("agent");
+  return { total: app.length + agent.length, app, agent };
+}
 
 const LINKS = new Set(["links.resolve", "links.ambiguous", "links.anchor"]);
 const PLACED = new Set(["projects.stray", "projects.wrong-layer"]);
@@ -116,26 +130,8 @@ export const canDecide = (i: Issue): boolean =>
   i.count === 1 && i.severity !== "info" &&
   ((LINKS.has(i.check) && i.summary.includes("[[")) || PLACED.has(i.check) || (i.check === "lifecycle.superseded" && i.fix_kind === "retire"));
 
-/** The word on the phone's primary button for a check's detail. */
-export function phoneWord(remedy: Remedy): string | null {
-  if (remedy === "waiting") return "Review";
-  if (remedy === "automatic") return "Draft";
-  if (remedy === "agent") return "Fix";
-  if (remedy === "decision") return "Copy prompt";
-  return null;
-}
-
 /** Counts in mono: the shell's one formatter, three digits as Unicron 1.1 draws them. */
 export { count3 };
-
-/** A row's meta line: `03 ISSUES OVER 52 FILES // skills.description-length`. The check's name stays as written. */
-export function metaLine(g: CheckGroup<Issue>): string {
-  // Where it is, as the approved redesign writes a row: the first file, then how many more.
-  const { paths, more } = filesOf(g);
-  if (paths.length === 0) return g.check;
-  const rest = paths.length - 1 + more;
-  return rest > 0 ? `${paths[0]} and ${rest.toLocaleString("en-US")} more` : paths[0];
-}
 
 /** What a screen reader hears before a row's title: its severity. The row's name is then "{severity}, {title}", described by its meta. */
 export const severityWord = (g: CheckGroup<Issue>): string => SEVERITY_MARK[g.worst].word;

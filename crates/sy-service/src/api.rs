@@ -163,6 +163,8 @@ pub struct Overview {
     /// Workspace upkeep (D193): the checks Synapse resolves for the workspace, and how. They
     /// don't count toward Home or the sidebar.
     pub upkeep: BTreeMap<&'static str, &'static str>,
+    /// The issues the person left for later, by id, and the day each comes back (`YYYY-MM-DD`).
+    pub left: crate::left::Left,
 }
 
 /// What the service shares with every connection.
@@ -554,6 +556,7 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
                 automatic: sy_check::fixes::FIXABLE.to_vec(),
                 not_for_agents: crate::agentfix::NOT_FOR_AGENTS.into_iter().collect(),
                 upkeep: crate::upkeep::UPKEEP.into_iter().collect(),
+                left: crate::left::here(&ix.root().display().to_string()),
             };
             serde_json::to_value(overview).map_err(failed)
         }
@@ -724,6 +727,26 @@ pub fn dispatch(shared: &Shared, session: &mut Session, req: &Request) -> Result
             let created = now.to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
             let saved = store.save(&plan, &created).map_err(failed)?;
             Ok(json!({"proposal": saved_json(&saved, true)}))
+        }
+        // "Leave it for now": these issues stay out of Checks until `until`, or come back (null).
+        "issue_leave" => {
+            let ids = strings(&req.params, "ids").unwrap_or_default();
+            let until = match req.params.get("until") {
+                None | Some(Value::Null) => None,
+                Some(d) => Some(
+                    d.as_str()
+                        .and_then(|d| d.parse::<chrono::NaiveDate>().ok())
+                        .ok_or_else(|| {
+                            RpcError::new(RpcError::BAD_PARAMS, "until is a day, as 2027-02-01")
+                        })?,
+                ),
+            };
+            let root = shared.index.lock().map_err(failed)?.root().to_path_buf();
+            let dir = crate::settings::data_dir().ok_or_else(|| failed("no home folder"))?;
+            let today = chrono::Local::now().date_naive();
+            let left = crate::left::set(&dir, &root.display().to_string(), &ids, until, today)
+                .map_err(|e| RpcError::new(RpcError::BAD_PARAMS, e))?;
+            Ok(json!({"left": left}))
         }
         "imports" => serde_json::to_value(shared.imports.list()).map_err(failed),
         "import_scores" => serde_json::to_value(shared.imports.scores()).map_err(failed),

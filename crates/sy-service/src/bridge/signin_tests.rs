@@ -635,6 +635,43 @@ fn the_writers_method_says_who_writes() {
     assert_eq!(apps.as_array().unwrap().len(), APPS.len());
     assert_eq!(apps[0]["facts"]["kind"], "claude-code");
     assert_eq!(apps[0]["accounts"][0]["id"], "claude-code@personal");
+    assert!(
+        apps[0]["signed_in"].is_null(),
+        "nothing runs unless it's asked"
+    );
+}
+
+#[test]
+fn each_app_says_whether_it_is_signed_in_when_asked() {
+    let w = world();
+    let program = fake_app(&w, "claude", &claude_fake());
+    let mut a = acct("claude-code@personal", Kind::ClaudeCode);
+    a.program = Some(program.display().to_string());
+    w.bridge.connect(a).unwrap();
+    let ask = || {
+        crate::bridge::api(
+            &w.bridge,
+            "bridge_signin_apps",
+            &serde_json::json!({"status": true}),
+            &w.home,
+        )
+        .unwrap()
+    };
+    assert_eq!(ask()[0]["signed_in"], false);
+    let folder = w.home.join(".claude");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join(".credentials.json"), "{}").unwrap();
+    let v = ask();
+    assert_eq!(v[0]["signed_in"], true);
+    let copilot = v
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["facts"]["kind"] == "copilot-cli");
+    assert!(
+        copilot.unwrap()["signed_in"].is_null(),
+        "it has no way to say"
+    );
 }
 
 // ---- Copilot's one-time code, and Gemini's sign-in in a terminal ----

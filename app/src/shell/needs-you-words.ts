@@ -3,6 +3,7 @@
 // block never shows a thing twice. Plain functions over shared/needs-you.ts, so `npm test` runs
 // them directly; NeedsYouSlot.tsx draws them.
 import type { Need, Own } from "../shared/needs-you.ts";
+import { appName, until } from "../places/coordination/words.ts";
 import { count3 } from "./status.ts";
 
 /** Where an action goes: an address, or the Ask first layer. */
@@ -24,6 +25,9 @@ const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 /** A project as a person names it: its folder, from the path of its SESSION-STATE.md. */
 const projectName = (path: string) => path.split("/").filter(Boolean).slice(-2, -1)[0] ?? path;
 
+/** Where a paused write is decided: its collision on Coordination. */
+export const pauseGo = (p: { session: string; path: string }): Go => ({ to: "/coordination", search: { view: "collision", session: p.session, path: p.path } });
+
 /** The block's words for the first thing that waits. `service` names a service as a person reads it. */
 export function blockWords(need: Need, service: (id: string) => string = (id) => id): BlockWords {
   switch (need.kind) {
@@ -34,6 +38,14 @@ export function blockWords(need: Need, service: (id: string) => string = (id) =>
         body: `${need.call.tool} on ${service(need.call.service)}, as ${need.call.identity}`,
         action: { label: "Answer", go: { ask: true } },
       };
+    case "pause": {
+      const end = until(need.pause.held_s);
+      return {
+        title: `Paused ${plural(need.count, "write", "writes")} · ${count3(need.count)}`,
+        body: `${appName(need.pause.surface)} can't save ${need.pause.path}. ${appName(need.pause.holder_surface)} has it${end ? ` until ${end}` : ""}.`,
+        action: { label: "Choose", go: pauseGo(need.pause) },
+      };
+    }
     case "proposals": {
       const noun = need.harnessChanges === 0 ? plural(need.fixes, "fix", "fixes")
         : need.fixes === 0 ? plural(need.harnessChanges, "harness change", "harness changes")
@@ -76,6 +88,7 @@ export function blockWords(need: Need, service: (id: string) => string = (id) =>
 export function ownAt(path: string, search: Record<string, unknown> = {}): Own {
   const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
   const own: Own = {};
+  if (path === "/coordination") own.pauses = true;
   if (path === "/health" && search.tab === "fixes") own.fixes = true;
   if (path === "/harnesses") {
     if (search.tab === undefined || search.tab === "harnesses" || search.tab === "review") own.harnessChanges = true;

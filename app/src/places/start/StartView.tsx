@@ -19,6 +19,7 @@ import brand from "@brand/brand.json";
 import {
   AppLockup, Badge, Button, EmptyState, Icon, ListRow, SectionHeader, Skeleton, StepsFolio, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Tile, buttonVariants, cn, useAppFrame,
 } from "@unicron/ui";
+import { useWorkspaces } from "@/components/settings/store";
 import { dragRegion, useTitleBar } from "@/components/TitleBar";
 import type { Placement } from "@/generated/Placement";
 import type { SkeletonPart } from "@/generated/SkeletonPart";
@@ -124,8 +125,10 @@ function Welcome() {
   const navigate = useNavigate();
   const options = useQuery(optionsQuery);
   const personas = options.data?.personas.length;
+  // With a workspace open there is somewhere to go back to; on a first run there isn't.
+  const open = useWorkspaces().data?.some((w) => w.open);
   return (
-    <Frame footer={<p className="type-caption text-text-secondary">Nothing is written until you approve the preview.</p>}>
+    <Frame action={open ? exit : undefined} footer={<p className="type-caption text-text-secondary">Nothing is written until you approve the preview.</p>}>
       <div className="flex flex-col gap-10 md:pt-8">
         <Head hero overline="Welcome · Set up a workspace" title="One workspace that every agent reads." line="Choose how to start. You can change anything later." />
         <div className="grid gap-4 md:grid-cols-3">

@@ -1,20 +1,20 @@
-// Checks (the briefs' Y-07, on the drawn Mobile / 03, Mobile / 04 and Desktop / 03): every
-// finding as a few things to do, each with the action that fixes it. The page head, the views
-// (Checks, Fixes, Tools), the chips (Failing, Upkeep, Migration), then the list in groups by what
-// fixes them, beside the open check's detail. It proves the list + detail pattern every section
-// uses (shared/list-detail).
+// Checks (Sean's design decision 2, option A, 2027-01-01): every finding as a few things to do, in
+// one plain list, worst first. Each row says what is wrong and why in plain words and has one button;
+// who fixes it shows once it's open. The head holds the filter (upkeep, the migration, what you left
+// for later, a severity) and "Fix 3" for what can be fixed at once. The open check stands beside the
+// list (shared/list-detail).
 import { useEffect, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
-  AdaptiveMenu, AdaptiveMenuItem, AppFrameInset, Badge, Banner, Button, Chip, ChipRemove, FilterChip, FilterChipGroup,
-  IconButton, SectionHeader, TruncatedText, useAppFrame,
+  AdaptiveMenu, AdaptiveMenuGroup, AdaptiveMenuItem, AdaptiveMenuSeparator, AppFrameInset, Badge, Banner, Button, Chip, ChipRemove,
+  IconButton, TruncatedText, useAppFrame,
 } from "@unicron/ui";
 import brand from "@brand/brand.json";
 import { AgentFixStatus, useFixProgress, useRemedyContext, useReview } from "@/components/Remedies";
 import { arrive } from "@/lib/arrive";
 import { historyQuery, proposalsQuery, severityCounts, type HealthIssue, type Run } from "@/lib/engine";
-import { counted, forYou, groupTitle, remedyTitle } from "@/lib/remedy";
+import { counted, forYou, groupLine, groupTitle, leftUntil } from "@/lib/remedy";
 import { Gone, ListDetail, NothingChosen, ViewsRow, choosesFirst, useAddressSelection, useBlockInHead, useCopyItemLink } from "@/shared/list-detail";
 import { ListRead, type EmptyWords } from "@/shared/list-states";
 import { RowWithActions, type RowAction, type RowActions } from "@/shared/row-actions";
@@ -27,7 +27,9 @@ import { CheckDetail } from "./CheckDetail";
 import { FixesView } from "./fixes/FixesView";
 import { fixesOf } from "@/shared/review/model";
 import { harnessesQuery } from "@/shared/queries";
-import { actionWords, chipCounts, findRow, headerAction, metaLine, rowAction, sectionsOf, shownBy, count3, type HeaderAction, type Row, type Section, type Show } from "./model";
+import { chipCounts, chipOf, findRow, fixersOf, listOf, rowAct, sectionsOf, count3, type Act, type Fixers, type Row, type Show } from "./model";
+import { dayWords } from "./days";
+import { useLeave } from "./Leave";
 import type { Search, Severity } from "./route";
 import { ToolsView } from "./Tools";
 import { DigestView } from "./findings/DigestView";
@@ -127,55 +129,50 @@ function RunBadgeFor({ paths, fallback = null }: { paths: string[]; fallback?: R
   return states.every((s) => s === "drafted") ? <Badge tone="success">Fixed</Badge> : <Badge tone="warning">Needs a look</Badge>;
 }
 
-/** A group's or a row's action as a small text button: Review, Draft n at once, or the cost check. */
-function RunRemedy({ action, onReview, scopeLabel }: { action: HeaderAction; onReview: () => void; scopeLabel: string }) {
+/**
+ * "Fix 3": every row that can be fixed without a choice. One press where one of Synapse and the
+ * agent fixes them all; where both do, a menu says who fixes how many, since an agent's run has its
+ * cost check first.
+ */
+function FixAll({ fixers }: { fixers: Fixers }) {
   const draft = useDraftFixes();
-  const cost = useCostCheck({ checks: action.kind === "review" ? [] : action.checks });
+  const cost = useCostCheck({ checks: fixers.agent });
   const running = !!useFixProgress().job;
   // While a run is going, its progress stands in for the button (D192).
-  if (action.kind === "agent" && running) return null;
-  const words = actionWords(action);
-  // The words alone would name every group's button the same; the name says which group or check.
-  const name = `${words}: ${scopeLabel}`;
-  if (action.kind === "review") return <Button variant="ghost" size="sm" aria-label={name} onClick={onReview}>{words}</Button>;
-  if (action.kind === "draft")
-    return <Button variant="ghost" size="sm" aria-label={name} loading={draft.isPending} onClick={() => draft.mutate(action.checks)}>{words}</Button>;
+  const agent = running ? 0 : fixers.agent.length;
+  const app = fixers.app.length;
+  const n = app + agent;
+  if (n === 0) return null;
+  const button = <Button variant="secondary" size="sm" loading={draft.isPending}>Fix {count3(n)}</Button>;
+  const byApp = () => draft.mutate(fixers.app);
   return (
     <>
-      <Button variant="ghost" size="sm" aria-label={name} onClick={cost.open}>{words}</Button>
-      {cost.slot}
+      {app > 0 && agent > 0 ? (
+        <AdaptiveMenu title="Fix" align="end" trigger={button}>
+          <AdaptiveMenuItem icon="tools" count={app} onSelect={byApp}>{brand.name} fixes</AdaptiveMenuItem>
+          <AdaptiveMenuItem icon="bot" count={agent} onSelect={cost.open}>Claude Code fixes</AdaptiveMenuItem>
+        </AdaptiveMenu>
+      ) : (
+        <Button variant="secondary" size="sm" loading={draft.isPending} onClick={app > 0 ? byApp : cost.open}>Fix {count3(n)}</Button>
+      )}
+      {fixers.agent.length > 0 && cost.slot}
     </>
   );
 }
 
 /**
- * What a row's own remedy does, once, for the row's button, its swipe and its menu: draft at once
- * (free, a proposal to review), open the cost check before an agent, or open the waiting review.
- */
-function useRowRemedy(action: HeaderAction | null, onReview: () => void) {
-  const draft = useDraftFixes();
-  const cost = useCostCheck({ checks: action && action.kind !== "review" ? action.checks : [] });
-  const running = !!useFixProgress().job;
-  return { draft, cost, running, onReview };
-}
-
-/**
  * The row's actions, declared once (shared/row-actions; States / 01): a right swipe opens the
- * check; a left swipe reveals the remedy's own action. Fix opens the cost check and stops
- * (nothing that spends runs from a swipe); Draft drafts, which writes only a proposal to review,
- * so a full swipe may run it; Review opens the review, where the person approves. A decision has
- * none. "Ignore" is left out until the service can record and undo it (app spec, gap 4).
+ * check; a left swipe reveals the row's own action. An agent's fix opens the cost check and stops
+ * (nothing that spends runs from a swipe); the app's own fix writes only a proposal to review, so a
+ * full swipe may run it; Review opens the review, where the person approves. A choice has none: it
+ * is made in the open check.
  */
-function checkRowActions({ action, open, copyLink, remedy }: {
-  action: HeaderAction | null;
-  open: () => void;
-  copyLink: () => void;
-  remedy: ReturnType<typeof useRowRemedy>;
-}): RowActions {
+function checkRowActions({ act, run, open, copyLink, disabled }: { act: Act | null; run: () => void; open: () => void; copyLink: () => void; disabled: boolean }): RowActions {
   const trailing: RowAction[] = [];
-  if (action?.kind === "agent") trailing.push({ label: "Fix", long: "Fix with Claude Code", icon: "bot", confirm: true, review: remedy.cost.open, disabled: remedy.running });
-  else if (action?.kind === "draft") trailing.push({ label: "Draft", long: "Draft fix", icon: "tools", reversible: true, run: () => remedy.draft.mutate(action.checks), disabled: remedy.draft.isPending });
-  else if (action?.kind === "review") trailing.push({ label: "Review", long: "Review fix", icon: "test-tool", confirm: true, review: remedy.onReview });
+  if (act?.kind === "agent") trailing.push({ label: "Fix", long: "Fix with Claude Code", icon: "bot", confirm: true, review: run, disabled });
+  else if (act?.kind === "draft") trailing.push({ label: "Fix", icon: "tools", reversible: true, run, disabled });
+  else if (act?.kind === "review") trailing.push({ label: "Review", long: "Review fix", icon: "test-tool", confirm: true, review: run });
+  else if (act?.kind === "back") trailing.push({ label: "Bring back", icon: "undo", reversible: true, run, disabled });
   return {
     leading: { label: "Open", icon: "document", reversible: true, run: open },
     trailing,
@@ -183,65 +180,77 @@ function checkRowActions({ action, open, copyLink, remedy }: {
   };
 }
 
-/** One check with all its issues, as a row. Its trailing action is for this check alone and never opens the row. */
-function CheckRow({ row, selected, onSelect, onReview, readOnly, how }: {
+/** One check with all its issues, as a row: what is wrong, one line on why, and one button. */
+function CheckRow({ row, selected, onSelect, onReview, until }: {
   row: Row<HealthIssue>;
   selected: boolean;
   onSelect: () => void;
   onReview: () => void;
-  /** Upkeep and the migration: nothing to press but the row itself. */
-  readOnly?: boolean;
-  /** Upkeep: how the app resolves it. */
-  how?: string;
+  /** Left for later: the day it comes back. */
+  until?: string;
 }) {
   const frame = useAppFrame();
   const g = row.group;
   const title = groupTitle(g);
-  const action = readOnly ? null : rowAction(row);
-  const remedy = useRowRemedy(action, onReview);
+  const act = rowAct(row);
+  const draft = useDraftFixes();
+  const leave = useLeave();
+  const cost = useCostCheck({ checks: [g.check] });
+  const running = !!useFixProgress().job;
   const copyLink = useCopyItemLink({ to: "/health", search: { check: row.key } });
   const paths = [...new Set(g.issues.flatMap((i) => i.nodes))];
+  const run = {
+    choose: onSelect,
+    review: onReview,
+    draft: () => draft.mutate([g.check]),
+    agent: cost.open,
+    back: () => leave.mutate({ ids: g.issues.map((i) => i.id), until: null }),
+  }[act?.kind ?? "choose"];
+  const busy = draft.isPending || leave.isPending;
   // While a run is going, its progress stands in for an agent's button (D192).
-  const button = action && !(action.kind === "agent" && remedy.running) ? action : null;
-  const run = button?.kind === "review" ? onReview : button?.kind === "draft" ? () => remedy.draft.mutate(button.checks) : remedy.cost.open;
+  const button = act && !(act.kind === "agent" && running) ? act : null;
   return (
     <>
       <RowWithActions
-        actions={checkRowActions({ action, open: onSelect, copyLink, remedy })}
+        actions={checkRowActions({ act, run, open: onSelect, copyLink, disabled: busy || (act?.kind === "agent" && running) })}
         leading={<SeverityMark severity={g.worst} />}
         title={<TruncatedText lines={2}>{title}</TruncatedText>}
-        meta={<span className="font-mono">{metaLine(g)}</span>}
-        metaStyle="plain"
-        detail={how ? how[0].toUpperCase() + how.slice(1) : undefined}
-        // The run's own word while one goes; otherwise the severity, in words at the row's end (the approved redesign).
-        badge={<RunBadgeFor paths={paths} fallback={<Badge>{SEVERITY_MARK[g.worst].word}</Badge>} />}
+        detail={until ? `Back on ${dayWords(until)}` : groupLine(g)}
+        badge={<RunBadgeFor paths={paths} />}
         selected={selected}
         onClick={onSelect}
         // A desktop row ends with its action; on a phone the action is in the swipe and the row's menu, so the title has the width.
-        action={
-          button && !frame.phone ? (
-            <Button variant="ghost" size="sm" aria-label={`${actionWords(button)}: ${title}`} loading={button.kind === "draft" && remedy.draft.isPending} onClick={run}>
-              {actionWords(button)}
-            </Button>
-          ) : undefined
-        }
+        action={button && !frame.phone ? <Button variant="secondary" size="sm" aria-label={`${button.word}: ${title}`} loading={busy} onClick={run}>{button.word}</Button> : undefined}
       />
-      {action?.kind === "agent" && remedy.cost.slot}
+      {act?.kind === "agent" && cost.slot}
     </>
   );
 }
 
-const SHOW_WORD: Record<Show, string> = { failing: "Failing", upkeep: "Upkeep", migration: "Migration" };
+const SHOW_WORD: Record<Show, string> = { failing: "Failing", upkeep: "Upkeep", migration: "Migration", left: "Left for later" };
 
-/** The severity filter: a menu of the five levels with how many each holds, one at a time. */
-function SeverityFilter({ counts, severity, onChange }: { counts: Record<Severity, number>; severity?: Severity; onChange: (s?: Severity) => void }) {
+/** What the list shows, in one menu: what is failing, upkeep, the migration, what you left for later; then a severity. */
+function Filter({ shows, show, onShow, counts, severity, onSeverity }: {
+  shows: { id: Show; count: number }[];
+  show: Show;
+  onShow: (s: Show) => void;
+  counts: Record<Severity, number>;
+  severity?: Severity;
+  onSeverity: (s?: Severity) => void;
+}) {
   return (
-    <AdaptiveMenu title="Severity" trigger={<IconButton label="Severity" icon="filter" />}>
-      {SEVERITIES.map((s) => (
-        <AdaptiveMenuItem key={s} icon={SEVERITY_MARK[s].icon} count={counts[s]} current={severity === s} onSelect={() => onChange(severity === s ? undefined : s)}>
-          {SEVERITY_MARK[s].word}
-        </AdaptiveMenuItem>
-      ))}
+    <AdaptiveMenu title="Filter" align="end" trigger={<IconButton label="Filter" icon="filter" />}>
+      <AdaptiveMenuGroup label="Show">
+        {shows.map((x) => <AdaptiveMenuItem key={x.id} count={x.count} current={show === x.id} onSelect={() => onShow(x.id)}>{SHOW_WORD[x.id]}</AdaptiveMenuItem>)}
+      </AdaptiveMenuGroup>
+      <AdaptiveMenuSeparator />
+      <AdaptiveMenuGroup label="Severity">
+        {SEVERITIES.map((s) => (
+          <AdaptiveMenuItem key={s} icon={SEVERITY_MARK[s].icon} count={counts[s]} current={severity === s} onSelect={() => onSeverity(severity === s ? undefined : s)}>
+            {SEVERITY_MARK[s].word}
+          </AdaptiveMenuItem>
+        ))}
+      </AdaptiveMenuGroup>
     </AdaptiveMenu>
   );
 }
@@ -257,69 +266,38 @@ function ChecksList({ s }: { s: Search }) {
 
   const all = overview.data?.issues ?? [];
   const show: Show = s.show ?? "failing";
-  // The head and the chips count every check, whatever severity is filtered to.
+  // The head and the filter count every check, whatever severity is filtered to.
   const everything = sectionsOf(all, hints, ctx);
   const chips = chipCounts(everything);
   const filtered = s.severity ? sectionsOf(all.filter((i) => i.severity === s.severity), hints, ctx) : everything;
-  const sections = shownBy(filtered, show);
-  const rows = sections.flatMap((x) => x.rows);
+  const rows = listOf(filtered, show);
+  const fixers = fixersOf(listOf(everything, "failing"));
   const migrating = overview.data ? !overview.data.migrated : false;
 
   // What the address opens: an issue a link names, else a check's row, wherever it is listed.
   const named = findRow(everything, { check: s.check, issue: s.issue });
   // Beside the detail, Failing opens its first row by itself: it puts what needs you first (4.0).
-  const first = choosesFirst({ needsFirst: show === "failing", split: frame.split, selected: s.check ?? s.issue, first: rows[0]?.key });
-  const open = named ?? (first ? rows[0] : undefined);
+  // `remedy=decision` opens the first one that is yours to settle.
+  const lead = (s.remedy === "decision" ? rows.find((r) => r.remedy === "decision") : undefined) ?? rows[0];
+  const first = choosesFirst({ needsFirst: show === "failing", split: frame.split, selected: s.check ?? s.issue, first: lead?.key });
+  const open = named ?? (first ? lead : undefined);
   const lost = !!(s.check || s.issue) && !named && !!overview.data;
 
-  // `remedy=decision` lands on its group (the decisions sheet folded into the list).
-  useEffect(() => {
-    if (s.remedy === "decision" && overview.data) arrive("group-decision");
-  }, [s.remedy, overview.data]);
-  // A link to a check under another chip shows that chip, so its row is in the list.
-  const chipOfNamed = named ? (named.remedy === "upkeep" ? "upkeep" : named.remedy === "migration" ? "migration" : "failing") : undefined;
+  // A link to a check the filter hides shows where it is, so its row is in the list.
+  const chipOfNamed = named ? chipOf(named) : undefined;
   useEffect(() => {
     if (chipOfNamed && chipOfNamed !== show) void navigate({ search: (prev) => ({ ...prev, show: chipOfNamed === "failing" ? undefined : chipOfNamed }), replace: true });
   }, [chipOfNamed, show, navigate]);
 
   const clear = () => void navigate({ search: (prev) => ({ ...prev, check: undefined, issue: undefined }), replace: true });
-  const toFixes = () => void navigate({ search: { tab: "fixes" } });
   const setSeverity = (severity?: Severity) => void navigate({ search: (prev) => ({ ...prev, severity }), replace: true });
   const yours = forYou(all, hints);
 
-  const group = (section: Section<HealthIssue>) => {
-    const action = show === "failing" ? headerAction(section) : null;
-    const title = remedyTitle(section.remedy, brand.name);
-    return (
-      <section key={section.remedy} data-item={`group-${section.remedy}`} className="flex flex-col gap-3">
-        <SectionHeader
-          title={title}
-          count={section.rows.length}
-          inset={frame.phone}
-          action={action ? <RunRemedy action={action} onReview={toFixes} scopeLabel={title} /> : undefined}
-        />
-        {/* The run's progress while it goes, then its one result line (D192; Y-08 rebuilds it). */}
-        {section.remedy === "agent" && (
-          <AppFrameInset>
-            <AgentFixStatus />
-          </AppFrameInset>
-        )}
-        <ul aria-label={title} className="flex flex-col">
-          {section.rows.map((row) => (
-            <CheckRow
-              key={row.key}
-              row={row}
-              selected={frame.split && open?.key === row.key}
-              onSelect={() => select(row.key)}
-              onReview={() => review(waiting.find((p) => row.group.issues.some((i) => i.nodes.some((n) => p.files.includes(n))))?.id)}
-              readOnly={show !== "failing"}
-              how={section.remedy === "upkeep" ? hints.upkeep?.[row.group.check] : undefined}
-            />
-          ))}
-        </ul>
-      </section>
-    );
-  };
+  const setShow = (v: Show) => void navigate({ search: (prev) => ({ ...prev, show: v === "failing" ? undefined : v, check: undefined, issue: undefined, remedy: undefined }), replace: true });
+  const shows = (["failing", "upkeep", "migration", "left"] as const)
+    // The migration only until the workspace has migrated (D88); what you left only when there is some.
+    .filter((x) => x === "failing" || x === "upkeep" || x === show || (x === "migration" ? migrating : chips.left > 0))
+    .map((id) => ({ id, count: chips[id] }));
 
   // What the list says when it holds nothing: a severity with no match, nothing failing, or an empty chip.
   const emptyWords: EmptyWords = s.severity
@@ -331,28 +309,34 @@ function ChecksList({ s }: { s: Search }) {
           actionLabel: "Check again",
           onAction: checkAgain,
         }
-      : { overline: `${SHOW_WORD[show]} · 0`, title: show === "upkeep" ? "Nothing in upkeep." : "Nothing waits on the migration." };
+      : { overline: `${SHOW_WORD[show]} · 0`, title: show === "upkeep" ? "Nothing in upkeep." : show === "left" ? "Nothing left for later." : "Nothing waits on the migration." };
   // Until the workspace is read the head says only where this is: no count is invented.
   const known = !!overview.data;
 
   const list = (
     <>
-      <ChecksHead overline={known ? `Checks · ${count3(chips.failing)} failing` : "Checks"} title="Checks" count={known ? chips.failing : undefined} />
-      {known && (
+      <ChecksHead
+        overline={known ? `Checks · ${count3(chips.failing)} failing` : "Checks"}
+        title="Checks"
+        count={known ? chips.failing : undefined}
+        actions={
+          known ? (
+            <>
+              <Filter shows={shows} show={show} onShow={setShow} counts={severityCounts(yours)} severity={s.severity} onSeverity={setSeverity} />
+              <FixAll fixers={fixers} />
+            </>
+          ) : undefined
+        }
+      />
+      {known && (show !== "failing" || s.severity) && (
         <AppFrameInset>
-          <div className="flex flex-wrap items-center gap-2 pb-6">
-            <FilterChipGroup
-              label="Show"
-              scroll
-              value={show}
-              onValueChange={(v) => void navigate({ search: (prev) => ({ ...prev, show: v === "upkeep" || v === "migration" ? v : undefined, check: undefined, issue: undefined, remedy: undefined }), replace: true })}
-              action={<SeverityFilter counts={severityCounts(yours)} severity={s.severity} onChange={setSeverity} />}
-            >
-              <FilterChip value="failing" count={chips.failing}>{SHOW_WORD.failing}</FilterChip>
-              <FilterChip value="upkeep" count={chips.upkeep}>{SHOW_WORD.upkeep}</FilterChip>
-              {/* Only until the workspace has migrated (D88). */}
-              {migrating && <FilterChip value="migration" count={chips.migration}>{SHOW_WORD.migration}</FilterChip>}
-            </FilterChipGroup>
+          <div className="flex flex-wrap items-center gap-2 pb-4">
+            {show !== "failing" && (
+              <Chip>
+                {SHOW_WORD[show]}
+                <ChipRemove label="Show what is failing" onClick={() => setShow("failing")} />
+              </Chip>
+            )}
             {s.severity && (
               <Chip>
                 {SEVERITY_MARK[s.severity].word}
@@ -381,11 +365,30 @@ function ChecksList({ s }: { s: Search }) {
               <Banner tone="info" title="The model migration fixes these everywhere at once." />
             </AppFrameInset>
           )}
-          {sections.map(group)}
+          {/* The run's progress while it goes, then its one result line (D192). */}
+          {show === "failing" && (
+            <AppFrameInset className="empty:hidden">
+              <AgentFixStatus />
+            </AppFrameInset>
+          )}
+          <ul aria-label={SHOW_WORD[show]} className="flex flex-col">
+            {rows.map((row) => (
+              <CheckRow
+                key={row.key}
+                row={row}
+                selected={frame.split && open?.key === row.key}
+                onSelect={() => select(row.key)}
+                onReview={() => review(waiting.find((p) => row.group.issues.some((i) => i.nodes.some((n) => p.files.includes(n))))?.id)}
+                until={row.remedy === "left" ? row.group.issues.map((i) => leftUntil(i, hints)).filter((d) => !!d).sort()[0] : undefined}
+              />
+            ))}
+          </ul>
         </ListRead>
         {known && show === "failing" && (
           <AppFrameInset>
             <Trend runs={history.data ?? []} />
+            {/* A desktop has it in the status line; a phone's head holds the filter and the fixes. */}
+            {frame.phone && rows.length > 0 && <Button variant="ghost" size="sm" onClick={checkAgain}>Check again</Button>}
           </AppFrameInset>
         )}
       </div>
@@ -393,7 +396,7 @@ function ChecksList({ s }: { s: Search }) {
   );
 
   const detail = open ? (
-    <CheckDetail key={open.key} row={open} issue={s.issue} as="column" />
+    <CheckDetail key={open.key} row={open} issue={s.issue} as="column" onLeft={clear} />
   ) : (
     <AppFrameInset>{lost ? <Gone onBack={clear} /> : <NothingChosen section="Checks" thing="a check" />}</AppFrameInset>
   );

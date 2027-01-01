@@ -16,8 +16,8 @@ export type Tab = (typeof TABS)[number];
  * `issues` and nothing all read the same. `scores` is read so its old links land: the scorecards
  * live on Imports now, and the view sends the address there.
  */
-/** What the Checks view lists: what is failing and yours (no parameter), upkeep, or what waits on the migration. */
-export const SHOWS = ["upkeep", "migration"] as const;
+/** What the Checks view lists: what is failing and yours (no parameter), upkeep, what waits on the migration, or what you left for later. */
+export const SHOWS = ["upkeep", "migration", "left"] as const;
 export type Show = (typeof SHOWS)[number];
 
 export type Search = {
@@ -25,7 +25,7 @@ export type Search = {
   check?: string;
   /** An issue a link names: its check's row is open, and the issue is ringed (D107). */
   issue?: string;
-  /** The chip: `upkeep` or `migration`. None is Failing. */
+  /** What the filter shows: `upkeep`, `migration` or `left`. None is Failing. */
   show?: Show;
   severity?: Severity;
   tab?: "fixes" | "tools" | "scores" | "findings" | "digest" | "corrections" | "proposals" | "cleanup";
@@ -39,7 +39,7 @@ export type Search = {
   /** Course corrections (L3.7): the correction whose record is open, by its notice's id. */
   correction?: string;
   run?: string;
-  /** Lands on one group of the list: the issues that need your decision. */
+  /** Opens the first problem that needs your decision. */
   remedy?: "decision";
   /** Was the way back to the decisions sheet (f-issue-back). Read and ignored: the breadcrumb is the way back now. */
   from?: "decision";
