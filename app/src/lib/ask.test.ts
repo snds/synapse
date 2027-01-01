@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { LINK_MAX, askProject, askText, isAppLink, warpcoreAskUrl, warpcoreDraftUrl } from "./ask.ts";
+import { LINK_MAX, askProject, askText, isAppLink, warpcoreAskUrl, warpcoreCombineUrl, warpcoreDraftUrl, warpcoreSkills } from "./ask.ts";
 import type { ChatScope } from "./chat.ts";
+import type { OverlapRecord } from "./combine.ts";
 
 const skill: ChatScope = { item: "07-projects/26-synapse/skills/figma-use/SKILL.md", label: "this skill", title: "figma-use (skill)", kind: "skill", key: "k" };
 const whole: ChatScope = { item: null, label: null, title: "This workspace", kind: null, key: "workspace" };
@@ -49,4 +50,35 @@ test("A long list of steps is cut so the link still opens", () => {
   const q = new URL(url).searchParams.get("q") ?? "";
   assert.ok(url.length <= LINK_MAX && url.length > LINK_MAX - 200);
   assert.ok(q.startsWith("Edit docs/plan/decisions.md, ") && q.endsWith("…") && !q.endsWith("……"));
+});
+
+const overlap = (...paths: string[]): OverlapRecord => ({
+  id: "ov-1", kind: "duplicate", state: "open", recommendation: { outcome: "combine", reason: "" },
+  members: paths.map((path) => ({ item: { source: "workspace", path, kind: "skill" } })),
+});
+
+test("A combine names the workspace's skills by their folders, first one first", () => {
+  const skills = warpcoreSkills(overlap("03-skills/release-notes", "03-skills/changelog-writer/SKILL.md"));
+  assert.deepEqual(skills, ["release-notes", "changelog-writer"]);
+  const url = new URL(warpcoreCombineUrl("https://warpcore.example.com/", skills!, "Synapse"));
+  assert.equal(url.origin + url.pathname, "https://warpcore.example.com/ask");
+  assert.deepEqual(Object.fromEntries(url.searchParams), { make: "combine", skills: "release-notes,changelog-writer", from: "Synapse" });
+});
+
+test("The longest combine link still opens in Warpcore's app", () => {
+  const skills = warpcoreSkills(overlap(..."abcd".split("").map((c) => `03-skills/${c.repeat(80)}`)));
+  const link = warpcoreCombineUrl("warpcore://open", skills!, "Synapse");
+  assert.ok(link.startsWith("warpcore://open/ask?") && link.length <= LINK_MAX);
+});
+
+test("An overlap Warpcore can't take whole isn't offered to it", () => {
+  const two = overlap("03-skills/a", "03-skills/b");
+  const second = (item: Partial<OverlapRecord["members"][0]["item"]>): OverlapRecord => ({ ...two, members: [two.members[0], { item: { ...two.members[1].item, ...item } }] });
+  assert.equal(warpcoreSkills(overlap("03-skills/a")), null);
+  assert.equal(warpcoreSkills(overlap(..."abcde".split("").map((c) => `03-skills/${c}`))), null);
+  assert.equal(warpcoreSkills(overlap("03-skills/a", "other/a")), null);
+  assert.equal(warpcoreSkills(overlap("03-skills/a", "03-skills/b c")), null);
+  assert.equal(warpcoreSkills(second({ kind: "knowledge" })), null);
+  assert.equal(warpcoreSkills(second({ source: "superpowers" })), null);
+  assert.equal(warpcoreSkills({ ...two, state: "proposed" }), null);
 });
