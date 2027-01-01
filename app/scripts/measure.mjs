@@ -123,13 +123,16 @@ async function press(browser, i) {
   return browser.evaluate(`(() => { const el = document.querySelector('[data-measure="${i}"]'); if (!el) return false; el.click(); return true; })()`);
 }
 
-/** What the page shows once it stops changing (a layer can load its content late), 1.2 s at most. */
+/**
+ * What the page shows once it has stopped changing for 400 ms, 2.4 s at most. React can hold back a
+ * newly loaded part for 300 ms, so a shorter quiet can read a layer half drawn.
+ */
 async function readStill(browser) {
   let last = await browser.evaluate(READ);
-  for (let i = 0; i < 8; i++) {
-    await sleep(150);
+  for (let i = 0, quiet = 0; i < 12 && quiet < 2; i++) {
+    await sleep(200);
     const next = await browser.evaluate(READ);
-    if (next.text === last.text && next.names.length === last.names.length) return next;
+    quiet = next.text === last.text && next.names.join() === last.names.join() ? quiet + 1 : 0;
     last = next;
   }
   return last;
