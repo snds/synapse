@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { askProject, askText, warpcoreAskUrl } from "./ask.ts";
+import { askProject, askText, warpcoreAskUrl, warpcoreDraftUrl } from "./ask.ts";
 import type { ChatScope } from "./chat.ts";
 
 const skill: ChatScope = { item: "07-projects/26-synapse/skills/figma-use/SKILL.md", label: "this skill", title: "figma-use (skill)", kind: "skill", key: "k" };
@@ -26,4 +26,11 @@ test("Ask opens Warpcore's ask address with the question and the project", () =>
   assert.equal(url.searchParams.get("from"), "Synapse");
   assert.ok(url.searchParams.get("q")?.includes("figma-use (skill)"));
   assert.equal(new URL(warpcoreAskUrl("http://x.y", { scope: whole }, "S")).searchParams.has("project"), false);
+});
+
+test("A draft opens Warpcore's ask address with what to make, its subject and what was seen", () => {
+  const url = new URL(warpcoreDraftUrl("https://warpcore.example.com/", { make: "skill", about: " R&D notes ", seen: "Same 3 steps.\nEach time: Edit a.md." }, "Synapse"));
+  assert.equal(url.origin + url.pathname, "https://warpcore.example.com/ask");
+  assert.deepEqual(Object.fromEntries(url.searchParams), { make: "skill", about: "R&D notes", from: "Synapse", q: "Same 3 steps.\nEach time: Edit a.md." });
+  assert.equal(new URL(warpcoreDraftUrl("http://x.y", { make: "note", about: "a" }, "S")).searchParams.has("q"), false);
 });
