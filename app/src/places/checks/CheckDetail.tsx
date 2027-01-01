@@ -5,7 +5,7 @@
 // The same content stands in Checks' detail column and, from another section, in a peek.
 import { useEffect, useState, type ReactNode } from "react";
 import brand from "@brand/brand.json";
-import { AdaptiveMenuItem, Button, Collapsible, CollapsibleContent, CollapsibleTrigger, DiffBlock, DropdownMenuItem, FieldRow, FieldRowValue, ListRow, SectionHeader, TruncatedText, useAppFrame, type DiffLine } from "@unicron/ui";
+import { AdaptiveMenuItem, Button, Collapsible, CollapsibleContent, CollapsibleTrigger, DiffBlock, DropdownMenuItem, FieldRow, ListRow, SectionHeader, TruncatedText, useAppFrame, type DiffLine } from "@unicron/ui";
 import { AgentFixStatus, useFixProgress, useRemedyContext, useReview } from "@/components/Remedies";
 import { Rich } from "@/components/Rich";
 import { arrive } from "@/lib/arrive";
@@ -34,7 +34,7 @@ const PAGE = 100;
 
 /** How serious it is: the mark and its word, over the title. */
 function SeverityLine({ severity }: { severity: Severity }) {
-  return <span className="inline-flex items-center gap-2"><SeverityMark severity={severity} />{SEVERITY_MARK[severity].word}</span>;
+  return <span className="inline-flex items-center gap-2 align-middle"><SeverityMark severity={severity} />{SEVERITY_MARK[severity].word}</span>;
 }
 
 /** One thing you can do: its name, one line on what happens, and its button. */
@@ -125,7 +125,7 @@ function IssueRow({ row, issue, onPrompt, onDecide }: { row: Row<HealthIssue>; i
         render={<li />}
         size="compact"
         data-item={issue.id}
-        title={<TruncatedText lines={2} className="font-mono">{file ?? issue.check}</TruncatedText>}
+        title={<span className="font-mono"><TruncatedText lines={2}>{file ?? issue.check}</TruncatedText></span>}
         detail={plain(issue.summary)}
         action={action && !frame.phone ? <Button variant="ghost" size="sm" aria-label={`${action.label}: ${file}`} onClick={action.run}>{action.label}</Button> : undefined}
         menu={
@@ -183,7 +183,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   const frame = useAppFrame();
   return (
     <FieldRow size={frame.phone ? "stacked" : "default"} label={label}>
-      <FieldRowValue truncate="wrap">{children}</FieldRowValue>
+      <span className="type-body">{children}</span>
     </FieldRow>
   );
 }
@@ -233,7 +233,7 @@ function AnyCheckDetail({ row, issue, as, onLeft }: {
   const canPrompt = single && first.fix_kind === "edit" && first.count === 1;
   const words = groupLine(g, true);
 
-  // The request, for an agent of your choosing: Synapse starts none for it. It waits in a new
+  // The request, for an agent of your choosing: the app starts none for it. It waits in a new
   // Warpcore chat where Warpcore is on this computer, and can always be copied.
   const ask = { title, why: words, fix: fix && plain(fix), files: paths, more };
   const inWarpcore = warpcore ? requestUrl(warpcore, ask, brand.name) : null;

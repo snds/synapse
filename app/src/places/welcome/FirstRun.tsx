@@ -4,7 +4,7 @@
 // and none has this app's entries; the device remembers the answer (`onboarding.agents`). While
 // first run has one step it shows no folio. "Connect" shows every change first, in one review. An app
 // that isn't signed in gets its own sign-in next (Sean's design decision 4, 2027-01-01): one button,
-// and nothing left undone without a word. Only the sign-in Synapse already has is used, and taking it
+// and nothing left undone without a word. Only the sign-in the app already has is used, and taking it
 // out again is the `signIn` lines here.
 import { useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";

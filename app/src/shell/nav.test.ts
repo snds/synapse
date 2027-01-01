@@ -184,7 +184,7 @@ test("a paused write: who waits, for what, and the way to choose", () => {
   const pause = { session: "cx-1", surface: "codex", control: "advised", path: "src/main.rs", holder: "cc-1", holder_surface: "claude-code", why: "", held_s: null };
   const words = blockWords(needsYou({ pauses: [pause] }).first!);
   assert.equal(words.title, "Paused write · 1");
-  assert.equal(words.body, "Codex can't save src/main.rs. Claude Code has it.");
+  assert.equal(words.body, "Codex can't save main.rs. Claude Code has it.");
   assert.deepEqual(words.action, { label: "Choose", go: { to: "/coordination", search: { view: "collision", session: "cx-1", path: "src/main.rs" } } });
   assert.match(blockWords(needsYou({ pauses: [{ ...pause, held_s: 600 }] }).first!).body, /has it until \d\d:\d\d\.$/);
   assert.equal(needsYou({ pauses: [pause] }, ownAt("/coordination")).first, null);

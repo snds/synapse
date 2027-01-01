@@ -44,8 +44,8 @@ test("a request says what is wrong, where, and to change nothing without approva
 
 test("the Warpcore link always fits what the service opens, with the files that don't fit counted", () => {
   const files = Array.from({ length: 200 }, (_, i) => `08-knowledge/reference/note-${i}.md`);
-  const url = requestUrl("https://warpcore.example.com", { ...ask, files }, "Synapse")!;
+  const url = requestUrl("https://warpcore.example.com", { ...ask, files }, "App")!;
   assert.ok(url.length <= LINK_MAX);
   assert.match(new URL(url).searchParams.get("q")!, /- and \d+ more/);
-  assert.equal(requestUrl("https://warpcore.example.com", { ...ask, why: "x".repeat(3000) }, "Synapse"), null);
+  assert.equal(requestUrl("https://warpcore.example.com", { ...ask, why: "x".repeat(3000) }, "App"), null);
 });

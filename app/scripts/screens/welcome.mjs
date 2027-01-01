@@ -20,6 +20,21 @@ export default [
     ),
     sean: { area: "first-run", screen: "review" },
   },
+  // The app isn't signed in: its sign-in follows Connect by itself (design decision 4).
+  {
+    name: "First run: sign in next",
+    route: "/welcome",
+    sample: "signin:out",
+    open: steps(
+      until(`[...document.querySelectorAll("button")].some((b) => b.textContent.trim().startsWith("Connect "))`),
+      `(() => { const b = [...document.querySelectorAll("button")].find((x) => x.textContent.trim().startsWith("Connect ")); b.click(); return true; })()`,
+      until(`[...document.querySelectorAll("[role=dialog] button")].some((b) => b.textContent.trim() === "Connect" && !b.disabled && b.getAttribute("aria-disabled") !== "true")`),
+      `(() => { const b = [...document.querySelectorAll("[role=dialog] button")].find((x) => x.textContent.trim() === "Connect"); b.click(); return true; })()`,
+      until(`[...document.querySelectorAll("[role=dialog]")].some((d) => d.textContent.includes("Sign in to Claude Code"))`),
+      AT_REST,
+    ),
+    sean: { area: "first-run", screen: "sign-in" },
+  },
   // Starting a workspace (Stage L item L6.6): the welcome (SY-80), the nine starter kits (SY-85),
   // the blank skeleton (SY-86), and the step after a pick. A full window, with no sidebar.
   { name: "Start: welcome", route: "/start", sean: { area: "start", screen: "welcome", drawn: ["desktop"] } },

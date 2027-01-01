@@ -1,7 +1,8 @@
-// A problem handed over as a request (Sean's design decision 2, 2027-01-01). Synapse starts no agent
+// A problem handed over as a request (Sean's design decision 2, 2027-01-01). The app starts no agent
 // for it: the words open a new Warpcore chat, where they wait to be sent, or go on the clipboard for
 // any agent. Plain functions, no React, so `npm test` runs them.
 import { LINK_MAX, warpcoreAskUrl } from "./ask.ts";
+import { counted } from "./remedy.ts";
 
 /** What is asked for: the problem in plain words, the engine's own note on the fix, and where it is. */
 export type HandOver = { title: string; why?: string; fix?: string; files: string[]; more: number };
@@ -10,7 +11,7 @@ export type HandOver = { title: string; why?: string; fix?: string; files: strin
 export function requestText({ title, why, fix, files, more }: HandOver, shown = files.length): string {
   const rest = files.length - Math.min(shown, files.length) + more;
   const list = files.slice(0, shown).map((f) => `- ${f}`);
-  if (rest > 0) list.push(list.length ? `- and ${rest.toLocaleString("en-US")} more` : `- ${rest.toLocaleString("en-US")} files`);
+  if (rest > 0) list.push(list.length ? `- and ${rest.toLocaleString("en-US")} more` : `- ${counted(rest, "file")}`);
   return [
     `Help me fix a problem in my workspace: ${title}.`,
     why,

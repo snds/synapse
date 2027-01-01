@@ -77,7 +77,6 @@ function fiveHundred(issues: SampleIssue[]): SampleIssue[] {
 
 /** Checks' cases (the briefs' Y-07): what the overview answers under each. */
 function checksCase(method: string, answer: unknown, state: string): unknown {
-  if (state === "signin:out" && method === "bridge_signin_apps" && Array.isArray(answer)) return answer.map((a) => (a.signed_in === true ? { ...a, accounts: [], signed_in: false } : a));
   if (method !== "overview" || !answer || typeof answer !== "object") return answer;
   const overview = answer as { issues: SampleIssue[] };
   if (state === "checks:none") return { ...overview, issues: [] };
@@ -166,6 +165,7 @@ export const patch: Patch = (method, params, answer, sampleCase) => reviewCase(m
 
 const workspaceCase: Patch = (method, _params, answer, sampleCase) => {
   const c = caseOf(sampleCase);
+  if (sampleCase === "signin:out" && method === "bridge_signin_apps" && Array.isArray(answer)) return answer.map((a) => (a.signed_in === true ? { ...a, accounts: [], signed_in: false } : a));
   if (sampleCase?.startsWith("checks:")) return checksCase(method, answer, sampleCase);
   if (!c || (c.state !== "loading" && c.state !== "failed")) return answer;
   if (!(c.methods ?? WORKSPACE_READS).includes(method)) return answer;

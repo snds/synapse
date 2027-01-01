@@ -97,11 +97,21 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let d = dir.path();
         let today = day("2027-01-01");
-        set(d, "/a", &ids(&["x:1.md", "x:2.md"]), Some(day("2027-02-01")), today).unwrap();
+        set(
+            d,
+            "/a",
+            &ids(&["x:1.md", "x:2.md"]),
+            Some(day("2027-02-01")),
+            today,
+        )
+        .unwrap();
         assert_eq!(now(d, "/a", today).len(), 2);
         assert!(now(d, "/b", today).is_empty(), "another workspace's own");
         assert_eq!(now(d, "/a", day("2027-01-31")).len(), 2);
-        assert!(now(d, "/a", day("2027-02-01")).is_empty(), "back on its day");
+        assert!(
+            now(d, "/a", day("2027-02-01")).is_empty(),
+            "back on its day"
+        );
         let left = set(d, "/a", &ids(&["x:1.md"]), None, today).unwrap();
         assert_eq!(left.keys().collect::<Vec<_>>(), ["x:2.md"]);
     }

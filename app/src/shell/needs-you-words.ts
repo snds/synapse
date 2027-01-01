@@ -25,6 +25,9 @@ const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 /** A project as a person names it: its folder, from the path of its SESSION-STATE.md. */
 const projectName = (path: string) => path.split("/").filter(Boolean).slice(-2, -1)[0] ?? path;
 
+/** A file as a person names it: no folders. */
+export const fileName = (path: string) => path.split("/").pop() || path;
+
 /** Where a paused write is decided: its collision on Coordination. */
 export const pauseGo = (p: { session: string; path: string }): Go => ({ to: "/coordination", search: { view: "collision", session: p.session, path: p.path } });
 
@@ -42,7 +45,7 @@ export function blockWords(need: Need, service: (id: string) => string = (id) =>
       const end = until(need.pause.held_s);
       return {
         title: `Paused ${plural(need.count, "write", "writes")} · ${count3(need.count)}`,
-        body: `${appName(need.pause.surface)} can't save ${need.pause.path}. ${appName(need.pause.holder_surface)} has it${end ? ` until ${end}` : ""}.`,
+        body: `${appName(need.pause.surface)} can't save ${fileName(need.pause.path)}. ${appName(need.pause.holder_surface)} has it${end ? ` until ${end}` : ""}.`,
         action: { label: "Choose", go: pauseGo(need.pause) },
       };
     }

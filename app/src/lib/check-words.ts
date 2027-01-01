@@ -36,7 +36,7 @@ const WORDS: Record<string, Words> = {
     title: count("A broken marker in your project notes", "broken markers in your notes"),
     line: ({ n, summary }) => {
       const open = n === 1 ? /^Line (\d+): .*(doesn't close|never closes|isn't closed)/.exec(summary) : null;
-      return open ? `Line ${open[1]} opens a fact and never closes it.` : "Synapse can't read the fact it marks.";
+      return open ? `Line ${open[1]} opens a fact and never closes it.` : "The fact it marks can't be read.";
     },
   },
   "facts.view-current": { title: count("A page that is out of date", "pages that are out of date"), line: "The facts it shows have changed since it was made." },
@@ -69,7 +69,7 @@ const WORDS: Record<string, Words> = {
   "sources.disconnected": { title: count("An item from a source you disconnected", "items from sources you disconnected"), line: "It gets no more updates." },
   "sources.licence": { title: count("A source changed its license", "sources changed their licenses"), line: "Check that you can still use what you took from it." },
   "sources.local-drift": { title: count("An adopted item you have changed", "adopted items you have changed"), line: "It no longer matches the version you adopted." },
-  "sources.lock": { title: () => "The sources list can't be read", line: "Synapse can't tell what came from where." },
+  "sources.lock": { title: () => "The sources list can't be read", line: "Nothing says what came from where." },
   "sources.missing": { title: count("An adopted item is missing", "adopted items are missing"), line: "The sources list names it, but the file is gone." },
   "sources.upstream-drift": { title: count("An update from a source", "updates from your sources"), line: "The original has changed since you adopted it." },
   "structure.schema": { title: byFile("A file header with a wrong value", "file headers with wrong values"), line: "It doesn't fit that kind of file." },

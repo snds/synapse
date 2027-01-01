@@ -130,7 +130,7 @@ function RunBadgeFor({ paths, fallback = null }: { paths: string[]; fallback?: R
 }
 
 /**
- * "Fix 3": every row that can be fixed without a choice. One press where one of Synapse and the
+ * "Fix 3": every row that can be fixed without a choice. One press where one of the app and the
  * agent fixes them all; where both do, a menu says who fixes how many, since an agent's run has its
  * cost check first.
  */
@@ -143,7 +143,7 @@ function FixAll({ fixers }: { fixers: Fixers }) {
   const app = fixers.app.length;
   const n = app + agent;
   if (n === 0) return null;
-  const button = <Button variant="secondary" size="sm" loading={draft.isPending}>Fix {count3(n)}</Button>;
+  const button = <Button variant="secondary" loading={draft.isPending}>Fix {count3(n)}</Button>;
   const byApp = () => draft.mutate(fixers.app);
   return (
     <>
@@ -153,7 +153,7 @@ function FixAll({ fixers }: { fixers: Fixers }) {
           <AdaptiveMenuItem icon="bot" count={agent} onSelect={cost.open}>Claude Code fixes</AdaptiveMenuItem>
         </AdaptiveMenu>
       ) : (
-        <Button variant="secondary" size="sm" loading={draft.isPending} onClick={app > 0 ? byApp : cost.open}>Fix {count3(n)}</Button>
+        <Button variant="secondary" loading={draft.isPending} onClick={app > 0 ? byApp : cost.open}>Fix {count3(n)}</Button>
       )}
       {fixers.agent.length > 0 && cost.slot}
     </>
@@ -216,11 +216,11 @@ function CheckRow({ row, selected, onSelect, onReview, until }: {
         leading={<SeverityMark severity={g.worst} />}
         title={<TruncatedText lines={2}>{title}</TruncatedText>}
         detail={until ? `Back on ${dayWords(until)}` : groupLine(g)}
-        badge={<RunBadgeFor paths={paths} />}
+        badge={running ? <RunBadgeFor paths={paths} /> : undefined}
         selected={selected}
         onClick={onSelect}
         // A desktop row ends with its action; on a phone the action is in the swipe and the row's menu, so the title has the width.
-        action={button && !frame.phone ? <Button variant="secondary" size="sm" aria-label={`${button.word}: ${title}`} loading={busy} onClick={run}>{button.word}</Button> : undefined}
+        action={button && !frame.phone ? <Button variant="secondary" aria-label={`${button.word}: ${title}`} loading={busy} onClick={run}>{button.word}</Button> : undefined}
       />
       {act?.kind === "agent" && cost.slot}
     </>
@@ -367,9 +367,11 @@ function ChecksList({ s }: { s: Search }) {
           )}
           {/* The run's progress while it goes, then its one result line (D192). */}
           {show === "failing" && (
-            <AppFrameInset className="empty:hidden">
-              <AgentFixStatus />
-            </AppFrameInset>
+            <div className="has-[>:empty]:hidden">
+              <AppFrameInset>
+                <AgentFixStatus />
+              </AppFrameInset>
+            </div>
           )}
           <ul aria-label={SHOW_WORD[show]} className="flex flex-col">
             {rows.map((row) => (

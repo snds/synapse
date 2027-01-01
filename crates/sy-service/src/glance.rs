@@ -201,21 +201,14 @@ fn failing(shared: &crate::api::Shared) -> (usize, usize, usize) {
 
 /// The issues still on Checks' list: those the person left for later are out until their day. Each
 /// is named as the app names it (`withIds`, app/src/lib/engine.ts).
-fn without_left(
-    issues: Vec<sy_check::Issue>,
-    left: &crate::left::Left,
-) -> Vec<sy_check::Issue> {
+fn without_left(issues: Vec<sy_check::Issue>, left: &crate::left::Left) -> Vec<sy_check::Issue> {
     let mut seen = BTreeMap::<String, usize>::new();
     issues
         .into_iter()
         .filter(|i| {
             let base = format!("{}:{}", i.check, i.nodes.first().map_or("", String::as_str));
             let n = seen.entry(base.clone()).or_default();
-            let id = if *n == 0 {
-                base
-            } else {
-                format!("{base}:{n}")
-            };
+            let id = if *n == 0 { base } else { format!("{base}:{n}") };
             *n += 1;
             !left.contains_key(&id)
         })
