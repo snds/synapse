@@ -546,7 +546,16 @@ pub(crate) fn clip(s: &str) -> String {
 }
 
 fn relative(path: &str, worktree: Option<&str>) -> Option<String> {
-    let p = match worktree {
+    // Windows: git names the worktree `C:/ws`, and an app names the file `C:\ws\a.md`.
+    let slashed = |s: &str| {
+        if cfg!(windows) {
+            s.replace('\\', "/")
+        } else {
+            s.to_owned()
+        }
+    };
+    let (path, worktree) = (&*slashed(path), worktree.map(slashed));
+    let p = match worktree.as_deref() {
         Some(w) => path
             .strip_prefix(w)
             .and_then(|r| r.strip_prefix('/'))

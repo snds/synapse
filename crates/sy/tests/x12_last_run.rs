@@ -10,6 +10,8 @@
 //! A second test does the same for the harness gate's own Stop hook: a failed criterion shows
 //! blocked at its gate, and the gates it never decided show as skipped.
 
+mod common;
+
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -92,7 +94,7 @@ struct World {
 /// Claude Code's session `x12`.
 fn world() -> World {
     let d = tempfile::tempdir().unwrap();
-    let root = d.path().canonicalize().unwrap();
+    let root = common::real(d.path());
     let ws = root.join("ws");
     std::fs::create_dir_all(ws.join("notes")).unwrap();
     std::fs::write(ws.join(FILE), "# Finding\n").unwrap();

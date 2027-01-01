@@ -4,6 +4,8 @@
 //!
 //! Everything goes through the real entry points: Claude Code's hooks and `sy sessions lease`.
 
+mod common;
+
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -82,7 +84,7 @@ struct World {
 /// A workspace repository with two skills and a baton, a worktree for each session.
 fn world() -> World {
     let d = tempfile::tempdir().unwrap();
-    let root = d.path().canonicalize().unwrap();
+    let root = common::real(d.path());
     let seed = root.join("seed");
     ok(&root, &["init", "-q", seed.to_str().unwrap()]);
     write(

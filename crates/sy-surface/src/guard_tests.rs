@@ -54,7 +54,10 @@ fn the_block_goes_after_the_first_line_and_comes_out_exactly() {
         Some(Path::new("/tmp/the store")),
     );
     assert!(
-        store.contains("commit-msg \"$1\" --store '/tmp/the store'"),
+        store.contains(&format!(
+            "commit-msg \"$1\" --store {}",
+            crate::connect::quote("/tmp/the store")
+        )),
         "{store}"
     );
 }
@@ -115,7 +118,7 @@ fn a_later_edit_keeps_its_lines_and_a_managed_folder_is_left_alone() {
     std::fs::write(&pre, &edited).unwrap();
     let r = install::uninstall(&records);
     assert!(
-        r.unblocked.len() == 1 && r.unblocked[0].ends_with("hooks/pre-commit"),
+        r.unblocked.len() == 1 && Path::new(&r.unblocked[0]).ends_with("hooks/pre-commit"),
         "{r:?}"
     );
     assert_eq!(

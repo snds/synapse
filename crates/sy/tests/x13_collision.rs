@@ -6,6 +6,8 @@
 //! Everything goes through the real entry points: the apps' hooks (`sy sessions hook … --surface`),
 //! the lease command, `sy setup git`, and a real `git commit` that runs the guard's hooks.
 
+mod common;
+
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -89,7 +91,7 @@ struct World {
 /// A repository with one skill, a worktree for each app, a hub and the commit guard in place.
 fn world() -> World {
     let d = tempfile::tempdir().unwrap();
-    let root = d.path().canonicalize().unwrap();
+    let root = common::real(d.path());
     let origin = root.join("origin.git");
     ok(&root, &["init", "-q", "--bare", origin.to_str().unwrap()]);
     let seed = root.join("seed");

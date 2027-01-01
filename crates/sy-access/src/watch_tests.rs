@@ -482,8 +482,7 @@ fn a_gateway_entry_gone_from_an_app_is_a_finding() {
         f.summary
     );
     assert!(
-        f.fix
-            .contains(&format!("sy-access register helper {}`", sy.display())),
+        f.fix.contains("sy-access register helper ") && f.fix.contains(&sy.display().to_string()),
         "{}",
         f.fix
     );
