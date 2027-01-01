@@ -66,6 +66,7 @@ nav:
     label: "Personas"
     serves: JOB-01
     parent: NAV-settings
+    forwards_to: NAV-settings # an old address: router.tsx sends it to Settings
     label_source: ASM-0003
   - id: NAV-projects
     route: "/projects"
@@ -114,6 +115,7 @@ nav:
     label: "Welcome"
     serves: JOB-01
     parent: null
+    first_run: true # opens by itself the first time (places/welcome/useFirstRun.ts)
     label_source: ASM-0003
   - id: NAV-start
     route: "/start"
