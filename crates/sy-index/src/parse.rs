@@ -401,7 +401,7 @@ fn field_edges(fm: &Value, node_type: Option<NodeType>) -> Vec<FieldEdge> {
 
 /// `hub: "true"` says the skill is itself a hub; it doesn't name a parent skill. YAML `true` is
 /// already no target, but `metadata` values are text, so the flag arrives as a string.
-fn is_flag(v: &Value) -> bool {
+pub fn is_flag(v: &Value) -> bool {
     v.as_str().is_some_and(|s| {
         let s = s.trim();
         s.eq_ignore_ascii_case("true") || s.eq_ignore_ascii_case("false")

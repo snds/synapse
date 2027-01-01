@@ -87,7 +87,7 @@ The seam is clearly named on both sides:
 
 ## How a request finds a copied skill
 
-A catalog skill has a name and a description, and no `triggers`. A request is matched against the triggers in `03-skills/skills.registry.json`, so without any, nothing finds the skill ([D298](../plan/decisions.md#d298)).
+A catalog skill has a name and a description, and no `triggers`. A request is matched against the triggers in `03-skills/skills.registry.json`, so without any, nothing finds the skill ([D299](../plan/decisions.md#d299)).
 
 - `preview::place` adds each copied skill to the registry, the skills index and the paste pack.
 - The registry gives a skill with no triggers and no hub up to four phrases from its own words. The copy's file isn't touched, so it still matches its pin.

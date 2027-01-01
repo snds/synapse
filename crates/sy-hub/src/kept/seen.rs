@@ -16,8 +16,7 @@ use std::collections::BTreeMap;
 use rusqlite::params;
 use serde::Serialize;
 
-use crate::registry::Store;
-use crate::store::err;
+use super::state::{Store, err};
 
 /// One session that saw a notice.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -40,7 +39,7 @@ pub fn mark(
     if ids.is_empty() {
         return Ok(());
     }
-    let mut conn = store.open()?;
+    let mut conn = store.open_db()?;
     let tx = conn
         .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
         .map_err(err)?;
@@ -61,7 +60,7 @@ pub fn marks(store: &Store) -> Result<BTreeMap<String, Vec<Mark>>, String> {
     if !store.db().exists() {
         return Ok(out);
     }
-    let conn = store.open()?;
+    let conn = store.open_db()?;
     let mut stmt = conn
         .prepare("SELECT notice, session, surface, at FROM notices_seen ORDER BY at, session")
         .map_err(err)?;
@@ -136,7 +135,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let hub = dir.path().join("hub");
         std::fs::create_dir_all(&hub).unwrap();
-        std::fs::write(hub.join(crate::store::DB), "not a database").unwrap();
+        std::fs::write(hub.join(super::super::state::DB), "not a database").unwrap();
         let store = Store::at(&hub);
         assert!(marks(&store).is_err());
         assert!(mark(&store, &["n".to_owned()], "s", None, "2026-11-16T10:00:00Z").is_err());

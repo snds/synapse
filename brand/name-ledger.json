@@ -1,6 +1,6 @@
 {
  "fact": "n-v1jhd2e8.name",
- "updated": "2026-12-31",
+ "updated": "2027-01-01",
  "pinned_paths": [
   "06-context/session-log*.md",
   "06-context/sessions/*",
@@ -47,7 +47,7 @@
    "root": "repo",
    "path": "PROJECT.md",
    "kinds": {
-    "mention": 7
+    "mention": 10
    }
   },
   {
@@ -1222,13 +1222,6 @@
   },
   {
    "root": "repo",
-   "path": "crates/sy-hub/src/asks.rs",
-   "kinds": {
-    "mention": 1
-   }
-  },
-  {
-   "root": "repo",
    "path": "crates/sy-hub/src/contend.rs",
    "kinds": {
     "mention": 3
@@ -1236,9 +1229,46 @@
   },
   {
    "root": "repo",
-   "path": "crates/sy-hub/src/lib.rs",
+   "path": "crates/sy-hub/src/kept/asks.rs",
    "kinds": {
     "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-hub/src/kept/mod.rs",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-hub/src/kept/state.rs",
+   "kinds": {
+    "mention": 3
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-hub/src/kept/tests.rs",
+   "kinds": {
+    "mention": 8,
+    "path": 28
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-hub/src/kept/work.rs",
+   "kinds": {
+    "mention": 2,
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-hub/src/lib.rs",
+   "kinds": {
+    "mention": 2
    }
   },
   {
@@ -1273,15 +1303,7 @@
    "root": "repo",
    "path": "crates/sy-hub/src/store.rs",
    "kinds": {
-    "mention": 2
-   }
-  },
-  {
-   "root": "repo",
-   "path": "crates/sy-hub/src/tests.rs",
-   "kinds": {
-    "mention": 8,
-    "path": 28
+    "mention": 1
    }
   },
   {
@@ -1303,14 +1325,6 @@
    "path": "crates/sy-hub/src/transport.rs",
    "kinds": {
     "mention": 2
-   }
-  },
-  {
-   "root": "repo",
-   "path": "crates/sy-hub/src/work.rs",
-   "kinds": {
-    "mention": 2,
-    "path": 1
    }
   },
   {
@@ -2733,7 +2747,7 @@
     "former_pinned": 6,
     "mention": 2,
     "path": 1,
-    "pinned": 129
+    "pinned": 133
    }
   },
   {
@@ -2917,7 +2931,7 @@
    "root": "repo",
    "path": "docs/stage-l/STAGE-L.md",
    "kinds": {
-    "mention": 12,
+    "mention": 14,
     "path": 1
    }
   },

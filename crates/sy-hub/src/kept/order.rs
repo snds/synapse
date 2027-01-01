@@ -15,8 +15,8 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
-use crate::registry::{Claim, overlaps};
-use crate::work::{WorkItem, WorkList};
+use super::globs::overlaps;
+use super::work::{WorkItem, WorkList};
 
 /// An open ask as the order sees it: from the asks file, or a harness run waiting on a person.
 #[derive(Debug, Clone, Default)]
@@ -39,7 +39,10 @@ pub struct Live {
     pub label: String,
     /// The item it's on.
     pub item: Option<String>,
-    pub claims: Vec<Claim>,
+    /// The work items it claimed, by id.
+    pub items: Vec<String>,
+    /// The path patterns it claimed.
+    pub paths: Vec<String>,
 }
 
 /// Why an ask moved up.
@@ -81,18 +84,12 @@ fn collision(item: &WorkItem, live: &[Live]) -> Option<Before> {
     live.iter().find_map(|s| {
         let why = if s.item.as_deref() == Some(id) {
             Some("is on it".to_owned())
-        } else if s
-            .claims
-            .iter()
-            .any(|c| c.kind == "item" && c.values.iter().any(|v| v == id))
-        {
+        } else if s.items.iter().any(|v| v == id) {
             Some("claimed it".to_owned())
         } else {
             let both: Vec<String> = s
-                .claims
+                .paths
                 .iter()
-                .filter(|c| c.kind == "paths")
-                .flat_map(|c| c.values.iter())
                 .filter(|v| item.paths.iter().any(|p| overlaps(v, p)))
                 .cloned()
                 .collect();
@@ -225,7 +222,7 @@ pub fn working_order(work: &WorkList, asks: &[Pending], live: &[Live]) -> Vec<Or
 }
 
 /// The asks file's open asks, for the order. A `wait` ask holds up work as much as any other.
-pub fn pending(asks: &crate::asks::Asks) -> Vec<Pending> {
+pub fn pending(asks: &super::asks::Asks) -> Vec<Pending> {
     asks.asks
         .iter()
         .filter(|a| a.open())

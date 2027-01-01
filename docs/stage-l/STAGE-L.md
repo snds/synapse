@@ -183,8 +183,9 @@ that an item builds.
 
 Split out of L5 on 2026-11-21 (Sean: "Split out device checks"). Every L5 item is built and its
 other exit tests pass; these two wait only on Sean's devices. L4.4 (needs L5.8) and L6.1 (needs
-L5.2) depended on done items, so L4 and L6 running beside L5 was intended. Coordination moves to
-Warpcore only after these pass ([D277](../plan/decisions.md#d277)).
+L5.2) depended on done items, so L4 and L6 running beside L5 was intended. Coordination no longer
+waits for these: both test parts that are being dropped, and one check of Warpcore's phone app replaces them
+([D298](../plan/decisions.md#d298)).
 
 | # | Item | Where | Depends on | Design | Days |
 |---|---|---|---|---|---|
@@ -231,19 +232,23 @@ plan depends on these ids ([IMPLEMENTATION_PLAN.md](https://github.com/snds/warp
 first: [security-review.md](security-review.md#phase-l8-threats-2026-11-21) LS22–LS29. Every
 screen changed here is designed in Figma before its build item (Sean's rule, 2026-11-16).
 
+Changed 2026-12-31 ([D298](../plan/decisions.md#d298)): Warpcore takes none of the coordination code, so L8.1 only
+separates what Synapse keeps, and X20's "builds and runs on its own" applies to the kept part. L8.8 is dropped with
+Warpcore's lock table.
+
 | # | Item | Where | Depends on | Design | Days |
 |---|---|---|---|---|---|
 | L8.0 | **Phase start:** this table, the exit tests X20–X25, the threat review lines LS22–LS29 | `docs/stage-l/` | — | — | 1 |
-| L8.1 | **Split `sy-hub`** into a coordination crate (registry, leases, scoring, handoffs, event stream, transport, pairing, phone, relay client) and a brain crate (homes, asks, order, work, seen). Cut the two ties: `order.rs` reading live claims, and `handoff.rs` writing the baton directly (X20) | `crates/sy-hub` | L8.0, L5d.1, L5d.2 | — | 8 |
+| L8.1 | **Separate what Synapse keeps in `sy-hub`** (homes, asks and their copies, order, work, seen marks, the record of check runs) from the coordination code that will be removed, with nothing changing on screen (X20) · built 2026-12-31: what's kept is in `src/kept/` and a test stops it using the rest; making it a package of its own goes with the first removal | `crates/sy-hub` | L8.0 | — | 8 |
 | L8.2 | **Brain API v2:** versioned, on the local socket and the remote transport, signed by device keys; `hello` reports the version (X21) | `sy-service` | L8.1 | — | 6 |
 | L8.3 | **Scoped context with line citations:** a request names a project, a set of items or none; the answer cites file and line (X21) | `sy-service`, `sy-route` | L8.2 | — | 4 |
 | L8.4 | **Stable project-home ids** that Warpcore projects can root on | `sy-hub` (brain), `sy-model` | L8.1 | — | 2 |
 | L8.5 | **Proposals over the API:** create, show the diff, apply, undo (X22) | `sy-service`, `sy-write` | L8.2 | — | 3 |
 | L8.6 | **Events with a cursor:** baton changed, proposal applied, notice raised; resume from a cursor (X23) | `sy-service` | L8.2 | — | 3 |
 | L8.7 | **The service runs without the window,** and Warpcore can ask it to unlock; the guard accepts Warpcore's shell as a caller (X24) | `sy-service`, `sy-os` | L8.2 | SY-10 | 3 |
-| L8.8 | **Naming context items for claims:** a stable id per skill, baton, decision and rule that Warpcore's lock table uses (Warpcore D16) | `sy-index`, `sy-service` | L8.2 | — | 2 |
+| L8.8 | Dropped 2026-12-31 (D298). **Naming context items for claims:** a stable id per skill, baton, decision and rule that Warpcore's lock table uses (Warpcore D16) | `sy-index`, `sy-service` | L8.2 | — | 2 |
 | L8.9 | **Project links and per-project memory scope** in the project homes: link types, what crosses, default or project-only memory | `sy-model`, `sy-service` | L8.4 | SY-20 | 4 |
-| L8.10 | **Retire the Coordination and Devices places** once Warpcore's coordinator and phone run (Warpcore T5, T6); the brain screens stay | `app/` | L8.1 | SY-60 to SY-74 | 3 |
+| L8.10 | **Retire the Coordination and Devices places** once Warpcore passes each part's check in [the plan](https://claude.ai/artifact/DWgH5shH32sbsu2ZXrLbi7) (D298); the brain screens stay | `app/` | L8.1 | SY-60 to SY-74 | 3 |
 | L8.11 | **sy-access registration that survives rebuilds,** and a Linear app token next to the personal one, for Warpcore's Linear mirror | `sy-access` | — | — | 3 |
 | L8.12 | **Warpcore's Linear mirror route:** five named calls (`ensure_issue`, `open_session`, `activity`, `plan`, `status`) made by the access process with the app token, only on issues the mirror filed; carried by `sy linear-mirror`, the service's `linear.*` methods and, when turned on, `POST /v1/linear/<call>` ([linear-app-token.md](linear-app-token.md#the-mirror-route-l812)) | `sy-access`, `sy`, `sy-service` | L8.11 | — | 2 |
 | L8.12 | **Testing debt, planned not built:** 05-measurement gains a critical journey, release blockers, and permission and accessibility checks (X25) | `docs/plan/05-measurement.md` | L8.0 | — | 2 |
