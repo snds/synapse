@@ -318,32 +318,9 @@ impl Registry {
     }
 }
 
-pub use crate::store::Store;
-
-pub fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs())
-}
-
-/// The repository a folder is in, as its shared git folder, and the worktree's top and branch.
-pub fn locate(dir: &Path) -> Result<(String, String, Option<String>), String> {
-    let common = git(dir, &["rev-parse", "--git-common-dir"])?;
-    let common = Path::new(common.trim());
-    let common = if common.is_absolute() {
-        common.to_path_buf()
-    } else {
-        dir.join(common)
-    };
-    let common =
-        std::fs::canonicalize(&common).map_err(|e| format!("{}: {e}", common.display()))?;
-    let top = git(dir, &["rev-parse", "--show-toplevel"])?;
-    let branch = git(dir, &["symbolic-ref", "--quiet", "--short", "HEAD"])
-        .ok()
-        .map(|b| b.trim().to_owned())
-        .filter(|b| !b.is_empty());
-    Ok((common.display().to_string(), top.trim().to_owned(), branch))
-}
+pub use crate::kept::git::locate;
+pub use crate::kept::globs::{glob, overlaps};
+pub use crate::kept::state::{Store, now};
 
 /// Who a session is when it starts.
 #[derive(Debug, Clone, Default)]
@@ -606,35 +583,6 @@ pub fn release(store: &Store, id: &str, kind: Option<&str>) -> Result<usize, Str
         }
         Ok(n)
     })
-}
-
-/// Whether two path patterns can name the same file: either matches the other, or one is a folder
-/// prefix of the other.
-pub fn overlaps(a: &str, b: &str) -> bool {
-    glob(a, b) || glob(b, a) || under(a, b) || under(b, a)
-}
-
-fn under(pattern: &str, path: &str) -> bool {
-    let dir = pattern.trim_end_matches("/**").trim_end_matches('/');
-    !dir.contains('*') && path.starts_with(&format!("{dir}/"))
-}
-
-/// `*` matches within one folder, `**` across folders.
-pub fn glob(pattern: &str, path: &str) -> bool {
-    fn go(p: &[u8], s: &[u8]) -> bool {
-        match p {
-            [] => s.is_empty(),
-            [b'*', b'*', rest @ ..] => {
-                let rest = rest.strip_prefix(b"/").unwrap_or(rest);
-                (0..=s.len()).any(|i| go(rest, &s[i..]))
-            }
-            [b'*', rest @ ..] => (0..=s.len())
-                .take_while(|i| !s[..*i].contains(&b'/'))
-                .any(|i| go(rest, &s[i..])),
-            [c, rest @ ..] => s.first() == Some(c) && go(rest, &s[1..]),
-        }
-    }
-    go(pattern.as_bytes(), path.as_bytes())
 }
 
 /// The next free ID with `prefix` in `file`, reserved for `session`. Counts the base's file, every

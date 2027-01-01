@@ -22,9 +22,8 @@ use std::process::Command;
 use rusqlite::{TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 
-use crate::registry::now;
-use crate::run_git;
-use crate::store::{Store, err};
+use super::git::run_git;
+use super::state::{Store, err, now};
 
 /// The ledger's folder, inside the store's.
 pub const LEDGER: &str = "ledger.git";
@@ -71,7 +70,7 @@ pub fn dir(store: &Store) -> PathBuf {
 
 /// Writes every entry not yet in the ledger, in one commit on this device's ref.
 pub fn flush(store: &Store) -> Result<Flushed, String> {
-    let mut conn = store.open()?;
+    let mut conn = store.open_db()?;
     let device: String = conn
         .query_row("SELECT value FROM meta WHERE key = 'device'", [], |r| {
             r.get(0)
@@ -150,7 +149,7 @@ pub fn flush(store: &Store) -> Result<Flushed, String> {
 
 /// How many entries wait to be written.
 pub fn pending(store: &Store) -> Result<usize, String> {
-    let conn = store.open()?;
+    let conn = store.open_db()?;
     conn.query_row("SELECT count(*) FROM events WHERE ledger = 0", [], |r| {
         r.get::<_, i64>(0)
     })
