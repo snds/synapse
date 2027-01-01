@@ -9,8 +9,8 @@ import type { ComponentProps, ReactNode } from "react";
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Icon, toast } from "@unicron/ui";
 import { askText, warpcoreAskUrl } from "@/lib/ask";
 import { scopeFor, type ChatScope } from "@/lib/chat";
-import type { ConnectedApps } from "@/lib/connected-apps";
-import { api, openUrl, overviewQuery } from "@/lib/engine";
+import { api, overviewQuery } from "@/lib/engine";
+import { useOpenWarpcore, useWarpcoreUrl } from "@/shared/DraftInWarpcore";
 
 type Props = {
   /** What it's about. Left out: the item the address shows, or the whole workspace. Null: nothing to ask about. */
@@ -29,9 +29,9 @@ export function AskAbout({ scope, question, children = "Ask about this", variant
   const location = useRouterState({ select: (s) => s.location });
   const here = scopeFor(location.pathname, location.search as Record<string, unknown>);
   const subject = scope === undefined ? here : scope;
-  const apps = useQuery({ queryKey: ["connected_apps"], queryFn: () => api<ConnectedApps>("connected_apps"), staleTime: 60_000 });
   const overview = useQuery(overviewQuery);
-  const url = apps.data?.warpcore.url ?? null;
+  const url = useWarpcoreUrl();
+  const openWarpcore = useOpenWarpcore();
   const why = subject ? undefined : (disabledReason ?? "There's nothing here to ask about.");
 
   const claude = useMutation({
@@ -47,7 +47,7 @@ export function AskAbout({ scope, question, children = "Ask about this", variant
         block={block}
         disabled={!subject}
         disabledReason={why}
-        onClick={() => subject && void openUrl(warpcoreAskUrl(url, { scope: subject, question }, brand.name)).catch((e) => toast.error(errorText(e)))}
+        onClick={() => subject && openWarpcore(warpcoreAskUrl(url, { scope: subject, question }, brand.name))}
       >
         <Icon name="launch" /> {children}
       </Button>

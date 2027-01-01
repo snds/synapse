@@ -17,6 +17,7 @@ import { api, proposalsQuery } from "@/lib/engine";
 import {
   blockLabel, draftTitle, offersSkill, overline, shortHash, sourcesTitle, stateLabel, subtitle, whereOf, type GatherKind,
 } from "@/lib/gather";
+import { DraftInWarpcore } from "@/shared/DraftInWarpcore";
 import { useStartGathering } from "@/shared/gather";
 import { useOpenPeek } from "@/shared/peek/open";
 import { PlaceHead } from "@/shared/PlaceHead";
@@ -61,10 +62,11 @@ function Ask({ topic: first, kind: firstKind }: { topic: string; kind: GatherKin
                 No agent app is connected. <Link to="/agents">Connect one</Link>
               </p>
             )}
-            <div>
+            <div className="flex flex-wrap gap-2">
               <Button type="submit" disabled={!topic.trim() || starting || noAgent}>
                 {starting ? "Gathering…" : "Gather"}
               </Button>
+              <DraftInWarpcore make={kind} about={topic} />
             </div>
           </form>
         </AppFrameInset>

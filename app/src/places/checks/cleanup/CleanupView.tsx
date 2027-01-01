@@ -14,16 +14,19 @@
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
+import brand from "@brand/brand.json";
 import {
-  AppFrameColumn, AppFrameInset, Button, Checkbox, FieldRow, FieldRowAction, FieldRowValue, ListRow, SectionHeader, toast, useAppFrame,
+  AdaptiveMenu, AdaptiveMenuItem, AppFrameColumn, AppFrameInset, Button, Checkbox, FieldRow, FieldRowAction, FieldRowValue, ListRow, SectionHeader, toast, useAppFrame,
 } from "@unicron/ui";
 import type { CleanupFinding } from "@/generated/CleanupFinding";
 import type { CleanupGroup } from "@/generated/CleanupGroup";
+import { warpcoreCombineUrl, warpcoreSkills } from "@/lib/ask";
 import { api } from "@/lib/engine";
 import type { OverlapRecord } from "@/lib/combine";
 import { ListRead } from "@/shared/list-states";
 import { useOpenPeek } from "@/shared/peek/open";
 import { useCombine } from "@/shared/combine";
+import { useOpenWarpcore, useWarpcoreUrl } from "@/shared/DraftInWarpcore";
 import { ChecksHead } from "../ChecksView";
 import { cleanupQuery } from "./queries";
 import {
@@ -60,6 +63,23 @@ function GroupRow({ g, tick, selected, onTick, onOpen }: {
   );
 }
 
+/**
+ * A combine's action. With Warpcore on this computer and skills it can take, it asks where to
+ * combine them (D298); otherwise it drafts here, as always.
+ */
+function CombineAction({ f, label, busy, onHere }: { f: CleanupFinding; label: string; busy: boolean; onHere: () => void }) {
+  const url = useWarpcoreUrl();
+  const open = useOpenWarpcore();
+  const skills = f.remedy.kind === "combine" ? warpcoreSkills(f.remedy.overlap as OverlapRecord) : null;
+  if (!url || !skills) return <FieldRowAction loading={busy} onClick={onHere}>{label}</FieldRowAction>;
+  return (
+    <AdaptiveMenu title={label} align="end" trigger={<FieldRowAction loading={busy}>{label}</FieldRowAction>}>
+      <AdaptiveMenuItem icon="document" onSelect={onHere}>Combine here</AdaptiveMenuItem>
+      <AdaptiveMenuItem icon="launch" onSelect={() => open(warpcoreCombineUrl(url, skills, brand.name))}>Combine in Warpcore</AdaptiveMenuItem>
+    </AdaptiveMenu>
+  );
+}
+
 /** The open group's items: each with Keep (archives) or its own proposal (the rest). */
 function GroupItems({ g, items, busy, onKeep, onAct }: {
   g: CleanupGroup;
@@ -84,7 +104,9 @@ function GroupItems({ g, items, busy, onKeep, onAct }: {
               size={size}
               label={itemName(f)}
               action={
-                act ? (
+                act && f.remedy.kind === "combine" ? (
+                  <CombineAction f={f} label={act} busy={busy === f.id} onHere={() => onAct(f)} />
+                ) : act ? (
                   <FieldRowAction loading={busy === f.id} onClick={() => onAct(f)}>{act}</FieldRowAction>
                 ) : (
                   <FieldRowAction loading={busy === f.id} onClick={() => onKeep(f, !f.kept)}>{f.kept ? "Kept" : "Keep"}</FieldRowAction>
