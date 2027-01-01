@@ -9,8 +9,8 @@ import type { ComponentProps, ReactNode } from "react";
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Icon, toast } from "@unicron/ui";
 import { askText, warpcoreAskUrl } from "@/lib/ask";
 import { scopeFor, type ChatScope } from "@/lib/chat";
-import type { ConnectedApps } from "@/lib/connected-apps";
 import { api, openUrl, overviewQuery } from "@/lib/engine";
+import { useWarpcoreUrl } from "@/shared/DraftInWarpcore";
 
 type Props = {
   /** What it's about. Left out: the item the address shows, or the whole workspace. Null: nothing to ask about. */
@@ -29,9 +29,8 @@ export function AskAbout({ scope, question, children = "Ask about this", variant
   const location = useRouterState({ select: (s) => s.location });
   const here = scopeFor(location.pathname, location.search as Record<string, unknown>);
   const subject = scope === undefined ? here : scope;
-  const apps = useQuery({ queryKey: ["connected_apps"], queryFn: () => api<ConnectedApps>("connected_apps"), staleTime: 60_000 });
   const overview = useQuery(overviewQuery);
-  const url = apps.data?.warpcore.url ?? null;
+  const url = useWarpcoreUrl();
   const why = subject ? undefined : (disabledReason ?? "There's nothing here to ask about.");
 
   const claude = useMutation({

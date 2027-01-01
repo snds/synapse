@@ -18,6 +18,7 @@ import type { MakeSkillOffer } from "@/generated/MakeSkillOffer";
 import type { Gathering } from "@/generated/Gathering";
 import { accountsQuery } from "@/shared/gather";
 import { chatAccount } from "@/lib/chat";
+import { DraftInWarpcore } from "@/shared/DraftInWarpcore";
 import { Gone, ListDetail, NothingChosen, useAddressSelection } from "@/shared/list-detail";
 import { ListRead } from "@/shared/list-states";
 import { ProposalReview, count3 } from "@/shared/review";
@@ -137,18 +138,21 @@ function OfferDetail({ offer }: { offer: MakeSkillOffer }) {
   // Not now: a draft is turned down and these steps aren't offered again; an offer not drafted
   // comes back after three more sessions.
   const later = (
-    <Button
-      variant="secondary"
-      disabled={busy}
-      onClick={() =>
-        void run(
-          () => (drafted ? api("dismiss", { id: offer.proposal }) : api("make_skill_later", { key: offer.key })),
-          drafted ? `${offer.title}: turned down` : `${offer.title}: later`,
-        )
-      }
-    >
-      Not now
-    </Button>
+    <>
+      {!drafted && !offer.gathering && <DraftInWarpcore make="skill" about={offer.topic} seen={`${offer.summary}\n${eachTime(offer.steps)}`} />}
+      <Button
+        variant="secondary"
+        disabled={busy}
+        onClick={() =>
+          void run(
+            () => (drafted ? api("dismiss", { id: offer.proposal }) : api("make_skill_later", { key: offer.key })),
+            drafted ? `${offer.title}: turned down` : `${offer.title}: later`,
+          )
+        }
+      >
+        Not now
+      </Button>
+    </>
   );
   return (
     <AppFrameInset>

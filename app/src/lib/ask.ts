@@ -33,3 +33,13 @@ export function warpcoreAskUrl(base: string, subject: AskSubject, from: string):
   if (project) q.set("project", project);
   return `${base.replace(/\/+$/, "")}/ask?${q.toString()}`;
 }
+
+/** A draft to ask Warpcore for (D298). `seen` is what Synapse noticed that the draft should work from. */
+export type DraftAsk = { make: "note" | "skill"; about: string; seen?: string };
+
+/** The address that opens a new Warpcore chat with the request for a draft waiting in its box. */
+export function warpcoreDraftUrl(base: string, { make, about, seen }: DraftAsk, from: string): string {
+  const q = new URLSearchParams({ make, about: about.trim(), from });
+  if (seen?.trim()) q.set("q", seen.trim());
+  return `${base.replace(/\/+$/, "")}/ask?${q.toString()}`;
+}
