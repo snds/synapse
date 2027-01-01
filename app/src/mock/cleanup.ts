@@ -1,5 +1,5 @@
 // The clean-up scan's sample (Stage L item L6.10, SY-53): eleven items safe to remove in three
-// groups, one held back, a move and a broken link, and two unsure items from the import.
+// groups, one held back, two skills to combine, a move and a broken link, and two unsure items from the import.
 // `cleanup:none` is a scan that found nothing.
 import type { CleanupFinding } from "@/generated/CleanupFinding";
 import type { CleanupScan } from "@/generated/CleanupScan";
@@ -39,6 +39,18 @@ const findings: CleanupFinding[] = [
   f("stale", "cleanup.stale", "08-knowledge/legion/notes.md", "Its status says deprecated", kb(18)),
   f("copy", "cleanup.duplicate", "08-knowledge/design/tokens-copy.md", "Same as 08-knowledge/design/tokens.md", kb(16)),
   f("copy", "cleanup.duplicate", "05-artifacts/brief (1).md", "Same as 05-artifacts/brief.md", kb(15)),
+  f("alike", "cleanup.duplicate", "03-skills/release-notes/SKILL.md", "Does the same job as 03-skills/changelog-writer", kb(13), {
+    safe: false, start_tokens: 0,
+    remedy: {
+      kind: "combine",
+      with: ["03-skills/changelog-writer"],
+      overlap: {
+        id: "ov-release-notes-5e6f7a8b", kind: "duplicate", state: "open", signals: [], found: "2026-11-17T07:02:00",
+        members: ["release-notes", "changelog-writer"].map((name) => ({ item: { source: "workspace", path: `03-skills/${name}`, kind: "skill", name } })),
+        recommendation: { outcome: "combine", reason: "Both write what changed in a release." },
+      },
+    },
+  }),
   f("misplaced", "cleanup.misplaced", "08-knowledge/stray/SKILL.md", "Belongs in 03-skills", kb(3), { safe: false, start_tokens: 0, remedy: { kind: "move", to: "03-skills/stray" } }),
   f("broken-link", "cleanup.broken-link", "08-knowledge/design/colour.md", "[[palette]] could point to 08-knowledge/design/palette", 0, {
     id: "broken-link:08-knowledge/design/colour.md#palette", kind: "link", safe: false, remedy: { kind: "relink", link: "palette", to: "08-knowledge/design/palette" },
@@ -49,6 +61,7 @@ const groups = [
   { key: "orphan", rule: "cleanup.orphan", title: "Items nothing uses", reason: "No links, not loaded in 90 days" },
   { key: "stale", rule: "cleanup.stale", title: "Items past their date", reason: "Expired, replaced or deprecated" },
   { key: "copy", rule: "cleanup.duplicate", title: "Exact copies", reason: "The same file lives elsewhere" },
+  { key: "alike", rule: "cleanup.duplicate", title: "Items that do the same job", reason: "Combine them into one" },
   { key: "misplaced", rule: "cleanup.misplaced", title: "Items in the wrong folder", reason: "The layout map puts them elsewhere" },
   { key: "broken-link", rule: "cleanup.broken-link", title: "Broken links", reason: "The target isn't there" },
 ];
