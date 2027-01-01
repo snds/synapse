@@ -4,7 +4,8 @@
 //! is installed for this person. Its server, on another machine, is paired through the remote
 //! listener instead (`remote_context_listen` set), so that's reported too. From Warpcore's folder
 //! only one file is read: `endpoint.json`, where its desktop app says which address it opens
-//! (tray design G9: Ask hands a question to a new Warpcore chat). A `warpcore_url` in
+//! (tray design G9: Ask hands a question to a new Warpcore chat). With its server only on this
+//! computer that is [`APP_LINK`], which the system hands to the app. A `warpcore_url` in
 //! `settings.json` overrides it, for a Warpcore that's only a server.
 
 use serde::Serialize;
@@ -27,6 +28,10 @@ pub struct Warpcore {
 /// The settings key that names Warpcore's address by hand.
 pub const URL_KEY: &str = "warpcore_url";
 
+/// The address of a Warpcore that runs only on this computer: a link the system hands to its app,
+/// since its server lets in no browser. Only this exact link, and only from `endpoint.json`.
+pub const APP_LINK: &str = "warpcore://open";
+
 /// An address Ask may open: http or https, no spaces or quotes, no trailing slash.
 pub fn clean_url(url: &str) -> Option<String> {
     let url = url.trim().trim_end_matches('/');
@@ -37,10 +42,15 @@ pub fn clean_url(url: &str) -> Option<String> {
     (scheme && clean && url.len() > 8 && url.len() <= 512).then(|| url.to_owned())
 }
 
-/// The address in a Warpcore folder's `endpoint.json` (`{"url": "…"}`), if it holds a clean one.
+/// The address in a Warpcore folder's `endpoint.json` (`{"url": "…"}`), if it holds a clean one or
+/// [`APP_LINK`].
 pub fn endpoint_url(text: &str) -> Option<String> {
     let value: serde_json::Value = serde_json::from_str(text).ok()?;
-    clean_url(value.get("url")?.as_str()?)
+    let url = value.get("url")?.as_str()?;
+    if url == APP_LINK {
+        return Some(url.to_owned());
+    }
+    clean_url(url)
 }
 
 /// Where Warpcore's desktop app keeps its data: Tauri's app-data folder, by identifier.
@@ -148,5 +158,25 @@ mod tests {
         assert_eq!(endpoint_url(r#"{"url":"https://a b"}"#), None);
         assert_eq!(endpoint_url("not json"), None);
         assert_eq!(clean_url("https://x.y/").as_deref(), Some("https://x.y"));
+    }
+
+    #[test]
+    fn warpcores_own_link_is_taken_from_its_file_and_nowhere_else() {
+        assert_eq!(
+            endpoint_url(r#"{"url":"warpcore://open"}"#).as_deref(),
+            Some(APP_LINK)
+        );
+        for no in [
+            "warpcore://",
+            "warpcore://elsewhere",
+            "warpcore://open/settings",
+            "warpcore://open?q=x",
+            "warpcore://opened",
+            "other://open",
+        ] {
+            let text = serde_json::json!({ "url": no }).to_string();
+            assert_eq!(endpoint_url(&text), None, "{no}");
+        }
+        assert_eq!(clean_url(APP_LINK), None);
     }
 }
