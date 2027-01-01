@@ -239,7 +239,7 @@ Warpcore's lock table.
 | # | Item | Where | Depends on | Design | Days |
 |---|---|---|---|---|---|
 | L8.0 | **Phase start:** this table, the exit tests X20–X25, the threat review lines LS22–LS29 | `docs/stage-l/` | — | — | 1 |
-| L8.1 | **Separate what Synapse keeps in `sy-hub`** (homes, asks and their copies, order, work, seen marks, the record of check runs) from the coordination code that will be removed, with nothing changing on screen (X20) | `crates/sy-hub` | L8.0 | — | 8 |
+| L8.1 | **Separate what Synapse keeps in `sy-hub`** (homes, asks and their copies, order, work, seen marks, the record of check runs) from the coordination code that will be removed, with nothing changing on screen (X20) · built 2026-12-31: what's kept is in `src/kept/` and a test stops it using the rest; making it a package of its own goes with the first removal | `crates/sy-hub` | L8.0 | — | 8 |
 | L8.2 | **Brain API v2:** versioned, on the local socket and the remote transport, signed by device keys; `hello` reports the version (X21) | `sy-service` | L8.1 | — | 6 |
 | L8.3 | **Scoped context with line citations:** a request names a project, a set of items or none; the answer cites file and line (X21) | `sy-service`, `sy-route` | L8.2 | — | 4 |
 | L8.4 | **Stable project-home ids** that Warpcore projects can root on | `sy-hub` (brain), `sy-model` | L8.1 | — | 2 |

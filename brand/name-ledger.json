@@ -1222,13 +1222,6 @@
   },
   {
    "root": "repo",
-   "path": "crates/sy-hub/src/asks.rs",
-   "kinds": {
-    "mention": 1
-   }
-  },
-  {
-   "root": "repo",
    "path": "crates/sy-hub/src/contend.rs",
    "kinds": {
     "mention": 3
@@ -1236,9 +1229,46 @@
   },
   {
    "root": "repo",
-   "path": "crates/sy-hub/src/lib.rs",
+   "path": "crates/sy-hub/src/kept/asks.rs",
    "kinds": {
     "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-hub/src/kept/mod.rs",
+   "kinds": {
+    "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-hub/src/kept/state.rs",
+   "kinds": {
+    "mention": 3
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-hub/src/kept/tests.rs",
+   "kinds": {
+    "mention": 8,
+    "path": 28
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-hub/src/kept/work.rs",
+   "kinds": {
+    "mention": 2,
+    "path": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "crates/sy-hub/src/lib.rs",
+   "kinds": {
+    "mention": 2
    }
   },
   {
@@ -1273,15 +1303,7 @@
    "root": "repo",
    "path": "crates/sy-hub/src/store.rs",
    "kinds": {
-    "mention": 2
-   }
-  },
-  {
-   "root": "repo",
-   "path": "crates/sy-hub/src/tests.rs",
-   "kinds": {
-    "mention": 8,
-    "path": 28
+    "mention": 1
    }
   },
   {
@@ -1303,14 +1325,6 @@
    "path": "crates/sy-hub/src/transport.rs",
    "kinds": {
     "mention": 2
-   }
-  },
-  {
-   "root": "repo",
-   "path": "crates/sy-hub/src/work.rs",
-   "kinds": {
-    "mention": 2,
-    "path": 1
    }
   },
   {

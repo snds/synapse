@@ -4,6 +4,8 @@
 //! ([`ledger`]). It is advisory: nothing in project work waits on it, and every check that can't
 //! run lets the work through (D239, security review LS11).
 //!
+//! What Synapse keeps once coordination is removed (D298) is in [`kept`], and uses nothing outside it.
+//!
 //! This top module is still phase W0 (docs/plan/13-session-handler.md §14): where work is happening
 //! in one repository and what would collide, read from git alone. No agent, no hooks, no writes.
 //!
@@ -19,8 +21,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 
@@ -591,94 +592,6 @@ fn and_list(names: &[String]) -> String {
     }
 }
 
-/// Runs git in `dir`, read-only, with a time limit and no prompts.
-pub(crate) fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
-    let mut cmd = Command::new("git");
-    cmd.arg("-C").arg(dir).args(args);
-    run_git(cmd, args.first().copied().unwrap_or("git"), None)
-}
-
-/// Runs a prepared git command with a time limit and no prompts, feeding it `input`. Its output is
-/// read while it runs, so a long answer can't fill the pipe and stall it.
-pub(crate) fn run_git(
-    mut cmd: Command,
-    what: &str,
-    input: Option<&[u8]>,
-) -> Result<String, String> {
-    use std::io::{Read, Write};
-    let mut child = cmd
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .env("GIT_OPTIONAL_LOCKS", "0")
-        .stdin(if input.is_some() {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        })
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("git: {e}"))?;
-    let feed = match (input, child.stdin.take()) {
-        (Some(bytes), Some(mut pipe)) => {
-            let bytes = bytes.to_vec();
-            Some(std::thread::spawn(move || {
-                let _ = pipe.write_all(&bytes);
-            }))
-        }
-        _ => None,
-    };
-    let drain = |pipe: Option<Box<dyn Read + Send>>| {
-        std::thread::spawn(move || {
-            let mut buf = Vec::new();
-            if let Some(mut p) = pipe {
-                let _ = p.read_to_end(&mut buf);
-            }
-            buf
-        })
-    };
-    let out = drain(
-        child
-            .stdout
-            .take()
-            .map(|p| Box::new(p) as Box<dyn Read + Send>),
-    );
-    let err = drain(
-        child
-            .stderr
-            .take()
-            .map(|p| Box::new(p) as Box<dyn Read + Send>),
-    );
-    let limit = Duration::from_secs(20);
-    let start = Instant::now();
-    let status = loop {
-        if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
-            break status;
-        }
-        if start.elapsed() > limit {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(format!(
-                "git {what}: no answer within {} s",
-                limit.as_secs()
-            ));
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    };
-    if let Some(f) = feed {
-        let _ = f.join();
-    }
-    let out = out.join().unwrap_or_default();
-    let err = err.join().unwrap_or_default();
-    if status.success() {
-        Ok(String::from_utf8_lossy(&out).into_owned())
-    } else {
-        Err(format!(
-            "git {what}: {}",
-            String::from_utf8_lossy(&err).trim()
-        ))
-    }
-}
-
 /// The report as text, for a terminal. Every finding has a glyph and words, never color alone.
 pub fn render(r: &SessionReport) -> String {
     let mut s = format!("Work in {} (compared with {})\n\n", r.repo, r.base);
@@ -733,20 +646,17 @@ pub fn render(r: &SessionReport) -> String {
     s
 }
 
-pub mod asks;
 pub mod contend;
-pub mod copies;
 pub mod device_key;
 pub mod family;
 pub mod gitdrop;
 pub mod handoff;
 pub mod home;
+pub mod kept;
 pub mod kit;
 pub mod lease;
-pub mod ledger;
 pub mod links;
 pub mod logwatch;
-pub mod order;
 pub mod pair;
 pub mod phone;
 pub mod registry;
@@ -754,12 +664,13 @@ pub mod removal;
 pub mod roster;
 pub mod score;
 pub mod seal;
-pub mod seen;
 pub mod steady;
 pub mod store;
 pub mod stream;
 pub mod transport;
-pub mod work;
+
+pub(crate) use kept::git::{git, run_git};
+pub use kept::{asks, copies, ledger, order, seen, work};
 
 #[cfg(test)]
 mod tests;

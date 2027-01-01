@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::asks::{self, Answer, Ask, Asks};
+use super::asks::{self, Answer, Ask, Asks};
 
 /// Runs `gh` with these arguments and returns what it printed.
 pub type Gh<'a> = &'a mut dyn FnMut(&[String]) -> Result<String, String>;
@@ -31,7 +31,7 @@ pub type Gh<'a> = &'a mut dyn FnMut(&[String]) -> Result<String, String>;
 /// The real `gh`.
 pub fn gh_cli(args: &[String]) -> Result<String, String> {
     let a: Vec<&str> = args.iter().map(String::as_str).collect();
-    crate::work::gh(&a)
+    super::work::gh(&a)
 }
 
 /// A copy made on GitHub.

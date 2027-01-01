@@ -18,19 +18,19 @@
 //!   `refs="path#anchor | path"` field. A workspace or repo file opens in place at its anchor; a web
 //!   link stays external. [`check_refs`] reports a file that isn't there or an anchor it lacks.
 //! - **Order** (§12.4): an ask sits above the first item it `blocks`; one that blocks nothing open
-//!   goes at the end of its goal (`goal=`), as [`crate::order`] places it.
+//!   goes at the end of its goal (`goal=`), as [`super::order`] places it.
 //! - Inside a quoted value, `&`, `"`, `<` and `>` are written as HTML entities, so an answer can hold
 //!   any words without ending its comment.
 //! - **Copies** (§6, phase A3) are off until the header names a tracker:
 //!   `<!-- sy:asks copies="github:owner/name" logins="sean=snds" -->`. An ask's copy is its `copy=`
-//!   link; [`crate::copies`] makes and reads them.
+//!   link; [`super::copies`] makes and reads them.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use serde::Serialize;
 
-use crate::work::{Problem, WorkList, clean_title, fields, slug, unique, valid_id};
+use super::work::{Problem, WorkList, clean_title, fields, slug, unique, valid_id};
 
 /// The asks file's name, beside the project's baton.
 pub const ASKS: &str = "asks.md";
@@ -566,17 +566,17 @@ pub fn check_refs(asks: &Asks, read: impl Fn(&str) -> Option<String>) -> Vec<Pro
 /// reference against the files it names, beside the asks file, in the workspace or in a checkout.
 pub fn check_all(asks: &Asks, root: &Path, baton: &str) -> Vec<Problem> {
     let mut out = Vec::new();
-    let checklist = crate::work::checklist_path(baton);
+    let checklist = super::work::checklist_path(baton);
     if let Ok(t) = std::fs::read_to_string(root.join(&checklist)) {
-        let work = crate::work::parse(&t, &checklist);
+        let work = super::work::parse(&t, &checklist);
         if !work.items.is_empty() {
             out.extend(check_blocks(asks, &work));
         }
     }
-    let checkouts = crate::home::project_checkouts(root, baton);
+    let checkouts = super::home::project_checkouts(root, baton);
     out.extend(check_refs(asks, |file| {
-        let f = crate::home::find_ref(root, &asks.from, &checkouts, file)?;
-        crate::home::read_found(root, &f)
+        let f = super::home::find_ref(root, &asks.from, &checkouts, file)?;
+        super::home::read_found(root, &f)
     }));
     out
 }

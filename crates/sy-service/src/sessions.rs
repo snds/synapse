@@ -178,6 +178,13 @@ pub fn run_asks(root: &Path, baton: &str) -> Vec<RunAsk> {
 
 /// The sessions still running, and what they hold, for the checklist's collision marks.
 fn live(rows: &[SessionRow]) -> Vec<sy_session::order::Live> {
+    let held = |r: &SessionRow, kind: &str| {
+        r.claims
+            .iter()
+            .filter(|c| c.kind == kind)
+            .flat_map(|c| c.values.clone())
+            .collect()
+    };
     rows.iter()
         .filter(|r| matches!(r.state.as_str(), "active" | "quiet"))
         .map(|r| sy_session::order::Live {
@@ -188,7 +195,8 @@ fn live(rows: &[SessionRow]) -> Vec<sy_session::order::Live> {
                 .clone()
                 .unwrap_or_else(|| r.session.agent.clone()),
             item: r.session.item.clone(),
-            claims: r.claims.clone(),
+            items: held(r, "item"),
+            paths: held(r, "paths"),
         })
         .collect()
 }
