@@ -22,6 +22,7 @@ C0-DIGEST. Write "none found" rather than guess. -->
 - Seven journeys, J1 to J7: first workspace, blank workspace, connect a skills repo, make a harness, a multi-agent day, import a seasoned workspace, keeping it healthy [docs/plan/18b-journeys.md].
 - The people in the journeys are types of user, never real people; the journeys are synthetic [docs/plan/18b-journeys.md].
 - Adopted as JOB-01 to JOB-06; J5 (multi-agent day) is Warpcore's job since D277 [design/model/jobs.yaml].
+- JOB-07 (see and make your own skills) was added on 2027-01-01 from J2 and J7; Sean hasn't confirmed it [design/model/jobs.yaml].
 
 ## Constraints
 

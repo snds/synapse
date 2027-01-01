@@ -175,4 +175,38 @@ export const FLOWS = [
       },
     ],
   },
+  {
+    // Your own skills: read one, then make one.
+    id: "FLOW-05",
+    start: "/",
+    async walk(t) {
+      helpers(t);
+      await t.press("Skills");
+      await t.press("found-color");
+      await t.see("Load chain");
+      t.reach("STEP-05.01");
+      await t.press("New skill", "button");
+      await t.type("Name", "weekly-review");
+      await t.type("What it's for", "Plan the week from open work");
+      await t.press("Create skill", "button");
+      await t.see("Created weekly-review");
+      t.reach("STEP-05.02");
+    },
+    failures: [
+      {
+        step: "STEP-05.02",
+        async walk(t) {
+          helpers(t);
+          await t.press("Skills");
+          await t.press("New skill", "button");
+          await t.press("Create skill", "button");
+          await t.see("Give the skill a name.");
+          // The form is still open: a name is all it takes to go on.
+          await t.type("Name", "weekly-review");
+          await t.press("Create skill", "button");
+          await t.see("Created weekly-review");
+        },
+      },
+    ],
+  },
 ];

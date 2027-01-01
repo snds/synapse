@@ -1,4 +1,4 @@
-# Jobs (P2, G0), one per journey in docs/plan/18b-journeys.md. Each serves an intent item (INT-02).
+# Jobs (P2, G0), drawn from the journeys in docs/plan/18b-journeys.md. Each serves an intent item (INT-02).
 jobs:
   - id: JOB-01
     situation: When I start with agents and have no workspace
@@ -42,3 +42,12 @@ jobs:
     roles: [ROLE-expert]
     cites: [INS-0003]
     serves: [INT-05]
+  # Drafted by an agent on 2027-01-01 (origin: inferred) from J2 steps 3 and 4, J7 step 3, and what
+  # the Skills screen does. Sean hasn't confirmed it.
+  - id: JOB-07
+    situation: When my agents need a skill for something I do
+    motivation: I want to see what I already have, and make my own when nothing fits
+    outcome: so agents load the right skill and I don't make the same one twice
+    roles: [ROLE-practitioner, ROLE-expert]
+    cites: [INS-0004]
+    serves: [INT-02]

@@ -6,7 +6,7 @@ origin: inferred
 experience_purpose: reading
 primary_role: ROLE-practitioner
 jobs:
-  - JOB-02
+  - JOB-07
 tasks:
   - id: TASK-SCR-skills.1
     goal: Find a skill and read what it does
