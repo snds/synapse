@@ -64,7 +64,7 @@ test("the strip's priority: a call, proposals, setup changes, runs, then what ru
   assert.equal(strip({}), null);
 });
 
-test("every strip that waits on you is yellow and has its action; none that runs does", () => {
+test("every strip that waits on you has the needs-you tone and has its action; none that runs does", () => {
   for (const w of [everything, { ...everything, calls: [] }, { setup: [setup] }, { runs: everything.runs }] as Waiting[]) {
     const s: StripWords = strip(w, [fixing])!;
     assert.equal(s.tone, "needs-you");

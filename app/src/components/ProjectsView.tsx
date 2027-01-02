@@ -11,7 +11,7 @@ import { PlaceHead } from "@/shared/PlaceHead";
 import { NewProject } from "@/places/projects/NewProject";
 import brand from "@brand/brand.json";
 import {
-  Badge, Button, buttonVariants, Checkbox, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+  Badge, Button, buttonVariants, Checkbox, Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
   Icon, type IconName, Input, Label, NativeSelect,
   NativeSelectOption, Spinner, Textarea, ToggleGroup, ToggleGroupItem, cn,
 } from "@unicron/ui";
@@ -817,7 +817,7 @@ function WorkspaceDetail({ home, loading, error }: { home?: Home; loading: boole
 function BeforeNote({ before: b, title }: { before: Before; title: string }) {
   const how = b.why === "is on it" ? "That session is working on it now." : b.why === "claimed it" ? "That session claimed it." : `That session ${b.why}, which this item will change too.`;
   return (
-    <p className="flex items-start gap-1.5 rounded-md bg-warning-surface px-2 py-1 text-xs text-warning-text">
+    <p className="flex items-start gap-1.5 rounded-md bg-alert-surface px-2 py-1 text-xs text-alert-text">
       <Icon name="warning--alt" data-icon="inline-start" />
       <span><span className="font-medium">Answer before <span className="font-mono">{b.label}</span> reaches “{title}”.</span> {how}</span>
     </p>
@@ -878,7 +878,7 @@ function Problems({ problems }: { problems: WorkList["problems"] }) {
   return (
     <>
       {problems.map((p) => (
-        <p key={p.what} className={cn("flex items-start gap-1.5 rounded-md px-2 py-1 text-xs", p.level === "error" ? "bg-danger-surface text-danger-text" : p.level === "warning" ? "bg-warning-surface text-warning-text" : "text-muted-foreground")}>
+        <p key={p.what} className={cn("flex items-start gap-1.5 rounded-md px-2 py-1 text-xs", p.level === "error" ? "bg-danger-surface text-danger-text" : p.level === "warning" ? "bg-alert-surface text-alert-text" : "text-muted-foreground")}>
           <Icon name={p.level === "error" ? "warning" : p.level === "warning" ? "warning--alt" : "information"} data-icon="inline-start" />
           <span><span className="font-medium">{p.level === "error" ? "Error: " : p.level === "warning" ? "Warning: " : "Note: "}</span>{p.what}</span>
         </p>
@@ -1410,7 +1410,7 @@ function Sessions({ rows, events }: { rows: SessionRow[]; events: ProjectWork["e
                 </p>
               )}
               {r.paused.map((p) => (
-                <p key={p.path} className="flex items-start gap-1.5 rounded-md bg-warning-surface px-2 py-1 text-xs text-warning-text">
+                <p key={p.path} className="flex items-start gap-1.5 rounded-md bg-alert-surface px-2 py-1 text-xs text-alert-text">
                   <Icon name="pause--outline" data-icon="inline-start" />
                   <span className="min-w-0 break-words"><span className="font-medium">Writes paused on <span className="font-mono">{p.path}</span>.</span> {p.why}</span>
                 </p>
@@ -1473,7 +1473,7 @@ function ActiveWork({ work, loading, error }: { work?: ProjectWork; loading: boo
           <span className="text-muted-foreground"> · {TRACKER_KIND[t.kind] ?? t.kind}</span>
           <span className="block text-xs text-muted-foreground">{t.why}</span>
           {t.unfinished && (
-            <span className="mt-1 flex items-start gap-1.5 rounded-md bg-warning-surface px-2 py-1 text-xs text-warning-text">
+            <span className="mt-1 flex items-start gap-1.5 rounded-md bg-alert-surface px-2 py-1 text-xs text-alert-text">
               <Icon name="warning--alt" data-icon="inline-start" /> {t.unfinished}
             </span>
           )}
@@ -1493,7 +1493,7 @@ function ActiveWork({ work, loading, error }: { work?: ProjectWork; loading: boo
           ) : (
             <ul className="flex flex-col gap-2">
               {r.collisions.map((c) => (
-                <li key={`${c.kind}-${c.id ?? ""}-${c.places.join()}-${c.files.join()}`} className={cn("flex items-start gap-2 rounded-md px-2 py-1.5 text-sm", c.level === "collision" ? "bg-danger-surface text-danger-text" : "bg-warning-surface text-warning-text")}>
+                <li key={`${c.kind}-${c.id ?? ""}-${c.places.join()}-${c.files.join()}`} className={cn("flex items-start gap-2 rounded-md px-2 py-1.5 text-sm", c.level === "collision" ? "bg-danger-surface text-danger-text" : "bg-alert-surface text-alert-text")}>
                   <Icon name={c.level === "collision" ? "warning" : "warning--alt"} />
                   <span className="min-w-0 flex-1">
                     <span className="font-medium">{c.level === "collision" ? "Collision: " : "Warning: "}</span>
@@ -1527,7 +1527,7 @@ function ActiveWork({ work, loading, error }: { work?: ProjectWork; loading: boo
         </section>
       ))}
       <Sessions rows={work.sessions} events={work.events} />
-      {work.unread.map((u) => <p key={u} className="text-xs text-warning-text">Couldn't read {u}</p>)}
+      {work.unread.map((u) => <p key={u} className="text-xs text-alert-text">Couldn't read {u}</p>)}
       <p className="text-xs text-muted-foreground">Places come from git: worktrees on this device and remote branches with a commit in the last 14 days. Sessions are the agents registered through {brand.name}'s hooks or the sy command; only their writes can be paused.</p>
     </div>
   );
@@ -1673,7 +1673,7 @@ function ResumeDialog({ open: isOpen, onOpenChange, project, moments, tickets, f
             Read the prompt, change anything, then start an agent with it. {tickets.length > 0 && `${tickets.length} ${tickets.length === 1 ? "ticket is" : "tickets are"} included.`}
           </DialogDescription>
         </DialogHeader>
-        <div className="flex flex-col gap-4">
+        <DialogBody>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="resume-note">Anything to add</Label>
             <Input id="resume-note" value={note} onChange={(e) => { setNote(e.target.value); setEdited(null); }} placeholder="Such as “start with the failing test”" />
@@ -1702,8 +1702,8 @@ function ResumeDialog({ open: isOpen, onOpenChange, project, moments, tickets, f
               ? "Runs claude --cloud in a terminal window: a Claude Code session in the cloud, on this folder's repository."
               : "Runs claude in a terminal window, in this folder, on this device."}
           </p>
-        </div>
-        <DialogFooter sticky>
+        </DialogBody>
+        <DialogFooter>
           <Button
             variant="outline"
             onClick={() => {

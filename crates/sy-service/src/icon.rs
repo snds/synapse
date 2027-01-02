@@ -16,9 +16,10 @@ pub const SIZE: u32 = 32;
 const MARK: [u8; 3] = [142, 142, 147];
 /// Template images are black with alpha; the system tints them.
 const TEMPLATE: [u8; 3] = [0, 0, 0];
-/// Unicron's status colors for the dot: urgent red, "for you" amber.
+/// Unicron's status colors for the dot: urgent red, "needs you" purple (`needs-you-fill`, the same
+/// on light and dark).
 const URGENT: [u8; 3] = [229, 72, 77];
-const REVIEW: [u8; 3] = [255, 197, 61];
+const REVIEW: [u8; 3] = [142, 78, 198];
 
 /// The dot's color, if this level has one.
 fn dot(level: Level) -> Option<[u8; 3]> {

@@ -56,7 +56,7 @@ export function Reconnect() {
           </p>
         )}
         {attempt?.state === "failed" && (
-          <p role="alert" className="flex items-start gap-1.5 text-sm text-warning-text"><Icon name="warning" /> Not connected: {attempt.reason}</p>
+          <p role="alert" className="flex items-start gap-1.5 text-sm text-alert-text"><Icon name="warning" /> Not connected: {attempt.reason}</p>
         )}
         <DialogFooter>
           <Button variant="ghost" onClick={notNow}>Not now</Button>

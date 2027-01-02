@@ -133,7 +133,7 @@ export function stripMeta(w: Pick<StripWords, "meta" | "more">, time?: string): 
 
 /**
  * What the strip leaves out on the screen it sits on (Synapse 16): what that place lists itself,
- * by the desktop block's own rule (ownAt), so Fixes never shows its own fix again in yellow; the
+ * by the desktop block's own rule (ownAt), so Fixes never shows its own fix again in the needs-you look; the
  * strip shows the next thing, or nothing. An agent's call always shows, unless the Ask first layer
  * that answers it is open.
  */

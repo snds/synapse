@@ -8,34 +8,35 @@ const css = readFileSync(join(import.meta.dirname, "..", "app-extension.css"), "
 /** The file without its comments, so a rule is never found in prose. */
 const rules = css.replace(/\/\*[\s\S]*?\*\//g, "");
 
-test("the app declares only its accent: the five primary slots per ground, as raw colours (Unicron 2)", () => {
+test("the app declares only its accent: the seven primary slots per ground, as raw colours (Unicron 3)", () => {
   const block = /\[data-theme="[a-z]+"\]\s*\{([^}]*)\}/.exec(rules);
   assert.ok(block, "no theme block");
   const slots = [...block[1].matchAll(/--g-theme-(graphite|stone)-([a-z-]+):\s*(#[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?);/g)];
-  assert.equal(slots.length, 10);
+  assert.equal(slots.length, 14);
   for (const ground of ["graphite", "stone"]) {
     assert.deepEqual(
       slots.filter((s) => s[1] === ground).map((s) => s[2]),
-      ["primary-fill", "primary-on-fill", "primary-text", "primary-soft", "primary-display"],
+      ["primary-fill", "primary-fill-hover", "primary-on-fill", "primary-text", "primary-strong", "primary-soft", "primary-display"],
     );
   }
   // Raw colours live in the theme block only.
   assert.equal(rules.replace(block[0], "").match(/#[0-9A-Fa-f]{3,8}\b/g), null);
 });
 
-test("small text takes Unicron's small-text inks; no core role is redefined and nothing is mixed (Synapse 1)", () => {
+test("coloured small text takes Unicron's small-text inks, supporting text its label ink; no core role is redefined and nothing is mixed (Synapse 1)", () => {
   assert.doesNotMatch(css, /TEMPORARY/);
   assert.doesNotMatch(rules, /color-mix\(/);
-  for (const role of ["--text-label", "--primary-text", "--critical-text", "--secondary-live", "--live-text"]) {
+  for (const role of ["--text-label", "--primary-text", "--critical-text", "--secondary-live", "--live-text", "--warning-text", "--needs-you-text"]) {
     assert.doesNotMatch(rules, new RegExp(`(^|[\\s;{])${role}:`), `${role} is the core's`);
   }
   for (const [utility, ink] of [
-    ["text-label", "small-label"], ["muted-foreground", "small-label"], ["primary-text", "small-primary"],
+    ["primary-text", "small-primary"],
     ["critical-text", "small-critical"], ["destructive", "small-critical"], ["secondary-live", "small-live"], ["running-foreground", "small-live"],
   ]) {
     assert.match(rules, new RegExp(`--text-color-${utility}: var\\(--${ink}\\);`), utility);
   }
-  assert.match(rules, /--muted-foreground: var\(--small-label\);/);
+  // small-label is body text since Unicron 3, so nothing here points at it.
+  assert.doesNotMatch(rules, /small-label|--muted-foreground:/);
 });
 
 test("a personal workspace is swatch 09 and an employer one swatch 02", () => {

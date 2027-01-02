@@ -1,5 +1,5 @@
 // The needs-you block on desktop (the briefs' Y-04; cross-app decisions 1 and 2, §2 as amended
-// by Synapse 4): one yellow block at the top of the content, for the first thing that waits, with
+// by Synapse 4): one needs-you block at the top of the content, for the first thing that waits, with
 // `// +n` when things of another kind wait too. An agent's call shows it on every screen; what can
 // wait shows it on the Overview only, and as a count beside its place everywhere. A place that
 // lists that kind itself leaves it out, so nothing is shown twice.

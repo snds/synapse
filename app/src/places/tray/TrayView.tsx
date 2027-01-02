@@ -46,7 +46,7 @@ function Mark({ tone }: { tone: TrayRow["tone"] }) {
   return (
     <span
       aria-hidden
-      className={`size-2 shrink-0 rounded-full ${tone === "urgent" ? "bg-[var(--color-danger-text)]" : tone === "review" ? "bg-[var(--color-caution-text)]" : "bg-muted-foreground"}`}
+      className={`size-2 shrink-0 rounded-full ${tone === "urgent" ? "bg-[var(--color-danger-text)]" : tone === "review" ? "bg-needs-you-fill" : "bg-muted-foreground"}`}
     />
   );
 }
@@ -251,7 +251,7 @@ export function TrayView() {
       {menu && <MoreMenu close={() => setMenu(false)} check={() => void api("run_checks").catch(() => {}).finally(() => void overview.refetch())} paused={m.paused} pause={pause} />}
       <section aria-live="polite" className="flex items-center gap-3 px-4 pb-3 pt-1">
         {m.paused && (
-          <button type="button" aria-label="Resume" onClick={() => pause(false)} className="grid size-10 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground hover:bg-primary/90">
+          <button type="button" aria-label="Resume" onClick={() => pause(false)} className="grid size-10 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground hover:bg-primary-fill-hover">
             <Icon name="play" />
           </button>
         )}

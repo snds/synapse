@@ -1,5 +1,5 @@
 // The desktop's title row (the briefs' Y-01 and Y-04; Unicron 2.0's TitleRow): where you are at its
-// start, what is running now beside it, and at its end the place's own fact. Never yellow: what waits on you is the
+// start, what is running now beside it, and at its end the place's own fact. Never the needs-you look: what waits on you is the
 // needs-you block's (cross-app decisions 1).
 import { useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";

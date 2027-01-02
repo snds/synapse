@@ -2,7 +2,7 @@
 // growth loop's order (to review, on trial, archived), with "make this a skill" leading.
 //
 // - The list follows the loop. Trials count their days, so a proposal never just disappears.
-// - A make-skill offer opens with the one yellow block, then the evidence (the sessions the same
+// - A make-skill offer opens with the one needs-you block, then the evidence (the sessions the same
 //   steps came from) and the draft with its guess, test and window, so it can be judged here.
 // - An offer not drafted yet asks to draft it; drafting runs the agent once, on that press.
 // - Any other proposal opens the one review pattern (SY-04).
@@ -84,7 +84,7 @@ function DraftSide({ offer }: { offer: MakeSkillOffer }) {
   );
 }
 
-/** A make-skill offer: the yellow block, the evidence and the draft (SY-52's selected proposal). */
+/** A make-skill offer: the needs-you block, the evidence and the draft (SY-52's selected proposal). */
 function OfferDetail({ offer }: { offer: MakeSkillOffer }) {
   const queries = useQueryClient();
   const accounts = useQuery(accountsQuery);

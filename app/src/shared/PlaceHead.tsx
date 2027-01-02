@@ -9,7 +9,7 @@
 //                            swipe on it steps through the workspaces; once scrolled, the small
 //                            centred title is the same button
 //
-// On a phone there is no block: what waits is the status strip's (one yellow shape at a time).
+// On a phone there is no block: what waits is the status strip's (one needs-you shape at a time).
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";

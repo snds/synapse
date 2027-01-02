@@ -17,7 +17,7 @@ import brand from "@brand/brand.json";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
-  Badge, Button, Checkbox, CodeBlock, EmptyState, ListRow, NeedsYou, QrCode, SectionHeader, Skeleton, Table, TableBody, TableCell, TableRow, TextField, buttonVariants, cn,
+  Button, Checkbox, CodeBlock, EmptyState, ListRow, NeedsYou, QrCode, SectionHeader, Skeleton, Table, TableBody, TableCell, TableRow, TextField, buttonVariants, cn,
 } from "@unicron/ui";
 import type { AgentApp } from "@/generated/AgentApp";
 import type { Fallback } from "@/generated/Fallback";
@@ -290,7 +290,7 @@ function FileRow({ r, selected, onChoose, onDrop }: { r: PreviewRow; selected: b
         </span>
       </TableCell>
       <TableCell>{fromOf(r)}</TableCell>
-      <TableCell><span className="block w-24"><Badge>{badgeOf(r)}</Badge></span></TableCell>
+      <TableCell><span className="block w-24">{badgeOf(r)}</span></TableCell>
     </TableRow>
   );
 }

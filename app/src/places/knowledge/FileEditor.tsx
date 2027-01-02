@@ -2,7 +2,7 @@
 // 2026-11; Settings' rule editor uses it too, so it has a file of its own.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Badge, Banner, Button, cn, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyState, EmptyTitle, Icon, Skeleton, Spinner, ToggleGroup, ToggleGroupItem } from "@unicron/ui";
+import { Badge, Banner, Button, cn, Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyState, EmptyTitle, Icon, Skeleton, Spinner, ToggleGroup, ToggleGroupItem } from "@unicron/ui";
 import { Editor, type EditorHandle } from "@/components/Editor";
 import { TitleBarDragStrip } from "@/components/TitleBar";
 import { PaneBar } from "@/components/Page";
@@ -312,7 +312,7 @@ export function FileEditor({ path, entries, editor, onAnswer, onSettled, onOpenL
         {readonly ? (
           <Badge variant="outline"><Icon name="locked" data-icon="inline-start" /> Read-only</Badge>
         ) : (
-          <span role="status" aria-live="polite" className={cn("flex items-center gap-1.5 whitespace-nowrap", state === "error" || state === "deleted" ? "text-danger-text" : state === "conflict" || state === "busy" ? "text-warning-text" : "text-muted-foreground")}>
+          <span role="status" aria-live="polite" className={cn("flex items-center gap-1.5 whitespace-nowrap", state === "error" || state === "deleted" ? "text-danger-text" : state === "conflict" || state === "busy" ? "text-alert-text" : "text-muted-foreground")}>
             {state === "saving" && <Spinner />}
             {STATE_WORDS[state]}
             {state === "error" && `: ${error}`}
@@ -397,33 +397,35 @@ function MergeDialog({ open, onOpenChange, chunks, onSave, onTakeTheirs }: {
               : `${conflicts.length === 1 ? "One place was" : `${conflicts.length} places were`} changed on both sides. Choose what to keep in each; everything else is combined. Nothing has been written yet.`}
           </DialogDescription>
         </DialogHeader>
-        <ol className="flex max-h-[55vh] flex-col gap-4 overflow-y-auto">
-          {conflicts.map((c, n) => c.kind === "conflict" && (
-            <li key={n} className="flex flex-col gap-2">
-              <ToggleGroup spacing={0}
-                variant="outline"
-                aria-label={`Place ${n + 1}: what to keep`}
-                value={[choices[n]]}
-                onValueChange={(v: string[]) => {
-                  const pick = (v.find((x) => x !== choices[n]) ?? choices[n]) as Choice;
-                  setChoices((prev) => prev.map((x, i) => (i === n ? pick : x)));
-                }}
-              >
-                <ToggleGroupItem value="mine">Keep mine</ToggleGroupItem>
-                <ToggleGroupItem value="theirs">Keep the disk's</ToggleGroupItem>
-                <ToggleGroupItem value="both">Keep both</ToggleGroupItem>
-              </ToggleGroup>
-              <div className="flex flex-col gap-2">
-                {(["mine", "theirs"] as const).map((side) => (
-                  <div key={side} className={cn("overflow-hidden rounded-md border", choices[n] !== side && choices[n] !== "both" && "opacity-60")}>
-                    <p className="border-b bg-accent px-2 py-1 type-meta font-medium text-muted-foreground">{side === "mine" ? "Yours" : "On disk"}</p>
-                    <pre className="selectable max-h-40 overflow-auto p-2 font-mono text-xs whitespace-pre-wrap">{c[side] || "(removed)"}</pre>
-                  </div>
-                ))}
-              </div>
-            </li>
-          ))}
-        </ol>
+        {conflicts.length > 0 && <DialogBody>
+          <ol className="flex flex-col gap-4">
+            {conflicts.map((c, n) => c.kind === "conflict" && (
+              <li key={n} className="flex flex-col gap-2">
+                <ToggleGroup spacing={0}
+                  variant="outline"
+                  aria-label={`Place ${n + 1}: what to keep`}
+                  value={[choices[n]]}
+                  onValueChange={(v: string[]) => {
+                    const pick = (v.find((x) => x !== choices[n]) ?? choices[n]) as Choice;
+                    setChoices((prev) => prev.map((x, i) => (i === n ? pick : x)));
+                  }}
+                >
+                  <ToggleGroupItem value="mine">Keep mine</ToggleGroupItem>
+                  <ToggleGroupItem value="theirs">Keep the disk's</ToggleGroupItem>
+                  <ToggleGroupItem value="both">Keep both</ToggleGroupItem>
+                </ToggleGroup>
+                <div className="flex flex-col gap-2">
+                  {(["mine", "theirs"] as const).map((side) => (
+                    <div key={side} className={cn("overflow-hidden rounded-md border", choices[n] !== side && choices[n] !== "both" && "opacity-60")}>
+                      <p className="border-b bg-accent px-2 py-1 type-meta font-medium text-muted-foreground">{side === "mine" ? "Yours" : "On disk"}</p>
+                      <pre className="selectable max-h-40 overflow-auto p-2 font-mono text-xs whitespace-pre-wrap">{c[side] || "(removed)"}</pre>
+                    </div>
+                  ))}
+                </div>
+              </li>
+            ))}
+          </ol>
+        </DialogBody>}
         <DialogFooter>
           <Button variant="ghost" onClick={onTakeTheirs}>Discard mine, use the disk's</Button>
           <Button onClick={() => onSave(resolveMerge(chunks, choices))}>Save the merge</Button>

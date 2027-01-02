@@ -18,7 +18,7 @@ import { CatalogView } from "@/places/harnesses/catalog/CatalogView";
 function tone(result: string): string {
   if (result === "pass") return "text-positive-text";
   if (result === "fail") return "text-danger-text";
-  if (result === "blocked" || result === "unknown") return "text-warning-text";
+  if (result === "blocked" || result === "unknown") return "text-alert-text";
   return "text-muted-foreground";
 }
 

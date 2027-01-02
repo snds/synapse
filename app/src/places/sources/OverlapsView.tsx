@@ -1,6 +1,6 @@
 // SY-24, Overlaps (Stage L L2.9; Figma `8:10017`): one cluster at a time. Its copies side by side,
 // ranked by your order and then by evidence, the one agents load today marked. The signals that
-// matched sit below. The one yellow block is the recommendation with the four outcomes as chips.
+// matched sit below. The one needs-you block is the recommendation with the four outcomes as chips.
 // Nothing merges by itself (D233): "Keep first" saves a proposal (a preference list and the others
 // switched off); "Combine" opens the chat scoped to the cluster (L2.8), whose draft becomes one
 // proposal; a copy's own "Switch off" is a proposal too. "Find overlaps" runs the detector again

@@ -1,7 +1,7 @@
 import brand from "@brand/brand.json";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Badge, Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DropdownMenu, DropdownMenuContent,
+  Badge, Button, Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DropdownMenu, DropdownMenuContent,
   DropdownMenuItem, DropdownMenuTrigger, Field, FieldDescription, FieldLabel, Icon, IconButton, Input, NativeSelect, NativeSelectOption, Switch,
 } from "@unicron/ui";
 import { useState } from "react";
@@ -20,8 +20,8 @@ import { counted } from "@/lib/remedy";
 
 const STATE: Record<GitAccount["state"], { label: string; tone: string; icon: "checkmark--outline" | "warning" | "time" }> = {
   connected: { label: "Connected", tone: "text-positive-text", icon: "checkmark--outline" },
-  "signed-out": { label: "Signed out on this device", tone: "text-warning-text", icon: "warning" },
-  expired: { label: "Sign-in expired", tone: "text-warning-text", icon: "time" },
+  "signed-out": { label: "Signed out on this device", tone: "text-alert-text", icon: "warning" },
+  expired: { label: "Sign-in expired", tone: "text-alert-text", icon: "time" },
 };
 
 /**
@@ -49,48 +49,51 @@ function AddAccount({ provider, open, onOpenChange }: { provider: Provider; open
             You'll sign in on {p.label}'s own page, in your browser. {brand.name} keeps what it hands back in the system keychain and never shows it to you or to an agent.
           </DialogDescription>
         </DialogHeader>
-        <form className="flex flex-col gap-4" onSubmit={(e) => {
-          e.preventDefault();
-          if (!valid) return;
-          const account: Partial<GitAccount> = {
-            provider, host: needsHost ? host.trim() : p.host, login: login.trim(), class: cls,
-            owners: owners.split(/[,\s]+/).filter(Boolean),
-          };
-          add.mutate({ account }, { onSuccess: (r) => { if (r) { toast.success(`${account.login} on ${account.host} connected`); onOpenChange(false); } } });
-        }}>
-          {provider !== "other" && (
-            <label className="flex items-center gap-3 text-sm">
-              <Switch checked={enterprise} onCheckedChange={(on: boolean) => { setEnterprise(on); setHost(on ? "" : p.host); }} />
-              My company runs its own {p.label}
-            </label>
-          )}
-          {needsHost && (
+        {/* The form sits in the body and the footer beside it, so the actions stay put when the form scrolls. */}
+        <DialogBody>
+          <form id="add-account" className="flex flex-col gap-4" onSubmit={(e) => {
+            e.preventDefault();
+            if (!valid) return;
+            const account: Partial<GitAccount> = {
+              provider, host: needsHost ? host.trim() : p.host, login: login.trim(), class: cls,
+              owners: owners.split(/[,\s]+/).filter(Boolean),
+            };
+            add.mutate({ account }, { onSuccess: (r) => { if (r) { toast.success(`${account.login} on ${account.host} connected`); onOpenChange(false); } } });
+          }}>
+            {provider !== "other" && (
+              <label className="flex items-center gap-3 text-sm">
+                <Switch checked={enterprise} onCheckedChange={(on: boolean) => { setEnterprise(on); setHost(on ? "" : p.host); }} />
+                My company runs its own {p.label}
+              </label>
+            )}
+            {needsHost && (
+              <Field>
+                <FieldLabel htmlFor="acct-host">Server address</FieldLabel>
+                <Input id="acct-host" value={host} placeholder={provider === "other" ? "git.example.com" : `${p.label.toLowerCase()}.yourcompany.com`} onChange={(e) => setHost(e.target.value)} />
+              </Field>
+            )}
             <Field>
-              <FieldLabel htmlFor="acct-host">Server address</FieldLabel>
-              <Input id="acct-host" value={host} placeholder={provider === "other" ? "git.example.com" : `${p.label.toLowerCase()}.yourcompany.com`} onChange={(e) => setHost(e.target.value)} />
+              <FieldLabel htmlFor="acct-login">Username</FieldLabel>
+              <Input id="acct-login" value={login} autoFocus onChange={(e) => setLogin(e.target.value)} />
+              <FieldDescription>So {brand.name} can tell your accounts apart before you sign in.</FieldDescription>
             </Field>
-          )}
-          <Field>
-            <FieldLabel htmlFor="acct-login">Username</FieldLabel>
-            <Input id="acct-login" value={login} autoFocus onChange={(e) => setLogin(e.target.value)} />
-            <FieldDescription>So {brand.name} can tell your accounts apart before you sign in.</FieldDescription>
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="acct-class">Used in</FieldLabel>
-            <NativeSelect id="acct-class" value={cls} onChange={(e) => setCls(e.target.value)}>
-              {CLASSES.map((c) => <NativeSelectOption key={c} value={c}>{classLabel(c)} workspaces</NativeSelectOption>)}
-            </NativeSelect>
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="acct-owners">Organizations and users it reaches</FieldLabel>
-            <Input id="acct-owners" value={owners} placeholder="acme-corp, acme-labs" onChange={(e) => setOwners(e.target.value)} />
-            <FieldDescription>Repos under these owners use this account. Leave empty to fill in after you sign in.</FieldDescription>
-          </Field>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit" disabled={!valid || add.isPending}><Icon name="launch" /> Sign in with {p.label}</Button>
-          </DialogFooter>
-        </form>
+            <Field>
+              <FieldLabel htmlFor="acct-class">Used in</FieldLabel>
+              <NativeSelect id="acct-class" value={cls} onChange={(e) => setCls(e.target.value)}>
+                {CLASSES.map((c) => <NativeSelectOption key={c} value={c}>{classLabel(c)} workspaces</NativeSelectOption>)}
+              </NativeSelect>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="acct-owners">Organizations and users it reaches</FieldLabel>
+              <Input id="acct-owners" value={owners} placeholder="acme-corp, acme-labs" onChange={(e) => setOwners(e.target.value)} />
+              <FieldDescription>Repos under these owners use this account. Leave empty to fill in after you sign in.</FieldDescription>
+            </Field>
+          </form>
+        </DialogBody>
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button type="submit" form="add-account" disabled={!valid || add.isPending}><Icon name="launch" /> Sign in with {p.label}</Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

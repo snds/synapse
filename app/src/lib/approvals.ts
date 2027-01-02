@@ -134,7 +134,7 @@ export function onOpenApprovals(handler: () => void): () => void {
 
 /**
  * Whether the Ask first layer is open. While it is, the layer itself shows the calls, so the
- * needs-you block and the phone's strip leave them out: one yellow shape for one thing (Y-04).
+ * needs-you block and the phone's strip leave them out: one needs-you shape for one thing (Y-04).
  */
 let layerOpen = false;
 const layerListeners = new Set<() => void>();
