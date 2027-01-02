@@ -202,7 +202,7 @@ function Upkeep({ data }: { data?: OverviewData }) {
         <ul className="rule-box flex flex-col overflow-hidden rounded-xl bg-surface-raised py-2">
           {levels.map((s) => (
             <li key={s}>
-              <Link to="/health" search={{ severity: s }} aria-label={`${SEVERITY_MARK[s].word}: ${counts[s]}`} className="type-ui grid min-h-11 grid-cols-[--spacing(28)_minmax(0,1fr)] items-center gap-3 px-4 text-text-body no-underline hover:bg-surface-hover md:min-h-9">
+              <Link to="/health" search={{ severity: s }} className="type-ui grid min-h-11 grid-cols-[--spacing(28)_minmax(0,1fr)] items-center gap-3 px-4 text-text-body no-underline hover:bg-surface-hover md:min-h-9">
                 <span className="flex items-center gap-3">
                   <span className={SEVERITY_MARK[s].critical ? "inline-flex text-critical-text" : "inline-flex"}><Icon name={SEVERITY_MARK[s].icon} /></span>
                   {SEVERITY_MARK[s].word}
