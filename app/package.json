@@ -15,6 +15,7 @@
     "a11y": "node scripts/a11y.mjs",
     "contrast": "unicron-contrast src/app-extension.css --exceptions src/contrast-exceptions.json",
     "shots": "node scripts/shots.mjs",
+    "lint:tokens": "node scripts/lint-tokens.mjs",
     "measure": "node scripts/measure.mjs"
   },
   "dependencies": {
