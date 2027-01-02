@@ -20,8 +20,8 @@ import { counted } from "@/lib/remedy";
 
 const STATE: Record<GitAccount["state"], { label: string; tone: string; icon: "checkmark--outline" | "warning" | "time" }> = {
   connected: { label: "Connected", tone: "text-positive-text", icon: "checkmark--outline" },
-  "signed-out": { label: "Signed out on this device", tone: "text-alert-text", icon: "warning" },
-  expired: { label: "Sign-in expired", tone: "text-alert-text", icon: "time" },
+  "signed-out": { label: "Signed out on this device", tone: "text-message-warning-ink", icon: "warning" },
+  expired: { label: "Sign-in expired", tone: "text-message-warning-ink", icon: "time" },
 };
 
 /**

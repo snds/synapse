@@ -312,7 +312,7 @@ export function FileEditor({ path, entries, editor, onAnswer, onSettled, onOpenL
         {readonly ? (
           <Badge variant="outline"><Icon name="locked" data-icon="inline-start" /> Read-only</Badge>
         ) : (
-          <span role="status" aria-live="polite" className={cn("flex items-center gap-1.5 whitespace-nowrap", state === "error" || state === "deleted" ? "text-danger-text" : state === "conflict" || state === "busy" ? "text-alert-text" : "text-muted-foreground")}>
+          <span role="status" aria-live="polite" className={cn("flex items-center gap-1.5 whitespace-nowrap", state === "error" || state === "deleted" ? "text-danger-text" : state === "conflict" || state === "busy" ? "text-message-warning-ink" : "text-muted-foreground")}>
             {state === "saving" && <Spinner />}
             {STATE_WORDS[state]}
             {state === "error" && `: ${error}`}

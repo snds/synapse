@@ -55,15 +55,9 @@
   --class-personal: var(--swatch-09);
   --class-employer: var(--swatch-02);
 
-  /* ---- Status roles: Health's severities below critical, the project health labels, passed and
-     neutral. Each is a soft surface with the ink made for it, from Unicron 3's message roles.
-     Unicron has no orange message, so High takes the orange palette's own two steps, 3 for a soft
-     surface and 12 for small text. It is "alert", not "warning": Unicron owns --warning-text since
-     3.0, and this file loads after Unicron, so that name here would recolour its components. ---- */
-  --alert-surface: var(--orange-3);
-  --alert-text: var(--orange-12);
-  --caution-surface: var(--message-warning);
-  --caution-text: var(--message-warning-ink);
+  /* ---- Status roles: low severity, passed and neutral. Each is a soft surface with the ink made
+     for it, from Unicron 3's message roles. Critical, high, medium and every warning use Unicron's
+     own classes directly (D302). ---- */
   --info-surface: var(--message-info);
   --info-text: var(--message-info-ink);
   /* Passed, connected, signed. Not "success": Unicron owns --success-surface. */
@@ -90,10 +84,6 @@
   --text-color-running-foreground: var(--small-live);
   --color-danger-surface: var(--danger-surface);
   --color-danger-text: var(--danger-text);
-  --color-alert-surface: var(--alert-surface);
-  --color-alert-text: var(--alert-text);
-  --color-caution-surface: var(--caution-surface);
-  --color-caution-text: var(--caution-text);
   --color-info-surface: var(--info-surface);
   --color-info-text: var(--info-text);
   --color-positive-surface: var(--positive-surface);

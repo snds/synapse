@@ -2,8 +2,7 @@
    files) and the primitives' classes. Icons are Carbon, drawn inline, so no icon font loads. Then
    this app's own roles, after the core. */
 @import "@unicron/ui/styles";
-/* Two of Unicron's palettes, for Synapse's own status roles (app-extension.css). */
-@import "@unicron/tokens/palettes/orange.css";
+/* Unicron's gray palette, for Synapse's neutral status role (app-extension.css). */
 @import "@unicron/tokens/palettes/gray.css";
 @import "./app-extension.css";
 

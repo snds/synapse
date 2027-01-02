@@ -817,7 +817,7 @@ function WorkspaceDetail({ home, loading, error }: { home?: Home; loading: boole
 function BeforeNote({ before: b, title }: { before: Before; title: string }) {
   const how = b.why === "is on it" ? "That session is working on it now." : b.why === "claimed it" ? "That session claimed it." : `That session ${b.why}, which this item will change too.`;
   return (
-    <p className="flex items-start gap-1.5 rounded-md bg-alert-surface px-2 py-1 text-xs text-alert-text">
+    <p className="flex items-start gap-1.5 rounded-md bg-message-warning px-2 py-1 text-xs text-message-warning-ink">
       <Icon name="warning--alt" data-icon="inline-start" />
       <span><span className="font-medium">Answer before <span className="font-mono">{b.label}</span> reaches “{title}”.</span> {how}</span>
     </p>
@@ -878,7 +878,7 @@ function Problems({ problems }: { problems: WorkList["problems"] }) {
   return (
     <>
       {problems.map((p) => (
-        <p key={p.what} className={cn("flex items-start gap-1.5 rounded-md px-2 py-1 text-xs", p.level === "error" ? "bg-danger-surface text-danger-text" : p.level === "warning" ? "bg-alert-surface text-alert-text" : "text-muted-foreground")}>
+        <p key={p.what} className={cn("flex items-start gap-1.5 rounded-md px-2 py-1 text-xs", p.level === "error" ? "bg-danger-surface text-danger-text" : p.level === "warning" ? "bg-message-warning text-message-warning-ink" : "text-muted-foreground")}>
           <Icon name={p.level === "error" ? "warning" : p.level === "warning" ? "warning--alt" : "information"} data-icon="inline-start" />
           <span><span className="font-medium">{p.level === "error" ? "Error: " : p.level === "warning" ? "Warning: " : "Note: "}</span>{p.what}</span>
         </p>
@@ -1410,7 +1410,7 @@ function Sessions({ rows, events }: { rows: SessionRow[]; events: ProjectWork["e
                 </p>
               )}
               {r.paused.map((p) => (
-                <p key={p.path} className="flex items-start gap-1.5 rounded-md bg-alert-surface px-2 py-1 text-xs text-alert-text">
+                <p key={p.path} className="flex items-start gap-1.5 rounded-md bg-message-warning px-2 py-1 text-xs text-message-warning-ink">
                   <Icon name="pause--outline" data-icon="inline-start" />
                   <span className="min-w-0 break-words"><span className="font-medium">Writes paused on <span className="font-mono">{p.path}</span>.</span> {p.why}</span>
                 </p>
@@ -1473,7 +1473,7 @@ function ActiveWork({ work, loading, error }: { work?: ProjectWork; loading: boo
           <span className="text-muted-foreground"> · {TRACKER_KIND[t.kind] ?? t.kind}</span>
           <span className="block text-xs text-muted-foreground">{t.why}</span>
           {t.unfinished && (
-            <span className="mt-1 flex items-start gap-1.5 rounded-md bg-alert-surface px-2 py-1 text-xs text-alert-text">
+            <span className="mt-1 flex items-start gap-1.5 rounded-md bg-message-warning px-2 py-1 text-xs text-message-warning-ink">
               <Icon name="warning--alt" data-icon="inline-start" /> {t.unfinished}
             </span>
           )}
@@ -1493,7 +1493,7 @@ function ActiveWork({ work, loading, error }: { work?: ProjectWork; loading: boo
           ) : (
             <ul className="flex flex-col gap-2">
               {r.collisions.map((c) => (
-                <li key={`${c.kind}-${c.id ?? ""}-${c.places.join()}-${c.files.join()}`} className={cn("flex items-start gap-2 rounded-md px-2 py-1.5 text-sm", c.level === "collision" ? "bg-danger-surface text-danger-text" : "bg-alert-surface text-alert-text")}>
+                <li key={`${c.kind}-${c.id ?? ""}-${c.places.join()}-${c.files.join()}`} className={cn("flex items-start gap-2 rounded-md px-2 py-1.5 text-sm", c.level === "collision" ? "bg-danger-surface text-danger-text" : "bg-message-warning text-message-warning-ink")}>
                   <Icon name={c.level === "collision" ? "warning" : "warning--alt"} />
                   <span className="min-w-0 flex-1">
                     <span className="font-medium">{c.level === "collision" ? "Collision: " : "Warning: "}</span>
@@ -1527,7 +1527,7 @@ function ActiveWork({ work, loading, error }: { work?: ProjectWork; loading: boo
         </section>
       ))}
       <Sessions rows={work.sessions} events={work.events} />
-      {work.unread.map((u) => <p key={u} className="text-xs text-alert-text">Couldn't read {u}</p>)}
+      {work.unread.map((u) => <p key={u} className="text-xs text-message-warning-ink">Couldn't read {u}</p>)}
       <p className="text-xs text-muted-foreground">Places come from git: worktrees on this device and remote branches with a commit in the last 14 days. Sessions are the agents registered through {brand.name}'s hooks or the sy command; only their writes can be paused.</p>
     </div>
   );
