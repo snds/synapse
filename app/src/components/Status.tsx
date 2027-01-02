@@ -2,11 +2,11 @@ import { Icon, type IconName, Spinner, cn } from "@unicron/ui";
 import type { Health, Severity } from "@/mock/data";
 
 // Status always carries a word and an icon, never color alone (D84). Colors come from
-// Emphasis Engine's status roles (D82): a level-2 surface with level-4 text.
+// Unicron's roles (D302): critical is the one solid fill, and the rest are a soft surface with its ink.
 const SEVERITY: Record<Severity, { label: string; icon: IconName; tone: string }> = {
-  critical: { label: "Critical", icon: "warning--hex", tone: "bg-danger-surface text-danger-text" },
-  high: { label: "High", icon: "warning--alt", tone: "bg-alert-surface text-alert-text" },
-  medium: { label: "Medium", icon: "warning", tone: "bg-caution-surface text-caution-text" },
+  critical: { label: "Critical", icon: "warning--hex", tone: "bg-severity-urgent-fill text-severity-urgent-on-fill" },
+  high: { label: "High", icon: "warning--alt", tone: "bg-message-critical text-message-critical-ink" },
+  medium: { label: "Medium", icon: "warning", tone: "bg-message-warning text-message-warning-ink" },
   low: { label: "Low", icon: "information", tone: "bg-info-surface text-info-text" },
   info: { label: "Info", icon: "text--long-paragraph", tone: "bg-neutral-surface text-neutral-text" },
 };
@@ -50,7 +50,7 @@ export function SeverityBadge({ severity, count, className }: { severity: Severi
 
 const HEALTH: Record<Health, { label: string; icon: IconName; tone: string }> = {
   ok: { label: "Healthy", icon: "checkmark--outline", tone: "text-positive-text" },
-  warning: { label: "Needs a look", icon: "warning--alt", tone: "text-alert-text" },
+  warning: { label: "Needs a look", icon: "warning--alt", tone: "text-message-warning-ink" },
   critical: { label: "Critical", icon: "warning--hex", tone: "text-danger-text" },
 };
 

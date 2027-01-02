@@ -29,7 +29,7 @@ function Row({ r }: { r: IntegrationRow }) {
         <ItemDescription>
           {rowWhat(r)} · as {r.identity}{r.account ? ` (${r.account})` : ""}
         </ItemDescription>
-        {r.status_detail && <p className="type-support text-alert-text">{r.status_detail}</p>}
+        {r.status_detail && <p className="type-support text-message-warning-ink">{r.status_detail}</p>}
         {r.tool_policy.length > 0 && <p className="type-meta text-muted-foreground">{r.tool_policy.join(" · ")}</p>}
         {r.kind === "mcp" && (
           <p className="type-meta text-muted-foreground">
@@ -65,11 +65,11 @@ function Review({ change, plan, onDone, onCancel }: { change: Change; plan: Exte
           ) : (
             <p className="type-support text-muted-foreground">Nothing to change.</p>
           )}
-          {(plan.warnings ?? []).map((w) => <p key={w} className="type-support text-alert-text">{w}</p>)}
+          {(plan.warnings ?? []).map((w) => <p key={w} className="type-support text-message-warning-ink">{w}</p>)}
           <p className="type-meta text-muted-foreground">Apply makes exactly these changes, with this pin. If anything changed since this review, it's refused and you review again.</p>
         </>
       ) : (
-        <p className="type-support text-alert-text">Refused: {plan.error ?? "the manager said no"}</p>
+        <p className="type-support text-message-warning-ink">Refused: {plan.error ?? "the manager said no"}</p>
       )}
       <div className="flex gap-2">
         <Button variant="outline" onClick={onCancel}>Cancel</Button>
@@ -114,7 +114,7 @@ function AddForm({ onPlan }: { onPlan: (c: Change) => void }) {
           <Input id="ext-purpose" value={purpose} onChange={(e) => setPurpose(e.target.value)} />
         </Field>
       </div>
-      {problem && <p className="type-support text-alert-text">{problem}</p>}
+      {problem && <p className="type-support text-message-warning-ink">{problem}</p>}
       <div>
         <Button variant="outline" disabled={!id || !what || !!problem} onClick={() => onPlan(change)}>
           <Icon name="view" /> Review the change…
@@ -184,7 +184,7 @@ function Externals({ data }: { data: Integrations["externals"] }) {
   const list = externalsOf(data);
   return (
     <div className="flex flex-col gap-3">
-      {data.list?.error && <p className="type-support text-alert-text">The manager said: {data.list.error}</p>}
+      {data.list?.error && <p className="type-support text-message-warning-ink">The manager said: {data.list.error}</p>}
       {list.length === 0 ? (
         <p className="type-support text-muted-foreground">No externals yet.</p>
       ) : (

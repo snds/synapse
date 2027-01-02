@@ -76,14 +76,14 @@ export const TONE_BAND: Record<Tone, string> = {
   brand: "bg-brand-surface",
   success: "bg-positive-surface",
   info: "bg-info-surface",
-  warning: "bg-alert-surface",
+  warning: "bg-message-warning",
   muted: "bg-accent",
 };
 export const TONE_INK: Record<Tone, string> = {
   brand: "text-brand-text",
   success: "text-positive-text",
   info: "text-info-text",
-  warning: "text-alert-text",
+  warning: "text-message-warning-ink",
   muted: "text-muted-foreground",
 };
 
@@ -110,7 +110,7 @@ export function FixMark({ paths }: { paths: string[] }) {
   const states = paths.map((p) => finished.get(p)).filter(Boolean);
   if (states.length === 0) return null;
   if (states.every((s) => s === "drafted")) return <span className="flex text-positive-text" title="Fixed"><Icon name="checkmark--outline" /><span className="sr-only">Fixed</span></span>;
-  return <span className="flex text-alert-text" title="Needs a look"><Icon name="warning" /><span className="sr-only">Needs a look</span></span>;
+  return <span className="flex text-message-warning-ink" title="Needs a look"><Icon name="warning" /><span className="sr-only">Needs a look</span></span>;
 }
 
 /** A bulk fix, or one kind drafted for review: the rule is `isBulk` in lib/remedy.ts, where its test is. */
