@@ -28,6 +28,7 @@
 //   review:changed      Approve is refused because a file changed since the draft; nothing is written
 //   review:long         the harness change touches seven files, the first 130 lines long
 //   fixes:applied       the sample's waiting fix was approved earlier: it is applied, with Undo
+//   waits:none          nothing fails, and nothing waits on you: the Overview at rest
 //   fixes:none          no fix waits or ever did (the harness change still waits under Harnesses)
 //
 // With or without a case, Approve, Reject and Undo change the sample's proposals for the page's
@@ -166,6 +167,13 @@ export const patch: Patch = (method, params, answer, sampleCase) => reviewCase(m
 const workspaceCase: Patch = (method, _params, answer, sampleCase) => {
   const c = caseOf(sampleCase);
   if (sampleCase === "signin:out" && method === "bridge_signin_apps" && Array.isArray(answer)) return answer.map((a) => (a.signed_in === true ? { ...a, accounts: [], signed_in: false } : a));
+  if (sampleCase === "waits:none" && answer && typeof answer === "object") {
+    if (method === "overview") return { ...answer, issues: [] };
+    if (method === "proposals") return [];
+    if (method === "setup") return { ...answer, requests: [] };
+    if (method === "harnesses") return { ...answer, runs: [], proposals: [] };
+    if (method === "coord_sessions") return { ...answer, paused: [] };
+  }
   if (sampleCase?.startsWith("checks:")) return checksCase(method, answer, sampleCase);
   if (!c || (c.state !== "loading" && c.state !== "failed")) return answer;
   if (!(c.methods ?? WORKSPACE_READS).includes(method)) return answer;

@@ -77,7 +77,7 @@ export type Waiting = {
  * Waiting chip, Harnesses' Proposed section, Upkeep's details, one run's own detail, and the Ask
  * first layer while it is open.
  */
-export type Own = { calls?: boolean; pauses?: boolean; fixes?: boolean; harnessChanges?: boolean; setup?: boolean; run?: string };
+export type Own = { calls?: boolean; pauses?: boolean; fixes?: boolean; harnessChanges?: boolean; setup?: boolean; runs?: boolean; run?: string };
 
 export type Need =
   /** The call that runs out first. */
@@ -92,6 +92,9 @@ export type Need =
   | { kind: "setup"; count: number; first: Request }
   /** Runs to decide, newest first. `criteria` are the first run's that still wait. */
   | { kind: "runs"; count: number; run: Run; criteria: string[] };
+
+/** What runs out while you wait: an agent's call, and a paused write. */
+export type TimedNeed = Extract<Need, { kind: "call" | "pause" }>;
 
 export type NeedsYou = {
   /** What the block or the strip shows, or null when nothing waits (or the place lists all of it). */
@@ -127,7 +130,7 @@ export function needsYou(w: Waiting, own: Own = {}): NeedsYou {
   const setup = own.setup ? [] : (w.setup ?? []).filter((r) => r.state === "waiting").sort((a, b) => b.created - a.created);
   if (setup.length) needs.push({ kind: "setup", count: setup.length, first: setup[0] });
 
-  const runs = (w.runs ?? [])
+  const runs = (own.runs ? [] : w.runs ?? [])
     .filter((r) => r.run !== own.run)
     .map((run) => ({ run, criteria: waitingOnYou(run) }))
     .filter((x) => x.criteria.length > 0)

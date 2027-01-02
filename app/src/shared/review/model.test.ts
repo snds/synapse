@@ -101,9 +101,9 @@ test("before the harnesses are read, every proposal is a fix", () => {
 
 test("a decision's toast names the thing, with no full stop (Synapse 23)", async () => {
   const { decidedWords } = await import("./model.ts");
-  assert.equal(decidedWords("approved", "Fix 1 issue in 1 file"), "Approved Fix 1 issue in 1 file");
-  assert.equal(decidedWords("rejected", "Harness research.finding v2"), "Rejected Harness research.finding v2");
-  assert.equal(decidedWords("approved", "Tidy the index."), "Approved Tidy the index");
+  assert.equal(decidedWords("approved", "Fix 1 issue in 1 file"), "Approved: Fix 1 issue in 1 file");
+  assert.equal(decidedWords("rejected", "Harness research.finding v2"), "Rejected: Harness research.finding v2");
+  assert.equal(decidedWords("approved", "Tidy the index."), "Approved: Tidy the index");
 });
 
 test("a change record reads as SY-04's guess, test and window", async () => {

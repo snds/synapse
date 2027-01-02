@@ -95,6 +95,8 @@ export function placeOf(path: string): Place {
   if (name === "skill") return "skills";
   // A draft gathered from local knowledge (/draft, L1.7) belongs to Knowledge.
   if (name === "draft") return "library";
+  // What agents ask (/asks) sits under the Overview.
+  if (name === "asks") return "home";
   return isPlace(name) ? name : "home";
 }
 
@@ -126,6 +128,7 @@ export function currentItem(path: string, search: { app?: unknown; tab?: unknown
   if (name === "") return "home";
   if (name === "skill") return "skills";
   if (name === "draft") return "library";
+  if (name === "asks") return "home";
   if (!isPlace(name) || name === "home") return null;
   if (name === "import" || name === "merge" || name === "create" || name === "welcome") return null;
   if (name === "agents") return typeof search.app === "string" && search.app ? `agents:${search.app}` : "agents";
@@ -165,7 +168,7 @@ export function crumbs(
   if (name === "welcome") return [];
   const out: Crumb[] = [];
   if (names.workspace) out.push({ label: names.workspace, href: hrefTo("/") });
-  const known = name === "" || name === "skill" || name === "draft" || (isPlace(name) && name !== "home");
+  const known = name === "" || name === "skill" || name === "draft" || name === "asks" || (isPlace(name) && name !== "home");
   if (!known) return [...out, { label: "Not found" }];
   const place = placeOf(path);
   // Tools is a view of Checks drawn under Library in the sidebar, so the breadcrumb follows the sidebar.
@@ -178,6 +181,7 @@ export function crumbs(
   const view =
     name === "skill" ? str(search.path) && skillName(str(search.path)!)
     : name === "draft" ? "New draft"
+    : name === "asks" ? "Agents ask"
     : place === "health" ? CHECKS_VIEWS[str(search.tab) ?? ""] ?? CHECKS_SHOWS[str(search.show) ?? ""]
     : place === "harnesses" ? HARNESS_VIEWS[str(search.tab) ?? ""]
     : place === "workspace" ? WORKSPACE_VIEWS[str(search.tab) ?? ""] ?? (str(search.item) && str(search.item)!.split("/").filter(Boolean).pop())

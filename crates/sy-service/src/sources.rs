@@ -303,6 +303,7 @@ fn save(root: &Path, store: Option<&Store>, p: &Proposal, note: &str) -> Result<
         review: Some(crate::reviewed::review(root, &layout, None, p, &at)),
         record: Some(record),
         notice: None,
+        asked: None,
     };
     let saved = store.save_with(p, &at, &meta)?;
     Ok(crate::api::saved_json(&saved, true))
@@ -853,6 +854,7 @@ pub fn drift_act(
             &crate::reviewed::device(),
         )),
         notice: None,
+        asked: None,
     };
     let saved = store.save_with(&p, &at, &meta)?;
     Ok(json!({ "proposal": crate::api::saved_json(&saved, true) }))

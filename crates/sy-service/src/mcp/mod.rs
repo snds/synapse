@@ -27,7 +27,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 use sy_index::Index;
 use sy_model::layout::Layout;
-use sy_write::store::{Saved, Store};
+use sy_write::store::{Asked, Saved, Store};
 use sy_write::{Change, Proposal};
 
 use catalog::Behaviour;
@@ -618,6 +618,7 @@ impl Surface {
             )),
             record,
             notice,
+            asked: Some(asked(proposal, args, agent)),
         })
     }
 
@@ -1004,11 +1005,45 @@ fn no_clash<'a>(root: &Path, paths: impl IntoIterator<Item = &'a str>) -> Result
     }
 }
 
+const ASKED_BY: &str = " (proposed by ";
+const ASKED_THROUGH: &str = " through Synapse's MCP tools)";
+
 fn from_agent(why: &str, agent: Option<&str>) -> String {
     format!(
-        "{why} (proposed by {} through Synapse's MCP tools)",
+        "{why}{ASKED_BY}{}{ASKED_THROUGH}",
         agent.unwrap_or("an agent")
     )
+}
+
+/// Who asks for a change and in what words, for the person who answers. A harness proposal's own
+/// title and reason are a report, so only the agent's words count: its `title`, and its `why` or
+/// what the change or the friction says.
+fn asked(proposal: &Proposal, args: &Value, agent: Option<&str>) -> Asked {
+    let line = |v: &Value, max: usize| {
+        let t = v.as_str().unwrap_or("").trim();
+        (!t.is_empty()).then(|| t.chars().take(max).collect::<String>())
+    };
+    Asked {
+        by: agent.map(str::to_owned),
+        title: line(&args["title"], 120)
+            .or_else(|| args["harness"].is_null().then(|| proposal.title.clone())),
+        why: line(&args["why"], 500)
+            .or_else(|| line(&args["harness"]["change"]["reason"], 500))
+            .or_else(|| line(&args["harness"]["friction"]["note"], 500)),
+    }
+}
+
+/// Who asked for a saved change: what it was saved with, or for one saved before that was kept,
+/// the words [`from_agent`] ended its reason with.
+pub(crate) fn asked_of(s: &Saved) -> Option<Asked> {
+    s.asked.clone().or_else(|| {
+        let (why, by) = s.why.strip_suffix(ASKED_THROUGH)?.rsplit_once(ASKED_BY)?;
+        Some(Asked {
+            by: (by != "an agent").then(|| by.to_owned()),
+            title: Some(s.title.clone()),
+            why: Some(why.to_owned()),
+        })
+    })
 }
 
 fn saved_text(saved: &Saved, note: &str) -> String {
@@ -1041,7 +1076,11 @@ impl Surface {
             return Err("nothing would change".to_owned());
         }
         let passed = self.steward_gate(proposal, args, kind)?;
-        let meta = self.meta(proposal, args, passed, agent)?;
+        // The person started this in the app: no agent asked for it.
+        let meta = sy_write::store::Meta {
+            asked: None,
+            ..self.meta(proposal, args, passed, agent)?
+        };
         self.store.save_with(proposal, &(self.now)(), &meta)
     }
 }

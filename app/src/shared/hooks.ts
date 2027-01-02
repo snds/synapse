@@ -9,10 +9,11 @@ import { agentFixJobsQuery, historyQuery, importsQuery, overridesQuery, overview
 import { updateBadge, updateStatusQuery } from "@/lib/updates";
 import { activity, type ActivityFilter } from "@/shared/activity";
 import { live, type Live } from "@/shared/live";
+import { agentAsks, ownDrafts } from "@/shared/agent-asks";
 import { navCounts, type NavCounts } from "@/shared/nav-counts";
 import { useRemedyContext } from "@/components/Remedies";
-import { chipCounts, sectionsOf } from "@/places/checks/model";
-import { needsYou, type NeedsYou, type Own } from "@/shared/needs-you";
+import { chipCounts, listOf, sectionsOf } from "@/places/checks/model";
+import { needsYou, type NeedsYou, type Own, type TimedNeed } from "@/shared/needs-you";
 import { agentAppsQuery, coordSessionsQuery, harnessesQuery, setupQuery } from "@/shared/queries";
 
 /** The sidebar's counts, the rail's marks, the agent apps found, and the update mark (Y-01). */
@@ -29,6 +30,7 @@ export function useNavCounts(): NavCounts {
   // The same sections the Checks list draws, so its Failing chip and this item agree.
   const remedies = useRemedyContext();
   const checks = { data: remedies.overview.data, hints: remedies.hints, ctx: remedies.ctx };
+  const sections = checks.data ? sectionsOf(checks.data.issues, checks.hints, checks.ctx) : undefined;
   return navCounts({
     // A failed read shows no counts, even when an older answer is still held.
     overview: overview.isError ? undefined : overview.data,
@@ -40,7 +42,8 @@ export function useNavCounts(): NavCounts {
     update: updateBadge(update.data),
     proposals: proposals.data,
     setup: setup.data?.requests,
-    failing: checks.data ? chipCounts(sectionsOf(checks.data.issues, checks.hints, checks.ctx)).failing : undefined,
+    failing: sections && chipCounts(sections).failing,
+    choices: sections && listOf(sections, "failing").filter((r) => r.remedy === "decision").length,
   });
 }
 
@@ -59,6 +62,42 @@ export function useNeedsYou(own?: Own): NeedsYou {
     setup: setup.data?.requests,
     runs: harnesses.data?.runs,
   }, own);
+}
+
+/** What agents ask that can wait, newest first; every request's key, answered ones too; and the read behind them. */
+export function useAgentAsks() {
+  const proposals = useQuery(proposalsQuery);
+  const setup = useQuery(setupQuery);
+  const harnesses = useQuery(harnessesQuery);
+  const runs = harnesses.data?.runs;
+  return {
+    asks: agentAsks({ proposals: proposals.data, setup: setup.data?.requests, runs }),
+    all: new Set([
+      ...(proposals.data ?? []).map((p) => `change:${p.id}`),
+      ...(setup.data?.requests ?? []).map((r) => `setup:${r.id}`),
+      ...(runs ?? []).map((r) => `run:${r.run}`),
+    ]),
+    // The changes are the list; a setup or a run that can't be read only leaves its own rows out.
+    read: {
+      isPending: proposals.isPending || setup.isPending || harnesses.isPending,
+      isError: proposals.isError,
+      error: proposals.error,
+      data: setup.isPending || harnesses.isPending ? undefined : proposals.data,
+      refetch: () => Promise.all([proposals.refetch(), setup.refetch(), harnesses.refetch()]),
+    },
+  };
+}
+
+/** What the app itself needs from you, for the Overview: what runs out, its drafts, and the checks with a choice to make. */
+export function useOwnNeeds() {
+  const { overview, hints, ctx } = useRemedyContext();
+  const proposals = useQuery(proposalsQuery);
+  const needs = useNeedsYou();
+  return {
+    timed: [needs.first, ...needs.rest].filter((n): n is TimedNeed => n?.kind === "call" || n?.kind === "pause"),
+    drafts: ownDrafts(proposals.data),
+    choices: overview.data ? listOf(sectionsOf(overview.data.issues, hints, ctx), "failing").filter((r) => r.remedy === "decision") : [],
+  };
 }
 
 /** What is running now, the one to show first. */

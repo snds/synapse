@@ -383,6 +383,10 @@ pub fn saved_json(s: &Saved, with_diff: bool) -> Value {
     if let Some(f) = &s.follows {
         v["follows"] = json!(f);
     }
+    // The agent that asked for it, in its own words.
+    if let Some(a) = crate::mcp::asked_of(s) {
+        v["asked"] = json!(a);
+    }
     v
 }
 

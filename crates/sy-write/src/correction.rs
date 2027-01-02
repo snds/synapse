@@ -322,6 +322,7 @@ mod tests {
                 )
                 .unwrap(),
             ),
+            asked: None,
         }
     }
 

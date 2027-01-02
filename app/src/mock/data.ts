@@ -119,12 +119,27 @@ export const sampleProposals: SavedProposal[] = [
   {
     id: "002-harness-research-finding-v2", title: "Harness research.finding v2: allow quotes up to 40 words", why: "an agent proposed loosening the quote limit during run-b3cac6801d909c63",
     created: "2026-10-28T18:57:30-07:00", state: "proposed", files: ["harnesses/research.finding.json"], written: [],
+    asked: { by: "codex", title: "Allow longer quotes in research", why: "The limit would go from 25 words to 40." },
     // Its review context and change record (Stage L L1.5, SY-04).
     proposed_with: { needed: true, reason: "a harness criterion changes", parts: [
       { title: "What points at this", items: ["2 harnesses: unicron-build, figma-review"] },
       { title: "Where it relaxes the gate", items: ["c4's threshold moves from 30 to 40 words"] },
     ] },
     record: { origin: "correct", class: "detector", guess: "Findings that quote a participant in full pass the quote check.", test: { type: "repeat", pattern: "quote-length" }, window_days: 14 },
+  },
+  {
+    id: "003-rerun-failed-jobs", title: "Rerun failed GitHub jobs every night", why: "Only the ones that failed for lack of a machine. (proposed by codex through the app)",
+    created: "2026-10-28T17:20:00-07:00", state: "proposed", files: [".github/workflows/rerun.yml"], written: [],
+    asked: { by: "codex", title: "Rerun failed GitHub jobs every night", why: "Only the ones that failed for lack of a machine." },
+    diff: `--- a/.github/workflows/rerun.yml
++++ b/.github/workflows/rerun.yml
+@@ -1,3 +1,5 @@
+ name: Rerun
+ on:
++  schedule:
++    - cron: "0 9 * * *"
+   workflow_dispatch:
+`,
   },
 ];
 
@@ -423,7 +438,7 @@ function ordinarySample(method: string, params: unknown): unknown {
       return { proposal: drafted, fixed: 2, left: [] };
     }
     case "proposal":
-      return { ...(sampleProposals.find((x) => x.id === p.id) ?? sampleProposals[0]), id: String(p.id), diff: p.id === "007-decide" ? sampleProposals.find((x) => x.id === p.id)?.diff : sampleDiff };
+      return { ...(sampleProposals.find((x) => x.id === p.id) ?? sampleProposals[0]), id: String(p.id), diff: sampleProposals.find((x) => x.id === p.id)?.diff ?? sampleDiff };
     case "agent_fix_estimate": {
       // The sample's agent can draft the long descriptions; the broken link needs the rest of the workspace.
       const asks = sampleOverview.issues

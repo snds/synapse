@@ -116,6 +116,7 @@ fn meta_of(root: &Path, layout: &Layout, a: &Adopted, now: &str) -> Result<Meta,
         review: Some(crate::reviewed::review(root, layout, None, p, now)),
         record: Some(record),
         notice: None,
+        asked: None,
     })
 }
 

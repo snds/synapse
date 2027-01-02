@@ -160,12 +160,11 @@ function HarnessSheet({ h, onClose }: { h?: HarnessRow; onClose: () => void }) {
 }
 
 /** One run: each criterion's result, and the person's call where the gate waits for one (D140). */
-export function RunSheet({ r, h, proposals, onClose }: { r?: RunRow; h?: HarnessRow; proposals: HarnessProposal[]; onClose: () => void }) {
+/** What only you can decide in a run, each with its two answers. Your answer counts the next time the run is gated. */
+export function RunDecisions({ r, h }: { r: RunRow; h?: HarnessRow }) {
   const queries = useQueryClient();
-  const when = useWhen();
-  const changed = r && heldReason(r) === "harness-changed";
   const decide = useMutation({
-    mutationFn: (v: { criterion: string; result: "pass" | "fail" }) => api("harness_decide", { run: r?.run, ...v }),
+    mutationFn: (v: { criterion: string; result: "pass" | "fail" }) => api("harness_decide", { run: r.run, ...v }),
     onSuccess: (_, v) => {
       void queries.invalidateQueries({ queryKey: ["harnesses"] });
       // The run is also an ask in its project's checklist (plan 14 §12.3).
@@ -174,6 +173,30 @@ export function RunSheet({ r, h, proposals, onClose }: { r?: RunRow; h?: Harness
     },
     onError: (e) => toast.error(`Not recorded: ${String(e)}`),
   });
+  return (
+    <ul className="flex flex-col gap-3">
+      {waitingOnYou(r).map((id) => (
+        <li key={id} className="flex flex-col gap-2">
+          <span className="text-sm">
+            <span className="font-mono text-xs text-muted-foreground">{id}</span> {h?.criteria.find((x) => x.id === id)?.statement}
+          </span>
+          <div className="flex gap-2">
+            <Button variant="outline" disabled={decide.isPending} onClick={() => decide.mutate({ criterion: id, result: "pass" })}>
+              <Icon name="checkmark" /> It meets this
+            </Button>
+            <Button variant="outline" disabled={decide.isPending} onClick={() => decide.mutate({ criterion: id, result: "fail" })}>
+              <Icon name="close" /> It doesn't
+            </Button>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function RunSheet({ r, h, proposals, onClose }: { r?: RunRow; h?: HarnessRow; proposals: HarnessProposal[]; onClose: () => void }) {
+  const when = useWhen();
+  const changed = r && heldReason(r) === "harness-changed";
   return (
     <DetailSheet
       open={!!r}
@@ -203,23 +226,7 @@ export function RunSheet({ r, h, proposals, onClose }: { r?: RunRow; h?: Harness
               <p className="text-sm text-muted-foreground">
                 Only you can decide {waitingOnYou(r).length === 1 ? "this criterion" : "these criteria"}. The run stays held until you do.
               </p>
-              <ul className="flex flex-col gap-3">
-                {waitingOnYou(r).map((id) => (
-                  <li key={id} className="flex flex-col gap-2">
-                    <span className="text-sm">
-                      <span className="font-mono text-xs text-muted-foreground">{id}</span> {h?.criteria.find((x) => x.id === id)?.statement}
-                    </span>
-                    <div className="flex gap-2">
-                      <Button variant="outline" disabled={decide.isPending} onClick={() => decide.mutate({ criterion: id, result: "pass" })}>
-                        <Icon name="checkmark" /> It meets this
-                      </Button>
-                      <Button variant="outline" disabled={decide.isPending} onClick={() => decide.mutate({ criterion: id, result: "fail" })}>
-                        <Icon name="close" /> It doesn't
-                      </Button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
+              <RunDecisions r={r} h={h} />
             </SheetSection>
           )}
           {/*

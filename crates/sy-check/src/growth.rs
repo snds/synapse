@@ -225,6 +225,7 @@ impl Loop<'_> {
             }),
             record: Some(record),
             notice: None,
+            asked: None,
         }
     }
 

@@ -138,6 +138,7 @@ pub fn save_follow_up(
         }),
         record: None,
         notice: None,
+        asked: None,
     };
     let mut saved = store.save_with(&p, now, &meta)?;
     saved.follows = Some(correction.id.clone());

@@ -1744,6 +1744,7 @@ fn save_and_show(cmd: &str, args: &[String], p: &sy_write::Proposal, json: bool)
                 ..sy_source::listen::adopt_record(p, "synapse", device)
             }),
             notice: None,
+            asked: None,
         }
     } else {
         sy_write::store::Meta::default()
@@ -2746,6 +2747,7 @@ fn sources_adopt(
             ..sy_source::listen::adopt_record(&a.proposal, "synapse", device)
         }),
         notice: None,
+        asked: None,
     };
     match store.save_with(&a.proposal, &now(), &meta) {
         Ok(saved) if json => (
@@ -2858,6 +2860,7 @@ fn sources_drift(
         review: Some(review_of(root, &p)),
         record: Some(drift::drift_record(&p, "synapse", device)),
         notice: None,
+        asked: None,
     };
     match store.save_with(&p, &now(), &meta) {
         Ok(saved) if json => (
@@ -2973,6 +2976,7 @@ fn sources_listen(
                 review: Some(review_of(root, p)),
                 record: Some(listen::adopt_record(p, "synapse", &device)),
                 notice: None,
+                asked: None,
             };
             let with = listen::WithMeta {
                 store: &store,

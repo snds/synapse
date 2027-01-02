@@ -365,6 +365,7 @@ pub fn connect(root: &Path, store: &Store, id: &str) -> Result<Value, String> {
         review: Some(crate::reviewed::review(root, &layout, None, &p, &now)),
         record: Some(record),
         notice: None,
+        asked: None,
     };
     let saved = store.save_with(&p, &now, &meta)?;
     Ok(json!({ "proposal": crate::api::saved_json(&saved, true) }))
@@ -556,6 +557,7 @@ pub fn promote(root: &Path, store: &Store, id: &str, params: &Value) -> Result<V
         )),
         record: Some(record),
         notice: None,
+        asked: None,
     };
     if let Some(f) = &meta.fence {
         f.check(p.proposal.effective().map(|c| c.path.as_str()))?;

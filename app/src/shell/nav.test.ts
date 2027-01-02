@@ -208,7 +208,10 @@ test("the block is suppressed on the place that lists its kind", () => {
   const rest: Waiting = { ...waiting, calls: [] };
   const first = (path: string, search: Record<string, unknown> = {}) => needsYou(rest, ownAt(path, search)).first;
   // Anywhere else, proposals lead.
-  assert.equal(first("/")?.kind, "proposals");
+  // The Overview and Agents ask list all that can wait, so only what runs out shows there.
+  assert.equal(first("/"), null);
+  assert.equal(first("/asks"), null);
+  assert.equal(needsYou(waiting, ownAt("/")).first?.kind, "call");
   assert.equal(first("/health")?.kind, "proposals");
   // Fixes lists the fixes: the harness change still waits there.
   const onFixes = first("/health", { tab: "fixes" });
@@ -225,6 +228,22 @@ test("the block is suppressed on the place that lists its kind", () => {
   // A run's own detail leaves that run out: with nothing else waiting, no block.
   assert.equal(needsYou({ runs: waiting.runs }, ownAt("/harnesses", { run: "run-a", tab: "runs" })).first, null);
   assert.equal(needsYou({ runs: waiting.runs }, ownAt("/harnesses", { run: "another", tab: "runs" })).first?.kind, "runs");
+});
+
+test("what agents ask sits under the Overview", () => {
+  assert.equal(placeOf("/asks"), "home");
+  assert.equal(currentItem("/asks", {}), "home");
+  assert.deepEqual(crumbs("/asks", { ask: "change:1" }, { workspace: "Personal" }), [
+    { label: "Personal", href: "#/" },
+    { label: "Overview", href: "#/" },
+    { label: "Agents ask" },
+  ]);
+});
+
+test("what runs out, in a row's words", async () => {
+  const { timedWords } = await import("./needs-you-words.ts");
+  const call = timedWords({ kind: "call", count: 1, call: { n: 1, service: "linear", identity: "linear-personal", tool: "create_issue", deadline: 5 } }, () => "Linear");
+  assert.deepEqual([call.title, call.line, call.button, call.deadline], ["Create issue in Linear", "An agent asks, as linear-personal.", "Answer", 5]);
 });
 
 test("a draft gathered from local knowledge (L1.7) sits under Knowledge", () => {

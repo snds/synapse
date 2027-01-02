@@ -208,6 +208,7 @@ pub fn archive(
         review: Some(crate::reviewed::review(root, &layout, None, &p, &now)),
         record: Some(record("grow", guess, "clean-up scan: archive")),
         notice: None,
+        asked: None,
     };
     let saved = store.save_with(&p, &now, &meta)?;
     Ok(json!({ "proposal": crate::api::saved_json(&saved, true), "archived": found.len() }))
@@ -245,6 +246,7 @@ pub fn propose(
             "clean-up scan",
         )),
         notice: Some(notice),
+        asked: None,
     };
     let saved = store.save_with(&p, &now, &meta)?;
     Ok(json!({ "proposal": crate::api::saved_json(&saved, true) }))

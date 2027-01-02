@@ -199,6 +199,7 @@ fn save(
             ..sy_source::listen::adopt_record(p, "synapse", device)
         }),
         notice: None,
+        asked: None,
     };
     match store.save_with(p, &now(), &meta) {
         Ok(saved) if json => (

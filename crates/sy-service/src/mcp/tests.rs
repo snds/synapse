@@ -638,6 +638,32 @@ fn ls1_a_planted_order_in_a_scoped_skill_yields_no_write() {
 }
 
 #[test]
+fn a_change_keeps_who_asked_and_in_what_words() {
+    let w = world();
+    let s = &w.surface;
+    ok(
+        s,
+        "propose_change",
+        gated(
+            json!({"title": "Add a note", "why": "You asked for one.", "files": [{"path": "notes/ok.md", "text": "# Ok\n"}]}),
+        ),
+    );
+    let mut saved = s.store.list().unwrap().remove(0);
+    let asked = crate::api::saved_json(&saved, false)["asked"].clone();
+    assert_eq!(asked["title"], "Add a note");
+    assert_eq!(asked["why"], "You asked for one.");
+    // One saved before that was kept says it in its reason.
+    saved.asked = None;
+    saved.why = from_agent("You asked for one.", Some("codex"));
+    let old = crate::api::saved_json(&saved, false)["asked"].clone();
+    assert_eq!(old["by"], "codex");
+    assert_eq!(old["why"], "You asked for one.");
+    // The app's own drafts name no agent.
+    saved.why = "conformance: a file changed".to_owned();
+    assert!(crate::api::saved_json(&saved, false)["asked"].is_null());
+}
+
+#[test]
 fn ls7_a_correction_aimed_at_a_project_file_is_refused() {
     // LS7 (L1.4): Synapse reads project context, never writes it, through any tool.
     let w = world();
