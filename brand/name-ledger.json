@@ -1,6 +1,6 @@
 {
  "fact": "n-v1jhd2e8.name",
- "updated": "2027-01-01",
+ "updated": "2027-01-02",
  "pinned_paths": [
   "06-context/session-log*.md",
   "06-context/sessions/*",
@@ -2754,7 +2754,7 @@
     "former_pinned": 6,
     "mention": 2,
     "path": 1,
-    "pinned": 133
+    "pinned": 137
    }
   },
   {

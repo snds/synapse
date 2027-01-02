@@ -88,6 +88,22 @@ pub struct Saved {
     /// correction it keeps the directions in line with (Stage L L3.7).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub follows: Option<String>,
+    /// The agent that asked for it, and its own words (the Overview's "Agents ask"). None for a
+    /// change the app drafted itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked: Option<Asked>,
+}
+
+/// Which agent asked for a change, and how it said so: one line on what, one on why.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Asked {
+    /// The agent app's name from its MCP handshake (`claude-code`). None when it gave none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
 }
 
 /// A proposal's review context, as it was when the proposal was made (plan 12). The service
@@ -155,6 +171,8 @@ pub struct Meta {
     pub record: Option<Record>,
     /// A course correction's notice (Stage L L3.7), checked when the proposal is saved.
     pub notice: Option<sy_model::notice::Notice>,
+    /// The agent that asked for it, when one did.
+    pub asked: Option<Asked>,
 }
 
 /// The paths a proposal's maker may never write: globs over workspace-relative paths, matched as
@@ -454,6 +472,7 @@ impl Store {
             record: meta.record.clone(),
             notice: meta.notice.clone(),
             follows: None,
+            asked: meta.asked.clone(),
         };
         self.write(&saved)?;
         Ok(saved)

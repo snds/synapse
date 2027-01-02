@@ -121,3 +121,9 @@ test("a held run with no project here is counted on Harnesses, where its Decide 
   assert.equal(early.waiting.harnesses, 1);
   assert.equal(early.waiting.projects, undefined);
 });
+
+test("Checks wait for the choices only you can make and the app's own drafts, not what an agent asked", () => {
+  const proposals = [{ id: "own", state: "proposed" }, { id: "asked", state: "proposed", asked: { by: "codex" } }];
+  assert.equal(navCounts({ ...full, proposals, choices: 2 }).waiting.checks, 3);
+  assert.equal(navCounts({ ...full, proposals: [proposals[1]], choices: 0 }).waiting.checks, undefined);
+});

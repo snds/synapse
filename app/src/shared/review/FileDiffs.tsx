@@ -43,7 +43,12 @@ function FileRows({ files, onOpen }: { files: DiffFile[]; onOpen: (i: number) =>
   );
 }
 
-export function FileDiffs({ change, title }: { change: ChangeRead; title: string }) {
+export function FileDiffs({ change, title, inline }: {
+  change: ChangeRead;
+  title: string;
+  /** On a phone, a change of one file stands in the page instead of behind its row. */
+  inline?: boolean;
+}) {
   const frame = useAppFrame();
   const files = change.files ?? [];
   const [open, setOpen] = useState<Set<number>>(() => new Set([0]));
@@ -68,7 +73,7 @@ export function FileDiffs({ change, title }: { change: ChangeRead; title: string
     );
   if (files.length === 0) return <p className="type-body text-text-secondary">This change has no lines to show.</p>;
 
-  if (frame.phone) {
+  if (frame.phone && !(inline && files.length === 1)) {
     const f = pushed === null ? undefined : files[pushed];
     return (
       <>

@@ -228,11 +228,11 @@ export function harnessChangesOf<T extends { id: string }>(all: readonly T[], ha
 }
 
 /**
- * A decision's toast names the thing (cross-app decisions §12; Synapse 23): "Approved Fix 1 issue
+ * A decision's toast names the thing (cross-app decisions §12; Synapse 23): "Approved: Fix 1 issue
  * in 1 file", "Rejected Harness research.finding v2". No full stop.
  */
 export const decidedWords = (decision: "approved" | "rejected", title: string): string =>
-  `${decision === "approved" ? "Approved" : "Rejected"} ${title.trim().replace(/\.+$/, "")}`.trim();
+  `${decision === "approved" ? "Approved" : "Rejected"}: ${title.trim().replace(/\.+$/, "")}`.trim();
 
 /** The change evaluator's record a proposal carries (plan 16; Stage L L1.5): it becomes the change ledger's row when the proposal is applied. */
 export type ChangeRecord = {

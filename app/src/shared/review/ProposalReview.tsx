@@ -62,7 +62,7 @@ export function ContextAndRecord({ context, record }: { context?: ReviewContext;
 }
 
 /** The calls behind the buttons, and what each says when it is done (cross-app decisions 1 and 12). */
-function useProposalCalls(id: string, title: string) {
+export function useProposalCalls(id: string, title: string) {
   const queries = useQueryClient();
   const refresh = () => Promise.all(["proposals", "proposal", "overview", "harnesses"].map((key) => queries.invalidateQueries({ queryKey: [key] })));
   const call = async (method: "apply" | "dismiss" | "undo") => {

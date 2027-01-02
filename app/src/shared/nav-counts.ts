@@ -3,6 +3,7 @@
 // Every number is real, read from what the app already loaded; a list not read yet gives no
 // number. No React and no engine call, so `npm test` runs it directly; `useNavCounts` (hooks.ts)
 // feeds it.
+import { askedByAgent } from "./agent-asks.ts";
 import { waitingOnYou, type Run } from "./needs-you.ts";
 
 type Severity = "critical" | "high" | "medium" | "low" | "info";
@@ -18,7 +19,7 @@ export type NavInput = {
   /** A new build is ready (`updateBadge`). */
   update?: boolean;
   /** The saved proposals (fixes and harness changes), in the service's order. Only those still proposed wait. */
-  proposals?: { id: string; state?: string }[];
+  proposals?: { id: string; state?: string; why?: string; asked?: object }[];
   /** The setup changes agents asked for. Only those still waiting wait. */
   setup?: { state: string }[];
   /**
@@ -26,6 +27,8 @@ export type NavInput = {
    * the page say one number in one unit: checks that fail and are yours, not their issues.
    */
   failing?: number;
+  /** The failing checks only you can settle: the ones Needs you lists. */
+  choices?: number;
 };
 
 export type Counted = "skills" | "knowledge" | "harnesses" | "checks" | "projects" | "imports";
@@ -47,7 +50,8 @@ export type NavCounts = {
   /**
    * What waits on you, by the place that lists it (Synapse 4, cross-app §2 as amended 2026-11-16):
    * things that can wait show here as a count in the needs-you tone, on every place, and their
-   * block shows on the Overview only. Checks: fixes to review. Harnesses: changes to review,
+   * block shows on the Overview only. Checks: choices to make, and fixes the app drafted to review (what an agent asked for waits
+   * under the Overview's Agents ask). Harnesses: changes to review,
    * checkers waiting for your trust, and runs held for you with no project here. Projects: runs held for your decision in a project. Settings:
    * setup changes an agent asked for. Present only above zero, and in the open sidebar too.
    */
@@ -79,6 +83,8 @@ export function navCounts(input: NavInput): NavCounts {
   const urgent = mine.filter((i) => i.severity === "critical" || i.severity === "high").length;
   if (urgent > 0) out.marks.checks = urgent;
 
+  if (input.choices) out.waiting.checks = input.choices;
+
   const h = input.harnesses;
   if (h) {
     out.counts.harnesses = h.harnesses.length;
@@ -93,8 +99,8 @@ export function navCounts(input: NavInput): NavCounts {
     if (waiting > 0) out.marks.harnesses = out.waiting.harnesses = waiting;
     // Fixes: the proposals that aren't harness changes, still proposed.
     const harnessIds = new Set((h.proposals as { id?: string }[]).map((p) => p?.id).filter(Boolean));
-    const fixes = (input.proposals ?? []).filter((p) => (p.state === undefined || p.state === "proposed") && !harnessIds.has(p.id)).length;
-    if (fixes > 0) out.waiting.checks = fixes;
+    const fixes = (input.proposals ?? []).filter((p) => (p.state === undefined || p.state === "proposed") && !harnessIds.has(p.id) && !askedByAgent({ why: p.why ?? "", asked: p.asked })).length;
+    if (fixes > 0) out.waiting.checks = (out.waiting.checks ?? 0) + fixes;
     if (inProject > 0) out.marks.projects = out.waiting.projects = inProject;
   }
   return out;

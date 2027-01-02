@@ -222,6 +222,7 @@ fn x6_through_the_store_and_the_ledger() {
             "test",
         )),
         notice: None,
+        asked: None,
     };
     let mut saved = store
         .save_with(&a.proposal, "2026-11-17T10:00:00Z", &meta)

@@ -17,6 +17,9 @@ tasks:
   - id: TASK-SCR-overview.3
     goal: Open a project
     step_target: 2
+  - id: TASK-SCR-overview.4
+    goal: Answer what an agent asks
+    step_target: 3
 data:
   - object: OBJ-workspace
     volume: typical 1, max 5
@@ -42,12 +45,16 @@ out_of_scope:
 required_elements:
   - heading: "Overview"
   - region: "Needs you"
-  - region: "Health"
+  - region: "Agents ask"
+  - region: "Upkeep"
+  - region: "Workspace"
   - region: "Projects"
   - link: "Checks"
     drives: TASK-SCR-overview.2
 decisions:
-  - decision: What needs you sits first, above health and projects
+  - decision: What needs you sits first, above what agents ask, upkeep and projects
+    cites: [INS-0002]
+  - decision: Needs you holds only the app's own items and what runs out; what agents ask has one row and a page of its own (Sean, 2027-01-01)
     cites: [INS-0002]
   - decision: Each count says whether it is a warning
     cites: [INS-0001, ASM-0002]

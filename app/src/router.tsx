@@ -1,6 +1,7 @@
 import { createHashHistory, createRootRoute, createRoute, createRouter, redirect, type SearchSchemaInput } from "@tanstack/react-router";
 import { Shell } from "@/components/Shell";
 import * as agents from "@/places/agents";
+import * as asks from "@/places/asks";
 import * as checks from "@/places/checks";
 import * as coordination from "@/places/coordination";
 import * as devices from "@/places/devices";
@@ -40,6 +41,7 @@ const go = (m: Moved) => redirect({ to: m.to as never, search: m.search as never
 
 const routes = [
   createRoute({ getParentRoute: () => root, path: overview.PATH, validateSearch: overview.validateSearch, component: overview.View }),
+  createRoute({ getParentRoute: () => root, path: asks.PATH, validateSearch: asks.validateSearch, component: asks.View }),
   createRoute({
     getParentRoute: () => root,
     path: checks.PATH,

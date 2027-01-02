@@ -55,10 +55,11 @@ import workspaces from "./screens/workspaces.mjs";
  * own preferences kept, and the agent's call denied (what no answer does after two minutes).
  */
 /**
- * Script: the "Answer" button of the needs-you block, or of the phone's strip. Where the strip is
+ * Script: the "Answer" button of the needs-you block, of the Overview's own list (named
+ * "Answer: …" there), or of the phone's strip. Where the strip is
  * in its compact form (a short screen) the button shows a glyph and "Answer" is its name.
  */
-const ANSWER = `[...document.querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") ?? b.textContent.trim()) === "Answer")`;
+const ANSWER = `[...document.querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") ?? b.textContent.trim()).split(":")[0] === "Answer")`;
 
 export const INTERRUPTIONS = [
   {

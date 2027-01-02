@@ -3,5 +3,5 @@
 export { ReviewLayout, ReviewOverline, type ReviewDecision, type ReviewFact, type ReviewLayoutProps, type ReviewVerb } from "./ReviewLayout";
 export { FileDiffs, type ChangeRead } from "./FileDiffs";
 export { RejectConfirm, REJECT_CHANGE, REJECT_FIX, type RejectWords } from "./RejectConfirm";
-export { ProposalReview, reviewAddress, useFiledBy, type ProposalKind } from "./ProposalReview";
+export { ProposalReview, useProposalCalls, reviewAddress, useFiledBy, type ProposalKind } from "./ProposalReview";
 export * from "./model";

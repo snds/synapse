@@ -18,7 +18,7 @@
 // extended float button at the start, the primary as the extended primary at the end, each with
 // its word. Reject asks in a sheet there (ConfirmDialog's phone form).
 import { useState, type ReactNode } from "react";
-import { Banner, Button, FieldRow, FieldRowValue, FloatButton, Icon, useAppFrame, type IconName } from "@unicron/ui";
+import { Banner, Button, FieldRow, FieldRowValue, FloatButton, Icon, SectionHeader, useAppFrame, type IconName } from "@unicron/ui";
 import { DetailColumn, type LinkTo } from "@/shared/list-detail";
 import { Peek } from "@/shared/peek";
 import { usePhoneActions } from "@/shared/phone-actions";
@@ -63,6 +63,11 @@ export type ReviewLayoutProps = {
   /** What sits under the change, beside it in the reading order: SY-04's review context and change record (Stage L L1.5). */
   afterChange?: ReactNode;
   decision: ReviewDecision;
+  /**
+   * The decision before the change, for a request (places/asks): the reason in a line, the buttons,
+   * what to be warned about, then what changes. Its buttons stay in the page on a phone too.
+   */
+  lead?: { reason: ReactNode; warning?: string };
   /** One line under the action row. */
   caption?: ReactNode;
 };
@@ -112,24 +117,27 @@ function useDecision(decision: ReviewDecision) {
 }
 
 /** The action row's buttons, where the content ends (a desktop and medium width). */
-function InlineActions({ decision, d }: { decision: ReviewDecision; d: ReturnType<typeof useDecision> }) {
+function InlineActions({ decision, d, lead }: { decision: ReviewDecision; d: ReturnType<typeof useDecision>; lead?: boolean }) {
+  const frame = useAppFrame();
   const { approve, reject, undo, cancel } = decision;
   if (!approve && !reject && !undo && !cancel) return null;
   const working = d.busy !== null;
+  // In the page on a phone they are the screen's main actions, so a finger gets the larger size.
+  const size = lead && frame.phone ? "lg" : "default";
   return (
-    <div data-slot="detail-actions" className="flex flex-wrap items-center gap-3 pt-6">
+    <div data-slot="detail-actions" className={lead ? "flex flex-wrap items-center gap-3" : "flex flex-wrap items-center gap-3 pt-6"}>
       {approve && (
-        <Button loading={d.busy === "approve"} disabled={working && d.busy !== "approve"} onClick={() => void d.approve?.()}>
+        <Button size={size} loading={d.busy === "approve"} disabled={working && d.busy !== "approve"} onClick={() => void d.approve?.()}>
           <Icon name={approve.icon ?? "checkmark"} /> {approve.label}
         </Button>
       )}
       {reject && (
-        <Button variant="secondary" loading={d.busy === "reject"} disabled={working && d.busy !== "reject"} onClick={() => (reject.words ? d.setAsking(true) : void d.reject?.().catch(() => {}))}>
+        <Button variant="secondary" size={size} loading={d.busy === "reject"} disabled={working && d.busy !== "reject"} onClick={() => (reject.words ? d.setAsking(true) : void d.reject?.().catch(() => {}))}>
           <Icon name={reject.icon ?? "close"} /> {reject.label}
         </Button>
       )}
       {undo && (
-        <Button variant="secondary" loading={d.busy === "undo"} disabled={working && d.busy !== "undo"} onClick={() => void d.undo?.()}>
+        <Button variant="secondary" size={size} loading={d.busy === "undo"} disabled={working && d.busy !== "undo"} onClick={() => void d.undo?.()}>
           <Icon name={undo.icon ?? "undo"} /> {undo.label}
         </Button>
       )}
@@ -160,7 +168,7 @@ function PhoneActions({ decision, d }: { decision: ReviewDecision; d: ReturnType
   return null;
 }
 
-export function ReviewLayout({ as, overline, title, status, link, webPath, facts, notices, change, afterChange, decision, caption }: ReviewLayoutProps) {
+export function ReviewLayout({ as, overline, title, status, link, webPath, facts, notices, change, afterChange, lead, decision, caption }: ReviewLayoutProps) {
   const frame = useAppFrame();
   const d = useDecision(decision);
   const words = d.failed ? serviceWords(d.failed.error) : "";
@@ -183,6 +191,14 @@ export function ReviewLayout({ as, overline, title, status, link, webPath, facts
           {notices}
         </div>
       )}
+      {lead && (
+        <div className="flex flex-col gap-5">
+          <p className="type-body">{lead.reason}</p>
+          <InlineActions decision={decision} d={d} lead />
+          {failedLine}
+        </div>
+      )}
+      {lead?.warning && <Banner size="compact" tone="warning" title={lead.warning} />}
       {shown.length > 0 && (
         <div className="flex flex-col">
           {shown.map((f) => (
@@ -192,15 +208,22 @@ export function ReviewLayout({ as, overline, title, status, link, webPath, facts
           ))}
         </div>
       )}
-      <FileDiffs change={change} title={title} />
+      {lead ? (
+        <section aria-label="What changes" className="flex flex-col gap-3">
+          <SectionHeader title="What changes" />
+          <FileDiffs change={change} title={title} inline />
+        </section>
+      ) : (
+        <FileDiffs change={change} title={title} />
+      )}
       {afterChange}
     </div>
   );
 
   const after = (
     <>
-      {!frame.phone && <InlineActions decision={decision} d={d} />}
-      {failedLine}
+      {!frame.phone && !lead && <InlineActions decision={decision} d={d} />}
+      {!lead && failedLine}
       {caption && <p className="type-caption pt-3 text-text-label">{caption}</p>}
       {decision.reject?.words && (
         <RejectConfirm
@@ -228,7 +251,7 @@ export function ReviewLayout({ as, overline, title, status, link, webPath, facts
         </DetailColumn>
       )}
       {/* After the column, so its bottom row is the one the phone's chrome draws. */}
-      {frame.phone && <PhoneActions decision={decision} d={d} />}
+      {frame.phone && !lead && <PhoneActions decision={decision} d={d} />}
     </>
   );
 }

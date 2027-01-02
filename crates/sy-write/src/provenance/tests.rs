@@ -415,6 +415,7 @@ fn a_correction_that_changes_the_lock_stamps_it_and_writes_its_notice_in_one_wri
             }),
             record: Some(rec),
             notice: Some(notice),
+            asked: None,
             ..Meta::default()
         };
         let mut saved = w

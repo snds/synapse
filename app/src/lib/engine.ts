@@ -166,6 +166,8 @@ export type SavedProposal = {
   context?: ReviewContext;
   /** The review context it was proposed with (Stage L L1.5). */
   proposed_with?: ReviewContext;
+  /** The agent that asked for it, and its own words; absent for a change the app drafted itself. */
+  asked?: { by?: string; title?: string; why?: string };
   /** The change evaluator's record: guess, test, window and origin; the ledger row's id once applied (L1.5, SY-04). */
   record?: ChangeRecord;
 };

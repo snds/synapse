@@ -2,7 +2,7 @@
 // actions say for the first thing that waits, and what the place on screen already lists, so the
 // block never shows a thing twice. Plain functions over shared/needs-you.ts, so `npm test` runs
 // them directly; NeedsYouSlot.tsx draws them.
-import type { Need, Own } from "../shared/needs-you.ts";
+import type { Need, Own, TimedNeed } from "../shared/needs-you.ts";
 import { appName, until } from "../places/coordination/words.ts";
 import { count3 } from "./status.ts";
 
@@ -83,6 +83,22 @@ export function blockWords(need: Need, service: (id: string) => string = (id) =>
   }
 }
 
+/** What runs out, as a row of the Overview: what is asked, who waits, and the button that answers. */
+export type TimedWords = { title: string; line: string; deadline?: number; button: string; go: Go };
+
+export function timedWords(need: TimedNeed, service: (id: string) => string = (id) => id): TimedWords {
+  if (need.kind === "call") {
+    const tool = need.call.tool.replace(/[_-]+/g, " ").trim();
+    return { title: `${tool[0]?.toUpperCase() ?? ""}${tool.slice(1)} in ${service(need.call.service)}`, line: `An agent asks, as ${need.call.identity}.`, deadline: need.call.deadline, button: "Answer", go: { ask: true } };
+  }
+  const end = until(need.pause.held_s);
+  return {
+    title: `${appName(need.pause.surface)} can't save ${fileName(need.pause.path)}`,
+    line: `${appName(need.pause.holder_surface)} has it${end ? ` until ${end}` : ""}.`,
+    button: "Choose", go: pauseGo(need.pause),
+  };
+}
+
 /**
  * What the place at an address lists by itself (Y-04): Fixes lists the fixes that wait, the
  * Harnesses list its proposed changes, Upkeep's details the setup changes, and a run's own detail
@@ -91,6 +107,8 @@ export function blockWords(need: Need, service: (id: string) => string = (id) =>
 export function ownAt(path: string, search: Record<string, unknown> = {}): Own {
   const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
   const own: Own = {};
+  // The Overview lists all that can wait, and Agents ask what agents ask of it.
+  if (path === "/" || path === "/asks") Object.assign(own, { fixes: true, harnessChanges: true, setup: true, runs: true });
   if (path === "/coordination") own.pauses = true;
   if (path === "/health" && search.tab === "fixes") own.fixes = true;
   if (path === "/harnesses") {

@@ -49,6 +49,7 @@ pub fn meta_for(
             &crate::reviewed::device(),
         )),
         notice: None,
+        asked: None,
     }
 }
 

@@ -151,6 +151,7 @@ fn applied_a_correction_writes_its_notice_and_proposes_its_directions() {
         review: None,
         record: Some(record()),
         notice: Some(n),
+        asked: None,
     };
     let mut saved = store.save_with(&p, NOW, &meta).unwrap();
     let done = crate::reviewed::apply(r, &mut saved, Duration::ZERO).unwrap();
