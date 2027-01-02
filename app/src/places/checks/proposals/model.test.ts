@@ -34,7 +34,7 @@ test("an offer not drafted waits first among the rows to review; a drafted one l
   assert.equal(rowStatusOf({ kind: "offer", key: "k", title: "t", offer: offer({ gathering: "g1" }) }), "Drafting");
 });
 
-test("the yellow block says what was seen, then what is ready", () => {
+test("the needs-you block says what was seen, then what is ready", () => {
   assert.equal(needsYouBody(offer()), "Same 3 steps in 3 sessions this month.");
   const d = offer({ state: "drafted", draft: { path: "03-skills/release-notes/SKILL.md", text: "x", guess: "g", test: "t", window_days: 14 } });
   assert.equal(needsYouBody(d), "Same 3 steps in 3 sessions this month. Synapse drafted a release-notes skill and a test.");

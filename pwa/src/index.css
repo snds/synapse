@@ -1,5 +1,8 @@
 /* Unicron (D89, D90), then the desktop app's own theme layer: one file holds Synapse's colours. */
 @import "@unicron/ui/styles";
+/* Two of Unicron's palettes, for Synapse's own status roles (app-extension.css). */
+@import "@unicron/tokens/palettes/orange.css";
+@import "@unicron/tokens/palettes/gray.css";
 @import "../../app/src/app-extension.css";
 
 @layer base {

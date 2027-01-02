@@ -2,7 +2,7 @@ import { useState } from "react";
 import { CopyBlock } from "@/components/CopyBlock";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { Button, cn, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Icon, Progress, Spinner, Tooltip, TooltipContent, TooltipTrigger } from "@unicron/ui";
+import { Button, cn, Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Icon, Progress, Spinner, Tooltip, TooltipContent, TooltipTrigger } from "@unicron/ui";
 import { toast } from "@unicron/ui";
 import { likelyCost, mayStop, usd, type CostLimits } from "@/lib/cost";
 import { agentFixEstimateQuery, agentFixJobsQuery, api, overviewQuery, proposalsQuery, type AgentFixEstimate, type AgentFixJob, type FixScope, type SavedProposal } from "@/lib/engine";
@@ -76,14 +76,14 @@ export const TONE_BAND: Record<Tone, string> = {
   brand: "bg-brand-surface",
   success: "bg-positive-surface",
   info: "bg-info-surface",
-  warning: "bg-warning-surface",
+  warning: "bg-alert-surface",
   muted: "bg-accent",
 };
 export const TONE_INK: Record<Tone, string> = {
   brand: "text-brand-text",
   success: "text-positive-text",
   info: "text-info-text",
-  warning: "text-warning-text",
+  warning: "text-alert-text",
   muted: "text-muted-foreground",
 };
 
@@ -110,7 +110,7 @@ export function FixMark({ paths }: { paths: string[] }) {
   const states = paths.map((p) => finished.get(p)).filter(Boolean);
   if (states.length === 0) return null;
   if (states.every((s) => s === "drafted")) return <span className="flex text-positive-text" title="Fixed"><Icon name="checkmark--outline" /><span className="sr-only">Fixed</span></span>;
-  return <span className="flex text-warning-text" title="Needs a look"><Icon name="warning" /><span className="sr-only">Needs a look</span></span>;
+  return <span className="flex text-alert-text" title="Needs a look"><Icon name="warning" /><span className="sr-only">Needs a look</span></span>;
 }
 
 /** A bulk fix, or one kind drafted for review: the rule is `isBulk` in lib/remedy.ts, where its test is. */
@@ -230,7 +230,7 @@ function ConfirmAgentFix({ scope, bulk, onClose }: { scope: FixScope; bulk: bool
           </DialogDescription>
         </DialogHeader>
         {e && e.files > 0 && (
-          <div className="flex flex-col gap-4">
+          <DialogBody>
             {!bulk &&
               plan.map((p) => (
                 <section key={p.check} aria-label={p.what} className="flex flex-col gap-2">
@@ -247,9 +247,9 @@ function ConfirmAgentFix({ scope, bulk, onClose }: { scope: FixScope; bulk: bool
               ))}
             <LeftOut e={e} />
             <LikelyCost tokens={e.tokens} limits={limits} onSettings={onClose} />
-          </div>
+          </DialogBody>
         )}
-        <DialogFooter sticky>
+        <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button disabled={!e?.files || start.isPending} onClick={() => start.mutate()}>
             {start.isPending ? <Spinner /> : <Icon name="play" />} Start

@@ -1,7 +1,7 @@
 // SY-25, the listener's inbox (Stage L L2.9; Figma `8:12115`): what changed in the sources you
 // watch, read like mail: the list beside the open entry. A muted source reaches no agent, so this
 // is how its changes reach you. The open entry shows the facts (the source, the commits, each
-// changed item), then one yellow block with what you can do, then the file. "Adopt…" goes through
+// changed item), then one needs-you block with what you can do, then the file. "Adopt…" goes through
 // the adopt gate (SY-26), never straight in; an adopted item's waiting update opens its proposal.
 // Opening an entry marks it read (kept in the listener's state, never the workspace).
 import { useEffect } from "react";

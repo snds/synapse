@@ -15,26 +15,31 @@
  * on a raised surface. `npm run a11y` checks the rendered screens on stone and on graphite.
  */
 
-/* ---- The app's theme: the 28 theme slots, 14 per ground (Unicron 1.1, decision Unicron 1: the
-   core ships no app's theme, so each app declares its own here, as the first block of its layer).
-   Magenta 352 is the identity. Since Unicron 2 an app themes only its accent (the primary slots);
-   grounds, inks and the live colour are Unicron's shared ones, so every app looks alike but for
-   its accent (Sean's consistency rule, 2026-11-23). Raw colours are
-   allowed here and only here: these are the slots every core role is built from. index.html
-   switches it on with its data-theme; the `dark` class picks graphite, no class stone.
+/* ---- The app's theme: the 14 accent slots, 7 per ground (Unicron 3; decision Unicron 1: the core
+   ships no app's theme, so each app declares its own here, as the first block of its layer).
+   Magenta 352 is the identity. Grounds, inks and the live colour are Unicron's shared ones, so
+   every app looks alike but for its accent (Sean's consistency rule, 2026-11-23). Each slot is a
+   step of the accent's Radix palette, unedited: fill 9, hover 10, soft 3, text and display 11,
+   strong 12. Raw colours are allowed here and only here. index.html switches it on with its
+   data-theme; the `dark` class picks graphite, no class stone. The values are Unicron's own copy of
+   this theme (apps/playground/src/app-themes/synapse.css).
    `npm run contrast` (Unicron's unicron-contrast) measures every pair the components paint on
    both grounds; the misses it names are in contrast-exceptions.json beside this file. ---- */
 [data-theme="synapse"] {
   --g-theme-graphite-primary-fill: #B42A72;
+  --g-theme-graphite-primary-fill-hover: #982E63;
   --g-theme-graphite-primary-on-fill: #FFFFFF;
-  --g-theme-graphite-primary-text: #F28FC4;
-  --g-theme-graphite-primary-soft: #B42A722E;
-  --g-theme-graphite-primary-display: #F28FC4;
+  --g-theme-graphite-primary-text: #FF87C2;
+  --g-theme-graphite-primary-strong: #FFCFE4;
+  --g-theme-graphite-primary-soft: #3C1025;
+  --g-theme-graphite-primary-display: #FF87C2;
   --g-theme-stone-primary-fill: #A8226A;
+  --g-theme-stone-primary-fill-hover: #97075C;
   --g-theme-stone-primary-on-fill: #FFFFFF;
-  --g-theme-stone-primary-text: #A3195F;
-  --g-theme-stone-primary-soft: #A8226A1A;
-  --g-theme-stone-primary-display: #A3195F;
+  --g-theme-stone-primary-text: #BC387B;
+  --g-theme-stone-primary-strong: #611B3E;
+  --g-theme-stone-primary-soft: #FEEAF1;
+  --g-theme-stone-primary-display: #BC387B;
 }
 
 /* ---- Roles that only point at core roles: the same on both grounds. ---- */
@@ -50,62 +55,34 @@
   --class-personal: var(--swatch-09);
   --class-employer: var(--swatch-02);
 
-  /* ---- Status roles Unicron has no pair for: Health's severities below critical, the project
-     health labels, passed and neutral. One hue per status, from Unicron's hue angles; lightness
-     and chroma are this app's knobs, set per ground below (plan 17, Q19). ---- */
-  --warning-surface: oklch(var(--status-surface-l) var(--status-surface-c) var(--g-hue-orange));
-  --warning-text: oklch(var(--status-text-l) var(--status-text-c) var(--g-hue-orange));
-  --caution-surface: oklch(var(--status-surface-l) var(--status-surface-c) var(--g-hue-yellow));
-  --caution-text: oklch(var(--status-text-l) var(--status-text-c) var(--g-hue-yellow));
-  --info-surface: oklch(var(--status-surface-l) var(--status-surface-c) var(--g-hue-blue));
-  --info-text: oklch(var(--status-text-l) var(--status-text-c) var(--g-hue-blue));
-  /* Passed, connected, signed. Not "success": Unicron owns --success-surface since tokens 0.15,
-     and this file loads after Unicron, so a variable of that name here would recolour Unicron's own
-     components. */
-  --positive-surface: oklch(var(--status-surface-l) var(--status-surface-c) var(--g-hue-green));
-  --positive-text: oklch(var(--status-text-l) var(--status-text-c) var(--g-hue-green));
-  /* Neutral stays grey: a whisper of chroma. */
-  --neutral-surface: oklch(var(--status-surface-l) var(--status-neutral-surface-c) var(--g-hue-gray));
-  --neutral-text: oklch(var(--status-text-l) var(--status-neutral-text-c) var(--g-hue-gray));
+  /* ---- Status roles: Health's severities below critical, the project health labels, passed and
+     neutral. Each is a soft surface with the ink made for it, from Unicron 3's message roles.
+     Unicron has no orange message, so High takes the orange palette's own two steps, 3 for a soft
+     surface and 12 for small text. It is "alert", not "warning": Unicron owns --warning-text since
+     3.0, and this file loads after Unicron, so that name here would recolour its components. ---- */
+  --alert-surface: var(--orange-3);
+  --alert-text: var(--orange-12);
+  --caution-surface: var(--message-warning);
+  --caution-text: var(--message-warning-ink);
+  --info-surface: var(--message-info);
+  --info-text: var(--message-info-ink);
+  /* Passed, connected, signed. Not "success": Unicron owns --success-surface. */
+  --positive-surface: var(--message-success);
+  --positive-text: var(--message-success-ink);
+  --neutral-surface: var(--gray-3);
+  --neutral-text: var(--gray-12);
 }
 
-/* ---- The status knobs differ by ground. The two selectors are the core's ground blocks, copied
-   as they are, so the roles above turn with the core roles at any nesting the core reaches. ---- */
-:root, .light, [data-theme] {
-  --status-surface-l: 0.93;
-  --status-surface-c: 0.035;
-  /* 0.34, not the 0.4 it was on white: on the tinted ground's selection wash 0.4 measured Lc 70 to 72. */
-  --status-text-l: 0.34;
-  --status-text-c: 0.09;
-  --status-neutral-surface-c: 0.012;
-  --status-neutral-text-c: 0.02;
-}
-.dark,
-.dark [data-theme]:not(.light):not(.dark .light *),
-.dark .light .dark [data-theme]:not(.light):not(.dark .light .dark .light *),
-.dark .light .dark .light .dark [data-theme]:not(.light):not(.dark .light .dark .light .dark .light *) {
-  --status-surface-l: 0.22;
-  --status-surface-c: 0.05;
-  --status-text-l: 0.9;
-  --status-text-c: 0.08;
-}
-
-/* ---- Small text at Lc 75 (Synapse 1). ----
-   `npm run a11y` holds text under 16px to APCA Lc 75 (Bronze; Sean, 2026-10-17), and Figma's label
-   and coloured inks are solved to Lc 60. Unicron 1.1 ships the stronger inks for exactly this:
-   `small-label`, `small-primary`, `small-critical` and `small-live`, each solved to Lc 75 and
-   4.5:1 on the ground, a raised surface and both washes, with the label kept under secondary.
-   The app only says that its text takes them. No core role is redefined and nothing is mixed
-   here: the text utilities below, and the shadcn alias the core's overline and meta roles read
-   (--muted-foreground), point at Unicron's small inks. Fills, marks and edges keep Figma's colours. */
-:root, .light, .dark, [data-theme] {
-  --muted-foreground: var(--small-label);
-}
+/* ---- Small text (Synapse 1). ----
+   `npm run a11y` holds text under 16px to APCA Lc 75 (Bronze; Sean, 2026-10-17). Coloured words take
+   Unicron's small inks, each solved to it: `small-primary`, `small-critical` and `small-live`.
+   Supporting text takes Unicron's own label ink. Its `small-label` was a shade under body text
+   until Unicron 3, where it became body text itself, so a label and its value looked the same. The
+   label ink clears Lc 75 on white. On graphite it is about Lc 60 and 8:1, a shared Unicron colour
+   the check accepts at WCAG AA (Sean, 2026-12-01). No core role is redefined and nothing is mixed. */
 
 @theme inline {
-  /* Small text at Lc 75 (above): text in these colours takes Unicron's small-text ink. */
-  --text-color-text-label: var(--small-label);
-  --text-color-muted-foreground: var(--small-label);
+  /* Coloured small text (above) takes Unicron's small-text ink. */
   --text-color-primary-text: var(--small-primary);
   --text-color-critical-text: var(--small-critical);
   --text-color-destructive: var(--small-critical);
@@ -113,8 +90,8 @@
   --text-color-running-foreground: var(--small-live);
   --color-danger-surface: var(--danger-surface);
   --color-danger-text: var(--danger-text);
-  --color-warning-surface: var(--warning-surface);
-  --color-warning-text: var(--warning-text);
+  --color-alert-surface: var(--alert-surface);
+  --color-alert-text: var(--alert-text);
   --color-caution-surface: var(--caution-surface);
   --color-caution-text: var(--caution-text);
   --color-info-surface: var(--info-surface);

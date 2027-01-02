@@ -26,7 +26,7 @@ export function WorkspaceHead({ overline, title, sub, actions, waiting, views = 
   title: string;
   sub?: string;
   actions?: ReactNode;
-  /** The needs-you block under the head. Projects shows its own ask instead (one yellow shape a screen). */
+  /** The needs-you block under the head. Projects shows its own ask instead (one needs-you shape a screen). */
   waiting?: boolean;
   /** The views row; an item's page leaves it out, as SY-31 draws it. */
   views?: boolean;

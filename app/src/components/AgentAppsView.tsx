@@ -88,7 +88,7 @@ export function EntriesPanel({ labels }: { labels: Map<string, string> }) {
               <span className="font-mono type-meta break-all text-muted-foreground">{f.path}</span>
               <ul className="flex flex-wrap gap-x-4 gap-y-1">
                 {f.entries.map((e) => (
-                  <li key={e.name} className={cn("type-support", e.state === "in place" ? "" : "text-warning-text")}>
+                  <li key={e.name} className={cn("type-support", e.state === "in place" ? "" : "text-alert-text")}>
                     <span className="font-mono">{e.name}</span> · {ENTRY_STATE[e.state]}
                   </li>
                 ))}
@@ -170,7 +170,7 @@ export function Connect({ app }: { app: AgentApp }) {
           {mine.reach.map((r) => (
             <li key={r.path} className="flex flex-col">
               <span className="font-mono text-xs break-all">{r.path}</span>
-              <span className={cn("text-xs", r.state === "in place" ? "text-muted-foreground" : "text-warning-text")}>{r.state}</span>
+              <span className={cn("text-xs", r.state === "in place" ? "text-muted-foreground" : "text-alert-text")}>{r.state}</span>
             </li>
           ))}
         </ul>

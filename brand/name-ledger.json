@@ -62,7 +62,7 @@
    "root": "repo",
    "path": "app/README.md",
    "kinds": {
-    "mention": 7,
+    "mention": 8,
     "path": 3
    }
   },
@@ -147,7 +147,7 @@
    "root": "repo",
    "path": "app/src/app-extension.css",
    "kinds": {
-    "path": 2
+    "path": 3
    }
   },
   {
@@ -203,7 +203,7 @@
    "root": "repo",
    "path": "app/src/contrast-exceptions.json",
    "kinds": {
-    "mention": 9
+    "mention": 5
    }
   },
   {
@@ -282,6 +282,13 @@
    "path": "app/src/generated/TailoredSize.ts",
    "kinds": {
     "mention": 1
+   }
+  },
+  {
+   "root": "repo",
+   "path": "app/src/index.css",
+   "kinds": {
+    "path": 1
    }
   },
   {
@@ -2754,7 +2761,7 @@
     "former_pinned": 6,
     "mention": 2,
     "path": 1,
-    "pinned": 137
+    "pinned": 140
    }
   },
   {
@@ -3113,7 +3120,7 @@
    "root": "repo",
    "path": "pwa/src/index.css",
    "kinds": {
-    "path": 1
+    "path": 2
    }
   },
   {

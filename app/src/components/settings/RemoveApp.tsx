@@ -4,7 +4,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
-import { Button, Checkbox, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Icon } from "@unicron/ui";
+import { Button, Checkbox, Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Icon } from "@unicron/ui";
 import brand from "@brand/brand.json";
 import { Group } from "@/components/settings/Controls";
 import { api, IN_APP } from "@/lib/engine";
@@ -33,26 +33,28 @@ function RemoveDialog({ close }: { close: () => void }) {
           <DialogTitle>Remove {brand.name}?</DialogTitle>
           <DialogDescription>Your workspace files are never deleted.</DialogDescription>
         </DialogHeader>
-        {plan.error ? (
-          <p role="alert" className="text-sm text-danger-text">Couldn't read what it added: {words(plan.error)}</p>
-        ) : (
-          <ul className="flex flex-col gap-2.5 text-sm" aria-label="What goes">
-            {(plan.data?.lines ?? []).map((l) => (
-              <li key={l.title} className="flex items-start gap-2.5">
-                <Icon name="subtract--alt" tone="muted" />
-                <span className="flex flex-col">
-                  {l.title}
-                  {l.detail && <span className="text-xs text-muted-foreground">{l.detail}</span>}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-        <label className="flex items-center gap-2.5 text-sm text-muted-foreground">
-          <Checkbox checked={keep} onCheckedChange={(on) => setKeep(on === true)} disabled={busy} />
-          Keep my workspace’s history and findings
-        </label>
-        {error && <p role="alert" className="text-sm text-danger-text">{error}</p>}
+        <DialogBody>
+          {plan.error ? (
+            <p role="alert" className="text-sm text-danger-text">Couldn't read what it added: {words(plan.error)}</p>
+          ) : (
+            <ul className="flex flex-col gap-2.5 text-sm" aria-label="What goes">
+              {(plan.data?.lines ?? []).map((l) => (
+                <li key={l.title} className="flex items-start gap-2.5">
+                  <Icon name="subtract--alt" tone="muted" />
+                  <span className="flex flex-col">
+                    {l.title}
+                    {l.detail && <span className="text-xs text-muted-foreground">{l.detail}</span>}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <label className="flex items-center gap-2.5 text-sm text-muted-foreground">
+            <Checkbox checked={keep} onCheckedChange={(on) => setKeep(on === true)} disabled={busy} />
+            Keep my workspace’s history and findings
+          </label>
+          {error && <p role="alert" className="text-sm text-danger-text">{error}</p>}
+        </DialogBody>
         <DialogFooter>
           <Button variant="outline" onClick={close} disabled={busy}>Cancel</Button>
           <Button variant="destructive" onClick={remove} loading={busy} disabled={!plan.data}>Remove and quit</Button>

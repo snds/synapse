@@ -1,6 +1,6 @@
 // The weekly digest (SY-55, Stage L item L7.2, D267): whether the workspace got better this week,
 // in two minutes. One plain sentence, four numbers that back it up, then what changed. The one
-// decision left sits in the yellow block, with earlier digests under it so the trend can be checked.
+// decision left sits in the needs-you block, with earlier digests under it so the trend can be checked.
 // It reads like a short report, because the digest is the main channel for what isn't urgent.
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -20,7 +20,7 @@ export function DigestView({ digest }: { digest?: string }) {
   const frame = useAppFrame();
   const q = useQuery(digestQuery);
   const navigate = useNavigate();
-  // The shell shows its own block here only for an agent's call; then that is the one yellow shape.
+  // The shell shows its own block here only for an agent's call; then that is the one needs-you shape.
   const shell = useNeedsYou();
   const v = q.data;
   const issued = v?.digests ?? [];

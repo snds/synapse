@@ -211,7 +211,7 @@ function WhereUsed({ fact }: { fact: string }) {
   return (
     <div className="flex flex-col gap-1 rounded-md border p-2 type-caption">
       <p>Home: <span className="font-mono">{i.home.path}</span> ({i.home.home})</p>
-      <p>{i.slots.length} {i.slots.length === 1 ? "slot copies" : "slots copy"} it{i.slots.some((s) => !s[3]) && <span className="text-warning-text">, some out of date</span>}</p>
+      <p>{i.slots.length} {i.slots.length === 1 ? "slot copies" : "slots copy"} it{i.slots.some((s) => !s[3]) && <span className="text-alert-text">, some out of date</span>}</p>
       <p>{i.views.length} {i.views.length === 1 ? "view shows" : "views show"} it · {i.mentions.length} {i.mentions.length === 1 ? "file mentions" : "files mention"} it</p>
       <ul className="selectable flex flex-col font-mono type-meta text-muted-foreground">
         {[...i.slots.map((s) => `${s[0]}:${s[1]}`), ...i.views.map((v) => `${v[0]}:${v[1]} (${v[2]})`), ...i.mentions.map((m) => `${m[0]} (${m[1]}×)`)].slice(0, 12).map((l) => <li key={l} className="truncate">{l}</li>)}

@@ -5,7 +5,7 @@ import type { Health, Severity } from "@/mock/data";
 // Emphasis Engine's status roles (D82): a level-2 surface with level-4 text.
 const SEVERITY: Record<Severity, { label: string; icon: IconName; tone: string }> = {
   critical: { label: "Critical", icon: "warning--hex", tone: "bg-danger-surface text-danger-text" },
-  high: { label: "High", icon: "warning--alt", tone: "bg-warning-surface text-warning-text" },
+  high: { label: "High", icon: "warning--alt", tone: "bg-alert-surface text-alert-text" },
   medium: { label: "Medium", icon: "warning", tone: "bg-caution-surface text-caution-text" },
   low: { label: "Low", icon: "information", tone: "bg-info-surface text-info-text" },
   info: { label: "Info", icon: "text--long-paragraph", tone: "bg-neutral-surface text-neutral-text" },
@@ -50,7 +50,7 @@ export function SeverityBadge({ severity, count, className }: { severity: Severi
 
 const HEALTH: Record<Health, { label: string; icon: IconName; tone: string }> = {
   ok: { label: "Healthy", icon: "checkmark--outline", tone: "text-positive-text" },
-  warning: { label: "Needs a look", icon: "warning--alt", tone: "text-warning-text" },
+  warning: { label: "Needs a look", icon: "warning--alt", tone: "text-alert-text" },
   critical: { label: "Critical", icon: "warning--hex", tone: "text-danger-text" },
 };
 

@@ -410,7 +410,7 @@ export function UpkeepSection() {
         upkeep.isError ? <p className="text-sm text-destructive">{String(upkeep.error)}</p> : <Skeleton variant="row" />
       ) : (
         <div className="flex items-center gap-4 rounded-lg border bg-card p-5">
-          <span className={`flex size-11 shrink-0 items-center justify-center rounded-full ${calm ? "bg-positive-surface text-positive-text" : "bg-warning-surface text-warning-text"}`}>
+          <span className={`flex size-11 shrink-0 items-center justify-center rounded-full ${calm ? "bg-positive-surface text-positive-text" : "bg-alert-surface text-alert-text"}`}>
             {running ? <Spinner /> : <Icon name="health-cross" />}
           </span>
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -457,7 +457,7 @@ export function UpkeepSection() {
           control={<Later why={off}><Switch aria-label="Every night" disabled={!u || (!!off && !u.automatic)} checked={u?.automatic ?? false} onCheckedChange={(on: boolean) => change({ automatic: on })} /></Later>}>
           {ends && (
             <div className="flex flex-col items-start gap-2">
-              <p className="text-sm text-warning-text">This stops after a restart, until you open the app.</p>
+              <p className="text-sm text-alert-text">This stops after a restart, until you open the app.</p>
               <Button variant="outline" disabled={start.isPending} onClick={() => start.mutate()}>Start when I sign in</Button>
             </div>
           )}
@@ -480,7 +480,7 @@ export function UpkeepSection() {
             description="After each run, Claude suggests them from skill names and summaries. It can't open files or change anything itself."
             control={<Later why={helper.on ? undefined : helperWhy}><Switch aria-label="Add missing search phrases" disabled={!helper.on && !!helperWhy} checked={helper.on} onCheckedChange={(on: boolean) => change({ helper: on })} /></Later>}>
             {helper.outdated && <div><Button variant="outline" disabled={!setup.data?.approvals} onClick={() => setTarget({ name: "pin" })}>Review the update</Button></div>}
-            {(helper.problem ?? (helper.on && helper.refused)) && <p className="text-sm text-warning-text">{helper.problem ?? helper.refused}</p>}
+            {(helper.problem ?? (helper.on && helper.refused)) && <p className="text-sm text-alert-text">{helper.problem ?? helper.refused}</p>}
           </Row>
           {helper.added.slice(0, 3).map(addedRow)}
           {helper.added.length > 3 && <More label={`${helper.added.length - 3} more`}>{helper.added.slice(3).map(addedRow)}</More>}

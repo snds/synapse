@@ -47,7 +47,7 @@ export function DocSheet({ project, reference, onClose }: { project: string; ref
         {q.isPending && <p className="flex items-center gap-2 px-4 py-3 text-sm text-muted-foreground"><Spinner /> Opening the doc…</p>}
         {q.isError && <p className="px-4 py-3 text-sm text-danger-text">Couldn't open it: {String(q.error)}</p>}
         {missing && (
-          <p role="status" className="flex items-start gap-1.5 bg-warning-surface px-4 py-2 text-sm text-warning-text">
+          <p role="status" className="flex items-start gap-1.5 bg-alert-surface px-4 py-2 text-sm text-alert-text">
             <Icon name="warning--alt" data-icon="inline-start" />
             <span>
               “#{d.anchor}” isn't in this doc, so it opens at the top. <span className="font-mono">sy asks check</span> lists it too.

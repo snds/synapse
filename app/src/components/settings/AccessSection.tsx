@@ -84,7 +84,7 @@ function classIcon(c: string) {
 
 function StatusLine({ i }: { i: IdentityRow }) {
   if (i.status === "problem") {
-    return <span className="flex items-start gap-1.5 text-warning-text"><Icon name="warning" /> {i.status_detail}</span>;
+    return <span className="flex items-start gap-1.5 text-alert-text"><Icon name="warning" /> {i.status_detail}</span>;
   }
   if (i.status === "ok") {
     return <span className="flex items-center gap-1.5 text-positive-text"><Icon name="checkmark--outline" /> Signs in</span>;
@@ -219,7 +219,7 @@ function AttemptPanel({ id, a }: { id: string; a: Attempt }) {
     );
   }
   if (a.state === "failed") {
-    return <p role="alert" className="mt-2 flex items-start gap-1.5 text-sm text-warning-text"><Icon name="warning" /> Not connected: {a.reason}</p>;
+    return <p role="alert" className="mt-2 flex items-start gap-1.5 text-sm text-alert-text"><Icon name="warning" /> Not connected: {a.reason}</p>;
   }
   return <p className="mt-2 flex items-center gap-1.5 text-sm text-positive-text"><Icon name="checkmark--outline" /> Connected as {a.account}</p>;
 }
@@ -271,7 +271,7 @@ function AskFirstStatus() {
       <div className="flex items-start gap-3 p-4">
         {problem ? (
           <>
-            <span className="flex text-warning-text"><Icon name="warning" /></span>
+            <span className="flex text-alert-text"><Icon name="warning" /></span>
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span className="font-medium">{problem.title}</span>
               <span className="text-xs break-words text-muted-foreground">{problem.body}</span>
@@ -306,7 +306,7 @@ function RulesTab() {
           {v.problems.length > 0 && (
             <Group title={`Problems (${v.problems.length})`} description={errors.length > 0 ? "With an error, the access process refuses every request until it's fixed." : undefined}>
               {v.problems.map((p) => (
-                <p key={p.message} className={cn("flex items-start gap-2 px-4 py-3", p.severity === "error" ? "text-danger-text" : "text-warning-text")}>
+                <p key={p.message} className={cn("flex items-start gap-2 px-4 py-3", p.severity === "error" ? "text-danger-text" : "text-alert-text")}>
                   <Icon name={p.severity === "error" ? "warning" : "warning--alt"} /> {p.message}
                 </p>
               ))}
@@ -425,7 +425,7 @@ function ActivityTab() {
   const shown = v.entries.filter((e) => (show === "all" || e.outcome === show) && (!who || e.identity === who));
   return (
     <>
-      <p className={cn("flex items-start gap-2 rounded-md px-3 py-2 text-sm", v.chain_ok ? "bg-accent/50" : "bg-warning-surface text-warning-text")}>
+      <p className={cn("flex items-start gap-2 rounded-md px-3 py-2 text-sm", v.chain_ok ? "bg-accent/50" : "bg-alert-surface text-alert-text")}>
         <Icon name={v.chain_ok ? "checkmark--outline" : "rule--cancelled"} />
         <span>{v.chain_ok ? v.chain : <>The log has been tampered with: {v.chain}</>}</span>
       </p>

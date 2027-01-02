@@ -64,7 +64,7 @@ export function skillName(path: string): string {
   return parts.length > 1 && /^SKILL\.md$/i.test(parts[parts.length - 1]) ? parts[parts.length - 2] : parts[parts.length - 1];
 }
 
-/** The yellow block's sentence: what was seen, and what is ready. */
+/** The needs-you block's sentence: what was seen, and what is ready. */
 export function needsYouBody(o: MakeSkillOffer): string {
   if (o.draft) return `${o.summary} Synapse drafted a ${skillName(o.draft.path)} skill and a test.`;
   if (o.gathering) return `${o.summary} Synapse is drafting the skill.`;
