@@ -410,7 +410,7 @@ export function UpkeepSection() {
         upkeep.isError ? <p className="text-sm text-destructive">{String(upkeep.error)}</p> : <Skeleton variant="row" />
       ) : (
         <div className="flex items-center gap-4 rounded-lg border bg-card p-5">
-          <span className={`flex size-11 shrink-0 items-center justify-center rounded-full ${calm ? "bg-positive-surface text-positive-text" : "bg-message-warning text-message-warning-ink"}`}>
+          <span className={`flex size-11 shrink-0 items-center justify-center rounded-full ${calm ? "bg-positive-surface text-positive-text" : waiting && !off ? "bg-message-needs-you text-message-needs-you-ink" : "bg-message-warning text-message-warning-ink"}`}>
             {running ? <Spinner /> : <Icon name="health-cross" />}
           </span>
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
